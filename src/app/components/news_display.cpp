@@ -57,7 +57,7 @@ void news_display::render(dreamrender::gui_renderer& renderer) {
     auto now = std::chrono::system_clock::now();
     auto elapsed = std::chrono::duration<float>(now - begin).count() * speed;
 
-    std::string_view news = "Lorem ipsum dolor sit amet, consectetur adipiscing elit";
+    std::string_view news = "Welcome to OpenXMB";
     float width = renderer.measure_text(news, font_size).x;
     float x = std::fmod(elapsed, width + spacing);
 

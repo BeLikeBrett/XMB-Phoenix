@@ -24,6 +24,7 @@
 module;
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -91,23 +92,56 @@ class main_menu : public action_receiver {
         std::vector<std::unique_ptr<menu::menu>> menus;
         int selected = 0;
 
+        /*
+         * XMB motion is decelerating, never linear: an icon leaves immediately
+         * and eases into place. Sony never published the curves, but
+         * RetroArch's XMB driver — a deliberate reimplementation of this menu —
+         * settled on ten frames at 60 Hz with an out-quad for position, and
+         * matching it makes the crossbar feel right where a linear ramp of the
+         * same length does not.
+         */
+        constexpr static auto transition_duration = std::chrono::milliseconds(167);
+
         int last_selected = 0;
         time_point last_selected_transition;
-        constexpr static auto transition_duration = std::chrono::milliseconds(200);
 
         int last_selected_menu_item = 0;
         time_point last_selected_menu_item_transition;
-        constexpr static auto transition_menu_item_duration = std::chrono::milliseconds(200);
+        constexpr static auto transition_menu_item_duration = std::chrono::milliseconds(167);
 
         bool in_submenu = false;
         menu::menu* current_submenu = nullptr;
         std::vector<menu::menu*> submenu_stack;
         time_point last_submenu_transition;
-        constexpr static auto transition_submenu_activate_duration = std::chrono::milliseconds(100);
+        /* Opening a column is a snappier move than scrolling one. */
+        constexpr static auto transition_submenu_activate_duration = std::chrono::milliseconds(133);
 
         int last_selected_submenu_item = 0;
         time_point last_selected_submenu_item_transition;
-        constexpr static auto transition_submenu_item_duration = std::chrono::milliseconds(100);
+        constexpr static auto transition_submenu_item_duration = std::chrono::milliseconds(133);
 };
+
+/*
+ * Crossbar proportions, measured against PS3 captures.
+ *
+ * The category label is much smaller than the icon it sits under — roughly
+ * three tenths of it — and sits just below with a small gap, not flush against
+ * it. Getting either wrong is immediately obvious next to a real XMB.
+ */
+constexpr float category_label_scale = 0.38f;
+constexpr float category_label_gap = 1.10f;
+
+/* Position easing: fast departure, gentle settle. RetroArch's XMB_EASING_XY. */
+constexpr float ease_out_quad(float t) {
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    return t * (2.0f - t);
+}
+
+/* Fade easing, which holds full brightness longer than a quad would.
+ * RetroArch's XMB_EASING_ALPHA. */
+inline float ease_out_circ(float t) {
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    return std::sqrt(1.0f - (t - 1.0f) * (t - 1.0f));
+}
 
 }

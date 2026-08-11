@@ -411,6 +411,12 @@ void config::load_from_json() {
                 setBackgroundType(shell["background-type"].get<std::string>());
             }
             
+            if (shell.contains("profile-name")) {
+                setProfileName(shell["profile-name"].get<std::string>());
+            }
+            if (shell.contains("profile-picture")) {
+                setProfilePicture(expand_user_path(shell["profile-picture"].get<std::string>()).string());
+            }
             if (shell.contains("background-image")) {
                 setBackgroundImage(expand_user_path(shell["background-image"].get<std::string>()).string());
             }
@@ -606,6 +612,8 @@ void config::save_to_json() {
             case background_type::image: config["shell"]["background-type"] = "image"; break;
         }
         
+        config["shell"]["profile-name"] = profileName;
+        config["shell"]["profile-picture"] = profilePicture.string();
         config["shell"]["background-image"] = backgroundImage.string();
         config["shell"]["font-path"] = fontPath.string();
         config["shell"]["date-time-format"] = dateTimeFormat;
@@ -728,11 +736,17 @@ void config::setFontPath(std::string path) {
     if(std::filesystem::exists(path)) {
         resolved = path;
     } else {
-        // For "default" or any invalid value, prefer the packaged asset font
+        // For "default" or any invalid value, prefer the packaged asset font.
+        // The PS3's own Rodin is used when it has been extracted, since the
+        // whole point of this shell is to look like an XMB; Play is the
+        // fallback that always ships.
         if(path == "default" || !std::filesystem::exists(path)) {
-            auto asset_default = asset_directory / "Play-Regular.ttf";
-            if(std::filesystem::exists(asset_default)) {
-                resolved = asset_default;
+            for(const auto* candidate : {"SCE-PS3-RD-R-LATIN2.TTF", "Play-Regular.ttf"}) {
+                auto asset_default = asset_directory / candidate;
+                if(std::filesystem::exists(asset_default)) {
+                    resolved = asset_default;
+                    break;
+                }
             }
         }
 
@@ -811,6 +825,23 @@ void config::setBackgroundImage(std::string path) {
     }
     backgroundImage = std::move(image_path);
     notifyCallbacks("background-image", backgroundImage.string());
+}
+
+void config::setProfileName(std::string name) {
+    if(profileName == name) {
+        return;
+    }
+    profileName = std::move(name);
+    notifyCallbacks("profile-name", profileName);
+}
+
+void config::setProfilePicture(std::string path) {
+    std::filesystem::path picture_path = std::move(path);
+    if(profilePicture == picture_path) {
+        return;
+    }
+    profilePicture = std::move(picture_path);
+    notifyCallbacks("profile-picture", profilePicture.string());
 }
 
 void config::setBackgroundColor(glm::vec3 color) {

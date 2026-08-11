@@ -86,6 +86,18 @@ std::string opt_string(const nlohmann::json& obj, const char* key, const std::st
     return it->get<std::string>();
 }
 
+bool opt_bool(const nlohmann::json& obj, const char* key, const std::string& id) {
+    auto it = obj.find(key);
+    if(it == obj.end() || it->is_null()) {
+        return false;
+    }
+    if(!it->is_boolean()) {
+        spdlog::warn("Layout: column \"{}\" has non-boolean \"{}\", ignoring it", id, key);
+        return false;
+    }
+    return it->get<bool>();
+}
+
 }
 
 spec builtin_default() {
@@ -186,6 +198,12 @@ spec load() {
             c.icon = opt_string(entry, "icon", c.id);
             c.path = opt_string(entry, "path", c.id);
             c.category = opt_string(entry, "category", c.id);
+            c.hidden = opt_bool(entry, "hidden", c.id);
+
+            if(c.hidden) {
+                spdlog::debug("Layout: column \"{}\" is hidden, skipping it", c.id);
+                continue;
+            }
 
             s.columns.push_back(std::move(c));
         }

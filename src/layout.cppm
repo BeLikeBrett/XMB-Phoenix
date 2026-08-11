@@ -59,6 +59,10 @@ struct column_spec {
     /* type == "applications": .desktop category to filter on. Empty = no
      * filter, i.e. every application. */
     std::string category;
+
+    /* Keeps the column out of the crossbar while leaving it configured, so it
+     * can be brought back by editing the file rather than rewriting it. */
+    bool hidden = false;
 };
 
 struct spec {

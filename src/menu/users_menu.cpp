@@ -19,6 +19,8 @@
 module;
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -179,10 +181,10 @@ namespace menu {
             added = true;
 
             if(const char* session = std::getenv("XDG_SESSION_ID"); session != nullptr && *session != '\0') {
-                entries.push_back(make_user_action_entry("Log Out"_(), "icon_action_logout.png", loader, [xmb, session_id = std::string(session)]() {
+                entries.push_back(make_user_action_entry("Sign Out"_(), "icon_action_logout.png", loader, [xmb, session_id = std::string(session)]() {
                     confirm_and_launch(
                         xmb,
-                        "Log Out"_(),
+                        "Sign Out"_(),
                         "Do you really want to log out of this session?"_(),
                         {"loginctl", "terminate-session", session_id}
                     );
@@ -193,28 +195,28 @@ namespace menu {
         }
 
         if(command_available("systemctl")) {
-            entries.push_back(make_user_action_entry("Suspend"_(), "icon_action_suspend.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Enter Sleep Mode"_(), "icon_action_suspend.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Suspend"_(),
+                    "Enter Sleep Mode"_(),
                     "Do you really want to suspend the system?"_(),
                     {"systemctl", "suspend"}
                 );
                 return result::success;
             }));
-            entries.push_back(make_user_action_entry("Reboot"_(), "icon_action_reboot.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Reboot"_(),
+                    "Restart System"_(),
                     "Do you really want to reboot the system?"_(),
                     {"systemctl", "reboot"}
                 );
                 return result::success;
             }));
-            entries.push_back(make_user_action_entry("Power off"_(), "icon_action_poweroff.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Turn Off System"_(), "icon_action_poweroff.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Power off"_(),
+                    "Turn Off System"_(),
                     "Do you really want to power off the system?"_(),
                     {"systemctl", "poweroff"}
                 );
@@ -236,37 +238,37 @@ namespace menu {
         }
 
         if(command_available("osascript")) {
-            entries.push_back(make_user_action_entry("Log Out"_(), "icon_action_logout.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Sign Out"_(), "icon_action_logout.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Log Out"_(),
+                    "Sign Out"_(),
                     "Do you really want to log out of this session?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to log out"}
                 );
                 return result::success;
             }));
-            entries.push_back(make_user_action_entry("Sleep"_(), "icon_action_suspend.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Enter Sleep Mode"_(), "icon_action_suspend.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Sleep"_(),
+                    "Enter Sleep Mode"_(),
                     "Do you really want to sleep the system?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to sleep"}
                 );
                 return result::success;
             }));
-            entries.push_back(make_user_action_entry("Reboot"_(), "icon_action_reboot.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Reboot"_(),
+                    "Restart System"_(),
                     "Do you really want to reboot the system?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to restart"}
                 );
                 return result::success;
             }));
-            entries.push_back(make_user_action_entry("Power off"_(), "icon_action_poweroff.png", loader, [xmb]() {
+            entries.push_back(make_user_action_entry("Turn Off System"_(), "icon_action_poweroff.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
-                    "Power off"_(),
+                    "Turn Off System"_(),
                     "Do you really want to power off the system?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to shut down"}
                 );
@@ -380,32 +382,51 @@ namespace menu {
 
         entries.clear();
         users = scan_users();
-        
+
+        /* The PS3 leads this column with the signed-in profile, shown by its
+         * chosen name and picture rather than a Unix login and a uid. Other
+         * accounts on the machine follow it. */
         for (const auto& user : users) {
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
-            
+
+#if defined(_WIN32)
+            const bool is_me = true;   // the scan only ever yields the current user
+#else
+            const bool is_me = user.uid == static_cast<std::uint64_t>(getuid());
+#endif
             std::string display_name = user.username;
-            if (user.is_admin) {
-                display_name += " (Admin)";
+            if(is_me && !config::CONFIG.profileName.empty()) {
+                display_name = config::CONFIG.profileName;
             }
-            
+
             auto entry = std::make_unique<action_menu_entry>(
-                display_name, 
+                display_name,
                 std::move(icon_texture),
-                std::function<result()>{}, 
-                [this, user](action a) { 
-                    return activate_user(user, a); 
+                std::function<result()>{},
+                [this, user](action a) {
+                    return activate_user(user, a);
                 }
             );
-            
+
+            /* A picture the user picked wins; otherwise the stock XMB user
+             * icon, so the entry is never a blank square. */
+            bool loaded = false;
+            if(is_me && !config::CONFIG.profilePicture.empty()) {
+                loaded = load_icon_if_present(loader, *entry, config::CONFIG.profilePicture);
+            }
+            if(!loaded) {
+                load_icon_if_present(loader, *entry,
+                    config::CONFIG.asset_directory / "icons" / "icon_category_users.png");
+            }
+
             entries.push_back(std::move(entry));
         }
 
         // Add Quit option (PS3-style behavior under Users column)
-        entries.push_back(make_user_action_entry("Quit OpenXMB"_(), "icon_action_quit.png", loader, [this]() {
+        entries.push_back(make_user_action_entry("Quit XMB"_(), "icon_action_quit.png", loader, [this]() {
             xmb->emplace_overlay<app::message_overlay>(
-                "Quit OpenXMB"_(),
-                "Do you want to quit OpenXMB?"_(),
+                "Quit XMB"_(),
+                "Do you want to quit the XMB?"_(),
                 std::vector<std::string>{"Yes"_(), "No"_()},
                 [](unsigned int idx) {
                     if(idx == 0) {
@@ -431,6 +452,59 @@ namespace menu {
         }
     }
 
+    result users_menu::choose_profile_picture() {
+        /* Whatever is in the configured Pictures directory, plus the stock XMB
+         * user icon so there is always something to pick. */
+        std::vector<std::filesystem::path> paths;
+        std::vector<std::string> labels;
+
+        auto stock = config::CONFIG.asset_directory / "icons" / "icon_category_users.png";
+        std::error_code ec;
+        if(std::filesystem::exists(stock, ec)) {
+            paths.push_back(stock);
+            labels.emplace_back("Default"_());
+        }
+
+        constexpr std::array image_extensions{".png", ".jpg", ".jpeg", ".bmp", ".webp"};
+        if(std::filesystem::is_directory(config::CONFIG.picturesPath, ec)) {
+            for(const auto& entry : std::filesystem::directory_iterator(
+                    config::CONFIG.picturesPath, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                if(!entry.is_regular_file(ec)) {
+                    continue;
+                }
+                auto extension = entry.path().extension().string();
+                std::ranges::transform(extension, extension.begin(),
+                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if(std::ranges::find(image_extensions, extension) == image_extensions.end()) {
+                    continue;
+                }
+                paths.push_back(entry.path());
+                labels.push_back(entry.path().filename().string());
+                if(paths.size() >= 64) {   // a choice list, not a file browser
+                    break;
+                }
+            }
+        }
+
+        if(paths.empty()) {
+            xmb->emplace_overlay<app::message_overlay>(
+                "Change Profile Picture"_(),
+                "No pictures were found to choose from."_()
+            );
+            return result::unsupported;
+        }
+
+        xmb->emplace_overlay<app::choice_overlay>(labels, 0,
+            [this, paths](unsigned int index) {
+                if(index < paths.size()) {
+                    config::CONFIG.setProfilePicture(paths[index].string());
+                    config::CONFIG.save_config();
+                    reload();
+                }
+            });
+        return result::success;
+    }
+
     result users_menu::activate_user(const user_info& user, action action) {
         if (action == action::ok) {
             // Show user information
@@ -449,6 +523,35 @@ namespace menu {
             );
             return result::success;
         } else if (action == action::options) {
+#if defined(_WIN32)
+            const bool is_me = true;
+#else
+            const bool is_me = user.uid == static_cast<std::uint64_t>(getuid());
+#endif
+            /* Your own profile gets the XMB's profile editing first, the way
+             * the console puts Edit Profile at the top of a user's options. */
+            if(is_me) {
+                std::vector<std::string> options = {
+                    "Change Profile Picture"_(),
+                    "Reset Profile Picture"_(),
+                    "View Information"_(),
+                };
+                xmb->emplace_overlay<app::choice_overlay>(
+                    options, 0, [this, user](unsigned int index) {
+                        switch(index) {
+                            case 0: return choose_profile_picture();
+                            case 1:
+                                config::CONFIG.setProfilePicture("");
+                                config::CONFIG.save_config();
+                                reload();
+                                return result::success;
+                            default: return activate_user(user, action::ok);
+                        }
+                    }
+                );
+                return result::success;
+            }
+
             // Show user options
             std::vector<std::string> options = {
                 "View Information"_(),

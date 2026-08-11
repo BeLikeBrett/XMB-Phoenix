@@ -582,6 +582,32 @@ function(openxmb_configure_copy_if_exists source destination)
   endif()
 endfunction()
 
+# Real PS3 XMB assets extracted from firmware by scripts/fetch-ps3-assets.sh.
+# They are deliberately not in git (see .gitignore), so every use is optional:
+# when the tree is absent the bundled placeholders are what ships.
+set(OPENXMB_PS3_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/ps3")
+
+function(openxmb_overlay_ps3_assets destination)
+  if(NOT EXISTS "${OPENXMB_PS3_ASSET_DIR}")
+    return()
+  endif()
+  file(GLOB_RECURSE _ps3_assets RELATIVE "${OPENXMB_PS3_ASSET_DIR}"
+    "${OPENXMB_PS3_ASSET_DIR}/*")
+  foreach(_asset IN LISTS _ps3_assets)
+    configure_file("${OPENXMB_PS3_ASSET_DIR}/${_asset}"
+      "${destination}/${_asset}" COPYONLY)
+  endforeach()
+  list(LENGTH _ps3_assets _ps3_asset_count)
+  message(STATUS "OpenXMB: overlaid ${_ps3_asset_count} PS3 firmware asset(s)")
+endfunction()
+
+function(openxmb_install_ps3_assets destination)
+  if(NOT EXISTS "${OPENXMB_PS3_ASSET_DIR}")
+    return()
+  endif()
+  install(DIRECTORY "${OPENXMB_PS3_ASSET_DIR}/" DESTINATION "${destination}")
+endfunction()
+
 # On Unix platforms (macOS, Linux), handle all deployment steps.
 if(UNIX)
     # On macOS, set the RPATH so the executable can find Homebrew libraries.
@@ -655,6 +681,8 @@ if(UNIX)
         openxmb_install_file_if_exists("${_icon_src_dir}/settings300.png" "${OPENXMB_SHELL_INSTALL_DIR}/icons" RENAME "icon_button_${_type}_${_action}.png")
       endforeach()
     endforeach()
+    # Installed last so they replace the placeholders above.
+    openxmb_install_ps3_assets("${OPENXMB_SHELL_INSTALL_DIR}")
 
     # Configure our launcher script template and install it.
     configure_file(
@@ -723,6 +751,11 @@ if(UNIX)
         endforeach()
       endforeach()
     endif()
+
+    # Real PS3 assets, if they have been extracted. Copied last so they win over
+    # every placeholder above; absent, the placeholders stand and the build is
+    # unaffected. See scripts/fetch-ps3-assets.sh.
+    openxmb_overlay_ps3_assets("${_dev_shell_dir}")
 endif()
 
 if(WIN32)

@@ -16,6 +16,9 @@
     "  icon      optional, relative to the asset dir unless absolute.",
     "  path      files only. $pictures / $music / $videos, ~/... or a literal.",
     "  category  applications only. A .desktop category; omit for all apps.",
+    "  hidden    optional, true keeps the column out of the crossbar. The",
+    "            column is still fully configured, so flipping this back to",
+    "            false shows it again without a rebuild.",
     "",
     "type \"games\" is the unified library (Steam + Lutris) with cover art.",
     "Its \"category\" field selects the sort: \"alphabetical\", or omit for",
@@ -29,7 +32,7 @@
     { "id": "video",       "type": "files", "path": "$videos" },
     { "id": "tv",          "type": "placeholder" },
     { "id": "game",        "type": "games" },
-    { "id": "application", "type": "applications" },
+    { "id": "application", "type": "applications", "hidden": true },
     { "id": "network",     "type": "placeholder" },
     { "id": "friends",     "type": "placeholder" }
   ]

@@ -117,6 +117,12 @@ export namespace config
             std::array<std::string, 12> themeMonthColourStrings{};
             std::array<std::array<std::string, 24>, 12> themeMonthTimeColourStrings{};
 
+            /* The XMB's user profile: the name shown in the Users column and
+             * the picture beside it. Empty name falls back to the login name,
+             * empty picture to the stock user icon. */
+            std::string             profileName;
+            std::filesystem::path   profilePicture;
+
             std::filesystem::path   picturesPath;
             std::filesystem::path   musicPath;
             std::filesystem::path   videosPath;
@@ -144,6 +150,8 @@ export namespace config
             void setBackgroundType(std::string_view type);
             void setBackgroundType(const std::string& type);
             void setBackgroundImage(std::string path);
+            void setProfileName(std::string name);
+            void setProfilePicture(std::string path);
             void setBackgroundColor(glm::vec3 color);
             void setBackgroundColor(std::string_view hex);
             void setBackgroundColor(const std::string& hex);

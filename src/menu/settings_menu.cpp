@@ -539,7 +539,31 @@ namespace menu {
             }
         ));
         // Keep Language settings under a simple System Settings group
-        entries.push_back(make_simple<simple_menu>("System Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
+        entries.push_back(make_simple<simple_menu>("Display Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
+            std::array{
+                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "re.jcm.xmbos.openxmb.render", "vsync"),
+                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "re.jcm.xmbos.openxmb.render", "sample-count", std::array{1, 2, 4, 8, 16}),
+                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "re.jcm.xmbos.openxmb.render", "max-fps", 15, 200, 5),
+                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to icons"_(), "re.jcm.xmbos.openxmb.render", "icon-glass-refraction"),
+            }
+        ));
+        entries.push_back(make_simple<simple_menu>("Accessory Settings"_(), asset_dir/"icons/icon_settings_input.png", loader,
+            std::array{
+                entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "re.jcm.xmbos.shell", "controller-type", std::array{
+                    std::pair{"none", "controllertype|None"_()},
+                    std::pair{"auto", "controllertype|Automatic"_()},
+                    std::pair{"keyboard", "controllertype|Keyboard"_()},
+                    std::pair{"playstation", "controllertype|PlayStation"_()},
+                    std::pair{"xbox", "controllertype|Xbox"_()},
+                    std::pair{"steam", "controllertype|Steam Controller / Steamdeck"_()},
+                    std::pair{"ouya", "controllertype|Ouya"_()},
+                }),
+                entry_bool(loader, xmb, "Controller Rumble"_(), "Enable controller rumble as feedback for actions"_(), "re.jcm.xmbos.shell", "controller-rumble"),
+                entry_bool(loader, xmb, "Navigate Menus with Analog Stick"_(), "Allow navigating all menus using the analog stick in addition to the D-Pad"_(), "re.jcm.xmbos.shell", "controller-analog-stick"),
+                entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "re.jcm.xmbos.shell", "controller-cursor-speed", 25, 200, 25),
+            }
+        ));
+        entries.push_back(make_simple<simple_menu>("System Settings"_(), asset_dir/"icons/icon_settings_system.png", loader,
             std::array{
                 entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
                     std::pair{"auto", "Use system language"_()},
@@ -558,30 +582,6 @@ namespace menu {
                 entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"),
                 entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"),
                 entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"),
-            }
-        ));
-        entries.push_back(make_simple<simple_menu>("Video Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
-            std::array{
-                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "re.jcm.xmbos.openxmb.render", "vsync"),
-                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "re.jcm.xmbos.openxmb.render", "sample-count", std::array{1, 2, 4, 8, 16}),
-                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "re.jcm.xmbos.openxmb.render", "max-fps", 15, 200, 5),
-                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to icons"_(), "re.jcm.xmbos.openxmb.render", "icon-glass-refraction"),
-            }
-        ));
-        entries.push_back(make_simple<simple_menu>("Input Settings"_(), asset_dir/"icons/icon_settings_input.png", loader,
-            std::array{
-                entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "re.jcm.xmbos.shell", "controller-type", std::array{
-                    std::pair{"none", "controllertype|None"_()},
-                    std::pair{"auto", "controllertype|Automatic"_()},
-                    std::pair{"keyboard", "controllertype|Keyboard"_()},
-                    std::pair{"playstation", "controllertype|PlayStation"_()},
-                    std::pair{"xbox", "controllertype|Xbox"_()},
-                    std::pair{"steam", "controllertype|Steam Controller / Steamdeck"_()},
-                    std::pair{"ouya", "controllertype|Ouya"_()},
-                }),
-                entry_bool(loader, xmb, "Controller Rumble"_(), "Enable controller rumble as feedback for actions"_(), "re.jcm.xmbos.shell", "controller-rumble"),
-                entry_bool(loader, xmb, "Navigate Menus with Analog Stick"_(), "Allow navigating all menus using the analog stick in addition to the D-Pad"_(), "re.jcm.xmbos.shell", "controller-analog-stick"),
-                entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "re.jcm.xmbos.shell", "controller-cursor-speed", 25, 200, 25),
             }
         ));
         entries.push_back(make_simple<simple_menu>("Debug Settings"_(), asset_dir/"icons/icon_settings_debug.png", loader,
@@ -609,54 +609,24 @@ namespace menu {
             }));
         }
 #endif
-        entries.push_back(make_simple<action_menu_entry>("Report bug"_(), asset_dir/"icons/icon_bug.png", loader, [](){
-            spdlog::info("Bug report request from XMB");
-            return result::unsupported;
-        }));
-        entries.push_back(make_simple<action_menu_entry>("Reset all Settings to default"_(), asset_dir/"icons/icon_settings_reset.png", loader, [](){
-            spdlog::info("Settings reset request from XMB");
-            config::CONFIG.load();
-            config::CONFIG.save_config();
+        /* PS3's Settings column ends with Restore Default Settings. Licences
+         * and a bug-report stub are developer-facing chrome the console never
+         * had, so they are gone; the licences still ship in LICENSES/. */
+        entries.push_back(make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_reset.png", loader, [xmb](){
+            xmb->emplace_overlay<app::message_overlay>(
+                "Restore Default Settings"_(),
+                "Settings will be returned to their default values. Continue?"_(),
+                std::vector<std::string>{"Yes"_(), "No"_()},
+                [](unsigned int idx) {
+                    if(idx == 0) {
+                        spdlog::info("Restoring default settings");
+                        config::CONFIG.load();
+                        config::CONFIG.save_config();
+                    }
+                },
+                true
+            );
             return result::success;
         }));
-
-        std::array licenses = {
-            // NOLINTBEGIN(*-array-to-pointer-decay)
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("i18n-cpp", "https://github.com/JnCrMx/i18n-cpp", std::string_view(licenses::i18n_cpp, sizeof(licenses::i18n_cpp))),
-#if __linux__ && defined(OPENXMB_HAVE_SDBUS_CPP)
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("sdbus-cpp", "https://github.com/Kistler-Group/sdbus-cpp", std::string_view(licenses::sdbus_cpp, sizeof(licenses::sdbus_cpp))),
-#endif
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("argparse", "https://github.com/p-ranav/argparse", std::string_view(licenses::argparse, sizeof(licenses::argparse))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("glibmm", "https://gitlab.gnome.org/GNOME/glibmm", std::string_view(licenses::glibmm, sizeof(licenses::glibmm))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("Vulkan-Hpp", "https://github.com/KhronosGroup/Vulkan-Hpp", std::string_view(licenses::vulkan_hpp, sizeof(licenses::vulkan_hpp))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("spdlog", "https://github.com/gabime/spdlog", std::string_view(licenses::spdlog, sizeof(licenses::spdlog))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("SDL2", "https://github.com/libsdl-org/SDL",std::string_view(licenses::sdl2, sizeof(licenses::sdl2))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("FreeType", "https://gitlab.freedesktop.org/freetype/freetype", std::string_view(licenses::freetype, sizeof(licenses::freetype))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("glm", "https://github.com/g-truc/glm", std::string_view(licenses::glm, sizeof(licenses::glm))),
-            std::make_tuple<std::string_view, std::string_view, std::string_view>("VulkanMemoryAllocator-Hpp", "https://github.com/YaaZ/VulkanMemoryAllocator-Hpp", std::string_view(licenses::vulkanmemoryallocator_hpp, sizeof(licenses::vulkanmemoryallocator_hpp))),
-            // NOLINTEND(*-array-to-pointer-decay)
-        };
-        std::vector<std::unique_ptr<menu_entry>> license_entries;
-        for(const auto& [name, url, license_text] : licenses) {
-            license_entries.push_back(make_simple<action_menu_entry>(std::string{name}, asset_dir/"icons/icon_license.png", loader, [xmb, name, url, license_text](){
-                xmb->emplace_overlay<app::choice_overlay>(
-                    std::vector<std::string>{"View License Text"_(), "Open website in browser"_()}, 0,
-                    [name, url, license_text, xmb](unsigned int selection){
-                        if(selection == 0) {
-                            xmb->emplace_overlay<programs::text_viewer>("License for {}"_(name), license_text);
-                        } else {
-                            // Use system command to open URL in default browser
-                            std::string command = "xdg-open " + std::string{url};
-                            system(command.c_str());
-                        }
-                        return result::success;
-                    }
-                );
-                return result::success;
-            }));
-        }
-        entries.push_back(make_simple<simple_menu>("Licenses"_(), asset_dir/"icons/icon_licenses.png", loader,
-            std::move(license_entries)
-        ));
     }
 }

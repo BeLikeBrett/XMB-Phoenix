@@ -67,3 +67,9 @@ compile_commands.json
 # Headless render frames. config.json points DREAMRENDER_HEADLESS_OUTPUT_DIR
 # here, so every smoke test rewrites thousands of JPEGs.
 /output/
+
+# Assets extracted from PS3 firmware. Sony's, not ours — they must never be
+# committed to a fork of a GPLv3 project that has a remote. Rebuild them with
+# scripts/fetch-ps3-assets.sh; the build falls back to the bundled placeholders
+# when this directory is absent.
+/assets/ps3/

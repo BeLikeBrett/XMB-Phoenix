@@ -351,9 +351,14 @@ namespace menu {
         scanning = true;
         needs_rebuild = false;
 
-        // Show a placeholder while scanning
+        // Show a placeholder while scanning. The selection has to come back to
+        // it: every other path that replaces `entries` resets this, and leaving
+        // it pointing past the single placeholder makes the crossbar renderer
+        // ask for a submenu that no longer exists. See
+        // scripts/files-menu-shrink-test.sh.
         entries.clear();
         extra_data_entries.clear();
+        selected_submenu = 0;
         {
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
             entries.push_back(std::make_unique<action_menu_entry>(

@@ -1182,7 +1182,10 @@ namespace app
             renderer.draw_text(std::vformat("{:"+config::CONFIG.dateTimeFormat+"}", std::make_format_args(local_now)),
                 static_cast<float>(0.831770833f+config::CONFIG.dateTimeOffset), 0.086111111f, 0.021296296f*2.5f);
 
-            news.render(renderer);
+            /* No news ticker. The PS3's XMB carries only the clock up here, and
+             * a marquee scrolling through a narrow clip window reads as a
+             * rendering fault rather than a feature. The component is kept so
+             * it can be reinstated deliberately. */
             if(pushed_zoom) renderer.pop_zoom();
             if(overlay_transition || has_overlay || fading_out_message) {
                 renderer.pop_color();

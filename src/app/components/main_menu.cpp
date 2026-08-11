@@ -286,8 +286,13 @@ bool main_menu::activate_current(action action) {
     auto& menu = *menus[selected];
     auto res = menu.activate(action);
     if(res == result::submenu) {
-        auto& entry = current_submenu ? current_submenu->get_submenu(current_submenu->get_selected_submenu())
-            : menu.get_submenu(menu.get_selected_submenu());
+        /* Same stale-index hazard as render_crossbar: a menu can shrink under
+         * the selection while a rebuild is in flight. */
+        menu::menu* target = current_submenu ? current_submenu : &menu;
+        if(target->get_selected_submenu() >= target->get_submenus_count()) {
+            return false;
+        }
+        auto& entry = target->get_submenu(target->get_selected_submenu());
         if(auto submenu = dynamic_cast<menu::menu*>(&entry)) {
             if(submenu->get_submenus_count() > 0) {
                 if(current_submenu) {
@@ -405,8 +410,8 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
 }
 
 void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point now) {
-    double submenu_transition = std::clamp(
-        std::chrono::duration<double>(now - last_submenu_transition) / transition_submenu_activate_duration, 0.0, 1.0);
+    double submenu_transition = ease_out_quad(static_cast<float>(std::clamp(
+        std::chrono::duration<double>(now - last_submenu_transition) / transition_submenu_activate_duration, 0.0, 1.0)));
     submenu_transition = in_submenu ? submenu_transition : 1.0 - submenu_transition;
     bool in_submenu_now = in_submenu || submenu_transition > 0.0;
 
@@ -424,11 +429,11 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         real_selection = selected_f;
     } else {
         auto time_since_transition = std::chrono::duration<float>(now - last_selected_transition);
-        real_selection = last_selected_f + (selected - last_selected) *
-            time_since_transition / transition_duration;
-        if(selected > last_selected && real_selection > selected_f) {
-            real_selection = selected_f;
-        } else if(selected < last_selected && real_selection < selected_f) {
+        float t = time_since_transition / transition_duration;
+        /* Eased, not linear: the crossbar has to break away quickly and coast
+         * into place, which is most of what makes this feel like an XMB. */
+        real_selection = last_selected_f + (selected_f - last_selected_f) * ease_out_quad(t);
+        if(t >= 1.0f) {
             real_selection = selected_f;
         }
     }
@@ -449,8 +454,14 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
             renderer.draw_image_a(menu->get_icon(), x, base_pos.y, base_size, base_size);
         }
         if(i == selected) {
-    // PS3 behavior: no glow on category label; center it under the icon
-    renderer.draw_text(menu->get_name(), x+(base_size*0.5f)/renderer.aspect_ratio, base_pos.y+base_size, base_size*0.4f, glm::vec4(1, 1, 1, 1), true);
+            /* The label is centred on the icon and noticeably smaller than it.
+             * draw_image_a's horizontal extent is scaleX/aspect_ratio, so the
+             * icon's centre is half of that from its left edge. */
+            renderer.draw_text(menu->get_name(),
+                x + (base_size*0.5f)/renderer.aspect_ratio,
+                base_pos.y + base_size*category_label_gap,
+                base_size*category_label_scale,
+                glm::vec4(1, 1, 1, 1), true);
         }
         x += (base_size*1.5f)/renderer.aspect_ratio;
     }
@@ -458,7 +469,13 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
     // This is spectacularly bad code, but it will work for now
     x = selected_menu_x - ((base_size*1.5f)/renderer.aspect_ratio)*(real_selection - selected_f);
     auto& menu = menus[selected];
-    int selected_submenu = menu->get_selected_submenu();
+    /* Menus rebuild themselves off-thread (the file scanner, the game library),
+     * so between a rebuild starting and the selection being reset the stored
+     * index can point past the end. Clamp here rather than trusting it: an
+     * out-of-range get_submenu() throws, and nothing above catches it. */
+    const int submenu_count = static_cast<int>(menu->get_submenus_count());
+    int selected_submenu = std::min(static_cast<int>(menu->get_selected_submenu()),
+        std::max(0, submenu_count - 1));
     float partial_transition = 1.0f;
     float partial_y = 0.0f;
     if(selected_submenu != last_selected_menu_item) {
@@ -466,7 +483,8 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         if(time_since_transition > transition_menu_item_duration) {
             last_selected_menu_item = selected_submenu;
         } else {
-            partial_transition = std::clamp(time_since_transition / transition_menu_item_duration, 0.0, 1.0);
+            partial_transition = ease_out_quad(static_cast<float>(
+                std::clamp(time_since_transition / transition_menu_item_duration, 0.0, 1.0)));
             partial_y = (selected_submenu - last_selected_menu_item) * (1.0f - partial_transition);
         }
     }
@@ -562,8 +580,8 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
 }
 
 void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point now) {
-    double submenu_transition = std::clamp(
-        std::chrono::duration<double>(now - last_submenu_transition) / transition_submenu_activate_duration, 0.0, 1.0);
+    double submenu_transition = ease_out_quad(static_cast<float>(std::clamp(
+        std::chrono::duration<double>(now - last_submenu_transition) / transition_submenu_activate_duration, 0.0, 1.0)));
     submenu_transition = in_submenu ? submenu_transition : 1.0 - submenu_transition;
 
     constexpr auto offset = (0.1f-0.075f)/2.0f;

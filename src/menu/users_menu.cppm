@@ -59,6 +59,11 @@ class users_menu : public simple_menu {
         void reload();
         std::vector<user_info> scan_users();
         result activate_user(const user_info& user, action action);
+
+        /* Offers the pictures the user actually has as their profile picture.
+         * The console uses its own on-screen keyboard and avatar gallery here;
+         * this is the gallery half. */
+        result choose_profile_picture();
         
         app::shell* xmb;
         dreamrender::resource_loader& loader;
