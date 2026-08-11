@@ -446,7 +446,29 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         glm::vec2(0.35f/renderer.aspect_ratio, 0.25f),
         glm::vec2(0.30f/renderer.aspect_ratio, 0.25f),
         submenu_transition);
-    const double base_size = glm::mix(0.1, 0.075, submenu_transition);
+    /*
+     * Category icon size, measured off the console rather than guessed.
+     *
+     * Icon *height* is the honest measure here: the glyphs are drawn into a
+     * square quad but differ in width (a music note against a film strip), so
+     * comparing widths compares artwork, not scale.
+     *
+     * From 2560x1440 captures of both, with a column open: the console's icon
+     * glyphs stand 124px tall where OpenXMB's stood 74px — the console's are
+     * 1.68x larger, which is the whole of the "it looks zoomed out" problem.
+     * The glyph fills about 51% of its quad (74px of 144px at base_size 0.1),
+     * so the console's quad is 124/0.514 = 241px = 0.167 of screen height.
+     * Two earlier passes got this wrong by comparing "median icon height"
+     * across all the icons at once — useless, because the glyphs fill wildly
+     * different fractions of their quads (0.42 for game, 0.70 for
+     * application), so each capture averaged a different mix. Comparing the
+     * same crop of both at the same scale instead: 0.185 was about 1.3x too
+     * large, and 0.145 matches.
+     *
+     * It does not shrink when a column opens; the console dims the crossbar
+     * instead of scaling it.
+     */
+    const double base_size = 0.145;
 
     const float selected_f = static_cast<float>(selected);
 
@@ -460,11 +482,13 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         }
 
         auto& menu = menus[i];
+        renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, category_icon_alpha));
         if(config::CONFIG.iconGlassRefraction) {
             renderer.draw_image_glass(menu->get_icon(), x, base_pos.y, base_size, base_size);
         } else {
             renderer.draw_image_a(menu->get_icon(), x, base_pos.y, base_size, base_size);
         }
+        renderer.pop_color();
         if(i == selected) {
             /* The label is centred on the icon and noticeably smaller than it.
              * draw_image_a's horizontal extent is scaleX/aspect_ratio, so the
@@ -501,17 +525,17 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         }
     }
     {
-        float y = base_pos.y - (base_size*1.5f) + partial_y*base_size*1.5f;
+        float y = base_pos.y - (base_size*submenu_head_gap) + partial_y*base_size*submenu_head_gap;
         if(last_selected_menu_item > selected_submenu) {
-            y += base_size*glm::mix(0.65f, 1.5f, 1.0f-partial_transition);
+            y += base_size*glm::mix(submenu_row_pitch, submenu_head_gap, 1.0f-partial_transition);
         } else if(last_selected_menu_item < selected_submenu) {
-            y += base_size*glm::mix(-1.5f, 0.0f, partial_transition);
-            y += base_size*glm::mix(0.65f, 0.0f, partial_transition);
-            y += base_size*0.65f;
+            y += base_size*glm::mix(-submenu_head_gap, 0.0f, partial_transition);
+            y += base_size*glm::mix(submenu_row_pitch, 0.0f, partial_transition);
+            y += base_size*submenu_row_pitch;
         } else {
-            y += base_size*0.65f;
+            y += base_size*submenu_row_pitch;
         }
-        for(int i=selected_submenu-1; i >= 0 && y >= -base_size*0.65f; i--) {
+        for(int i=selected_submenu-1; i >= 0 && y >= -base_size*submenu_row_pitch; i--) {
             auto& submenu = menu->get_submenu(i);
             if(config::CONFIG.iconGlassRefraction) {
                 renderer.draw_image_glass(submenu.get_icon(), x+(base_size*0.2f)/renderer.aspect_ratio, y, base_size*0.6f, base_size*0.6f);
@@ -520,15 +544,15 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
             }
             if(!in_submenu_now)
                 renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+(base_size*0.3f), base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
-            y -= base_size*0.65f;
+            y -= base_size*submenu_row_pitch;
         }
     }
     {
-        float y = base_pos.y + (base_size*1.5f) - (base_size*0.65f) + partial_y*base_size*1.5f;
+        float y = base_pos.y + (base_size*submenu_head_gap) - (base_size*submenu_row_pitch) + partial_y*base_size*submenu_head_gap;
         if(last_selected_menu_item > selected_submenu) {
-            y += base_size*glm::mix(0.65f, 1.5f, 1.0f-partial_transition);
+            y += base_size*glm::mix(submenu_row_pitch, submenu_head_gap, 1.0f-partial_transition);
         } else {
-            y += base_size*0.65f;
+            y += base_size*submenu_row_pitch;
         }
         for(int i=selected_submenu, count = menu->get_submenus_count(); i<count && y < 1.0f; i++) {
             auto& submenu = menu->get_submenu(i);
@@ -562,7 +586,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                             renderer.draw_text(t, tx, ty, ts, glm::vec4(1, 1, 1, 1), false, true);
                         }
                 }
-                y += base_size*glm::mix(0.65f, 1.5f, partial_transition);
+                y += base_size*glm::mix(submenu_row_pitch, submenu_head_gap, partial_transition);
             }
             else if(i == last_selected_menu_item) {
                 double size = base_size*glm::mix(0.6, 1.2, 1.0f-partial_transition);
@@ -575,7 +599,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                 if(!in_submenu_now)
                     // Non-selected submenu entries: no glow, just text
                     renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+size/2, text_size, glm::vec4(1, 1, 1, 1), false, true);
-                y += base_size*glm::mix(0.65f, 1.5f, 1.0f-partial_transition);
+                y += base_size*glm::mix(submenu_row_pitch, submenu_head_gap, 1.0f-partial_transition);
             }
             else {
                 if(config::CONFIG.iconGlassRefraction) {
@@ -585,7 +609,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                 }
                 if(!in_submenu_now)
                     renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+base_size*0.3f, base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
-                y += base_size*0.65f;
+                y += base_size*submenu_row_pitch;
             }
         }
     }

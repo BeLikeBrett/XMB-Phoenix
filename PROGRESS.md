@@ -6,6 +6,60 @@ happened.
 
 ---
 
+## 2026-08-11 — The PS3's own wave pipeline, and a crossbar that was half again too wide
+
+**Status: M4 done, M5 not started.** Fidelity work.
+
+**Researching before writing paid off.** Brett's instinct that "some try-hard
+nerds have already recreated it" was right, and better sourced than expected:
+`linkev/PlayStation-3-XMB` (MIT) recovered the structure of the console's own
+`spline.elf` in Ghidra — tier 1-2 on `docs/RESEARCH.md §8`, not RetroArch tier.
+The procedural shader it replaces was guesswork.
+
+Ported: the 361-entry table, the eight-pass kernel with its fixed store
+offsets, the index formula, and the cubic B-spline basis whose sixths are the
+`1/6` constant in the binary. **Not** ported because it does not exist
+statically: the descriptor stream driving the kernel lives only in runtime
+memory, so it is synthesised. The motion is PS3-*shaped*, not PS3-identical,
+and the code says so rather than implying otherwise.
+
+**A wrong assumption corrected.** The background is not "teal to violet" — that
+is *August, in daylight*. The console picks a two-stop gradient per month from
+its own `.dds` resources, with a separate after-dark variant. December is red,
+January grey, and night variants start bright and fall to near black.
+
+**The crossbar was half again too wide, and that is what "everything looks
+zoomed out" was.** The 2.545 pitch committed earlier divided the console's icon
+*spacing* by the width of the visible *glyph*, while the code multiplies by
+`base_size`, the drawn *quad* — and the quad is wider, because the icon art
+carries transparent padding. Two different denominators. Measured identically
+on both at 1440p: console 241.5px spacing with an 84px glyph, OpenXMB 367px
+with an 86px glyph. The glyphs already matched; only spacing was wrong.
+Against the quad it is 1.717.
+
+The arithmetic is decisive, and is why this should have been caught sooner: at
+2.545 the eight gaps between nine categories span 2936px on a 2560px screen, so
+the crossbar ran off both edges and only six icons were ever visible. At 1.717
+it spans 1932px and all nine fit, as on the console.
+
+**Three constants are fitted to a capture rather than read from firmware, and
+are labelled that way:** the gradient is scaled to about a fifth of the raw
+`.dds` stops plus an ambient lift (the raw stops are far brighter than what the
+console actually puts on screen), plus the wave's opacity and vertical offset.
+Endpoints now land within a few counts of the console — top 71,115,154 against
+69,125,151; bottom 69,69,118 against 72,61,112 — and the ribbons came from
++142/255 over the background down to +76, against the console's +69.
+
+**A trap worth recording.** The settings menu can change `background-type` and
+persist it, so a stray keypress silently reverts the shell to the old shader
+and the next screenshot looks like nothing changed. Brett spotted exactly that
+in a screenshot before the measurement did.
+
+Still open: the `original` (launch-era black) gradient is an approximation, not
+firmware data — those resources are not in the 4.93 dump. Particles cluster in
+a band rather than spreading as the console's do. And `category_label_scale`
+remains an estimate whose value should be revisited now that the pitch moved.
+
 ## 2026-08-11 — The crossbar's motion, measured; and the d-pad made to repeat
 
 **Status: M4 done, M5 not started.** Fidelity work, not milestone work.

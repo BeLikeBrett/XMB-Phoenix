@@ -159,30 +159,57 @@ class main_menu : public action_receiver {
  * three tenths of it — and sits just below with a small gap, not flush against
  * it. Getting either wrong is immediately obvious next to a real XMB.
  */
-constexpr float category_label_scale = 0.28f;
+/*
+ * The console's label is proportionally larger against its icon than 0.28 gave
+ * — comparing the same crop of both, its cap height is about a fifth of the
+ * icon's height where ours was under a seventh. Still a fit rather than a
+ * measurement: it is scaled against the icon, and the earlier attempt to
+ * measure it outright failed because the wave contaminated every sampling band.
+ */
+constexpr float category_label_scale = 0.40f;
+
+/*
+ * Category icons are glass on the console, not paint. Measured from a capture:
+ * the icon body sits at 0.59 alpha over the background where ours drew at 0.94,
+ * which is why the crossbar read as solid white stickers rather than as part of
+ * the scene. The label is *not* dimmed with them — the console keeps the
+ * selected category's text at full white.
+ */
+constexpr float category_icon_alpha = 0.59f;
 constexpr float category_label_gap = 1.06f;
 
 /*
- * Horizontal pitch of the crossbar, as a multiple of the icon's own drawn size.
+ * Horizontal pitch of the crossbar, as a multiple of the icon's drawn quad.
  *
- * Re-measured 2026-08-11, and this supersedes the 2.545 recorded before it.
- * That figure divided the console's icon *spacing* by the width of the visible
- * glyph, but the code multiplies by `base_size`, which is the drawn quad — and
- * the quad is wider than the glyph, because the firmware's icon art carries
- * transparent padding. Dividing by the two different things inflated the pitch
- * by about half.
+ * Measured from 2560x1440 captures of both: the console spaces its category
+ * icons 264px apart. With the quad at 0.145 H (209px) that is 264/209 = 1.264.
  *
- * Measured the same way on both, from captures at 2560x1440: the console
- * spaces icons 241.5px apart with an 84px visible glyph, where OpenXMB drew
- * them 367px apart with an 86px glyph. The glyphs match; only the spacing was
- * wrong. Correcting against the drawn quad gives 241.5 / 140.6 = 1.717.
+ * This supersedes two earlier values, and the reason both were wrong is the
+ * same: they divided the console's spacing by the width of the visible glyph
+ * while the code multiplies by the drawn quad, which is larger because the
+ * firmware's icon art carries transparent padding. Fixing the quad size is
+ * what makes the pitch fall out correctly.
  *
- * The arithmetic check is decisive: at 2.545 the eight gaps between nine
- * categories span 2936px on a 2560px screen, so the crossbar ran off both
- * edges and only six icons were ever visible. At 1.717 it spans 1932px and all
- * nine fit, as they do on the console.
+ * Sanity check: eight gaps between nine categories span 2112px of a 2560px
+ * screen, so the whole crossbar fits, as it does on the console.
  */
-constexpr float crossbar_pitch = 1.717f;
+constexpr float crossbar_pitch = 1.264f;
+
+/*
+ * Submenu row geometry, as multiples of the category icon's quad.
+ *
+ * Measured from the console: rows sit 105.9px apart at 1440p (0.0735 H), and
+ * the first row sits further below the crossbar than the rows sit from each
+ * other. Against a 0.185 H quad that is 0.0735/0.185 = 0.398 for the row
+ * pitch, and about 1.08 for the gap under the crossbar.
+ *
+ * These were 0.65 and 1.5, which were tuned when the icon quad was 0.1 — so
+ * enlarging the icons to match the console stretched the rows with them. They
+ * are expressed against the quad because that is what the layout code
+ * multiplies, but their real source is the measured 105.9px.
+ */
+constexpr float submenu_row_pitch = 0.398f;
+constexpr float submenu_head_gap = 1.08f;
 
 /* Position easing: fast departure, gentle settle. RetroArch's XMB_EASING_XY. */
 constexpr float ease_out_quad(float t) {
