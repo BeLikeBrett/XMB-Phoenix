@@ -16,6 +16,9 @@ export import :resource_loader;
 export import :surface_provider;
 export import :texture;
 export import :utils;
+#ifdef DREAMRENDER_HAVE_WAYLAND
+export import :wayland_surface_provider;
+#endif
 export import :window;
 
 export import :components.font_renderer;
