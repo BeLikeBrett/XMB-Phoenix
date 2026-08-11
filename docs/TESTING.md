@@ -49,6 +49,9 @@ above. Changes to window or surface creation must be run windowed:
 and checked for the `Created window (...)`, `Using extensions: ...` and
 `Swapchain of format ...` lines.
 
+The layer-shell backend is a second surface path that headless also skips; see
+`m4-layer-shell-test.sh` below.
+
 ---
 
 ## 2. Scripts
@@ -59,6 +62,7 @@ and checked for the `Created window (...)`, `Using extensions: ...` and
 | `scripts/headless-render-smoke.sh` | Renders frames headless and checks them with `render-image-check.py`. |
 | `scripts/session-quit-safety-test.sh` | Regression test for the quit-kills-the-desktop bug. **Run this after touching `src/session.cpp`.** |
 | `scripts/m3-real-steam-test.sh` | End-to-end launch/quit against real Steam. `observe` inspects without quitting; `full` does the round trip. |
+| `scripts/m4-layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
 
 ### `session-quit-safety-test.sh`
 
@@ -93,6 +97,33 @@ still canonicalises to the real path. A `steam` shim on `PATH` restores the real
 Default subject is Crab Game (1782210): 524 MB, native Linux, launches in a
 second.
 
+### `m4-layer-shell-test.sh`
+
+```sh
+scripts/m4-layer-shell-test.sh --dry-run              # print the plan, touch nothing
+scripts/m4-layer-shell-test.sh                        # focused output, 8s
+scripts/m4-layer-shell-test.sh --output DP-1 --ingame # named output, transparent
+```
+
+This one *does* take over a monitor, so it is bounded: the run is a fixed number
+of seconds, the surface asks for no keyboard (`--keyboard`, default `none`, so
+the terminal keeps focus), and the shell is stopped with `SIGTERM` **to its own
+pid** — never a process group (`CLAUDE.md` rule 7). It fails if niri is gone
+afterwards.
+
+Verification is direct rather than visual: `niri msg -j layers` must list an
+`openxmb` surface on the requested layer and output. `grim` also captures the
+screen into the evidence directory so transparency can be eyeballed.
+
+Options: `--output`, `--layer`, `--keyboard`, `--ingame`, `--seconds`,
+`--dry-run`. Point `OPENXMB_LAYER_TEST_OUT_DIR` somewhere to keep the evidence.
+
+**There is no keyboard in layer-shell mode yet.** With
+`keyboard_interactivity: none` the compositor sends no keys, and SDL has no
+window to receive them anyway. Nothing can drive the XMB there until the evdev
+input router lands in M5; `--ingame` and `--background-only` are how you choose
+what it renders in the meantime.
+
 ---
 
 ## 3. Gotchas that have already cost time
@@ -109,3 +140,10 @@ second.
 - **A game that fails to appear is not necessarily a bug.** The supervisor gives
   up after 180s (`start_timeout`); Steam dialogs and shader pre-caching can eat
   a lot of that.
+- **Headless runs dump frames into `output/` in the repo root** when run from
+  there with the stock `config.json`. That directory is ignored now; it used to
+  be tracked, and 33,170 JPEGs went into git history before anyone noticed.
+  Pass `DREAMRENDER_HEADLESS_OUTPUT_DIR` explicitly.
+- **`wayland-scanner` output does not compile as C++ unmodified.** The
+  layer-shell XML names an argument `namespace`. See
+  `AuroreEngine/third_party/protocols/README.md`.

@@ -203,6 +203,49 @@ Design:
 Decision taken: **games are not paused.** No `SIGSTOP`. The game keeps rendering
 behind a dimmed overlay; online sessions survive.
 
+### What building option D actually taught us *(verified 2026-08-11, M4)*
+
+The design survived contact. Facts worth not rediscovering:
+
+- **A layer surface anchored to all four edges with `set_size(0, 0)` is
+  configured to the full output.** No need to query the output's mode and no
+  race against a resolution change: the compositor hands back the size in the
+  `configure` event. Verified at both 2560x1440 (DP-1) and 1920x1080 (DP-2).
+- **Transparency needed no engine change.** Vulkan reported
+  `supportedCompositeAlpha: { Opaque | PreMultiplied }` on the layer surface,
+  and `window.cppm` already prefers `PreMultiplied` when offered. The existing
+  `ingame_mode` clear colour (alpha 0.5) therefore renders as a genuine dimmed
+  scrim over live windows, with no shader or render-pass work.
+- **The compositor's first `configure` must arrive before Vulkan touches the
+  surface.** `create()` blocks in `wl_display_roundtrip` until it does;
+  committing a buffer to an unconfigured layer surface is a protocol error.
+- **The layer-shell path selects a better present mode than the SDL one.**
+  `Mailbox` with 5 swapchain images natively, versus `FifoRelaxed` with 4
+  through XWayland. Both measure 59.8 FPS with the config's 100 FPS cap, so the
+  60-on-a-165 Hz-display question from M0 is *not* an XWayland artefact. Still
+  M7's problem, not M4's.
+- **`wayland-scanner` output is not valid C++.** The layer-shell XML names
+  `get_layer_surface`'s last argument `namespace`, which the scanner copies
+  verbatim into the generated header. Fix is a one-word rename in the vendored
+  XML — see `AuroreEngine/third_party/protocols/README.md`.
+- **`xdg-shell` is a link-time dependency of the layer-shell protocol**, because
+  `zwlr_layer_surface_v1::get_popup` references `xdg_popup`. Generate both or
+  fail to link.
+- **`wlr-protocols` is still not packaged**, but `wayland-protocols` 1.49 (which
+  *is* installed, and supplies `xdg-shell`) is enough alongside a vendored copy
+  of the one XML.
+- **niri exposes the surface for verification.** `niri msg -j layers` lists
+  namespace, output, layer and keyboard interactivity, so a test can assert the
+  surface exists on the right layer instead of squinting at a screenshot. This
+  is what `scripts/m4-layer-shell-test.sh` does.
+
+Open for M5, not defects:
+- The surface takes **no keyboard** (`keyboard_interactivity: none`) and there
+  is no SDL window to receive keys, so nothing can drive the XMB in layer-shell
+  mode yet. Input arrives with the evdev router.
+- Nothing yet maps or unmaps the surface on demand — it is created at startup
+  and lives for the process. Toggling is M5's job.
+
 ---
 
 ## 5. Game library integration — verified facts
@@ -306,12 +349,12 @@ Dependencies present: `sdl2-compat`, `sdl2_image`, `vulkan-headers`,
 `vulkan-icd-loader`, `glslang`, `spirv-tools`, `shaderc`, `gettext`,
 `nlohmann-json`, `spdlog`, `freetype2`, `glm`, `fmt`, `ffmpeg 9.0`, `wayland`.
 
-**Missing / needed:**
-- `sdl2_mixer` — hard `find_package(SDL2_mixer REQUIRED)` in CMakeLists, build
-  will not configure without it. Needs `sudo pacman -S sdl2_mixer`.
-- `wayland-protocols` — needed to generate layer-shell/xdg-shell glue for the
-  Wayland backend. Also `wlr-protocols` (AUR) or a vendored copy of
-  `wlr-layer-shell-unstable-v1.xml`.
+**Missing / needed** *(both resolved — kept for the record)*:
+- ~~`sdl2_mixer`~~ — hard `find_package(SDL2_mixer REQUIRED)`. Installed in M0.
+- ~~`wayland-protocols`~~ — installed in M0; supplies `xdg-shell`.
+  `wlr-protocols` was never packaged and is not needed:
+  `wlr-layer-shell-unstable-v1.xml` is vendored in
+  `AuroreEngine/third_party/protocols/` (M4 stage 2).
 
 ---
 

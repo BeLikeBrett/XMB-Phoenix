@@ -62,7 +62,9 @@ cmake --preset dev && cmake --build --preset dev
 
 Run `scripts/session-quit-safety-test.sh` after touching `src/session.cpp`, and
 run windowed (`--no-fullscreen`) after touching window or surface creation —
-headless skips `initWindow()` entirely. See `docs/TESTING.md`.
+headless skips `initWindow()` entirely. Surface-provider changes also need
+`scripts/m4-layer-shell-test.sh`, which covers the second surface path.
+See `docs/TESTING.md`.
 
 Presets: `default` (Release), `dev` (Debug + compile_commands.json), `ci`.
 Feature flags: `ENABLE_VIDEO_PLAYER` (ON), `ENABLE_LIBRETRO`, `ENABLE_BROWSER`,

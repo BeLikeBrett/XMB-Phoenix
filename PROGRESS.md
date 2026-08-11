@@ -6,6 +6,90 @@ happened.
 
 ---
 
+## 2026-08-11 — M4 complete: the XMB renders as a layer-shell overlay
+
+**Status: M4 done.** The shell can put itself on the `overlay` layer, full
+screen, above every other window, transparently. That is the mechanism the
+whole in-game XMB rests on, and it works.
+
+`dreamrender::wayland_surface_provider` (engine `a9ebb39`) is the second
+implementation of the stage-1 seam: it connects to the compositor itself, binds
+`wl_compositor` / `zwlr_layer_shell_v1` / `wl_output`, anchors a surface to all
+four edges of an output, and creates the `VkSurfaceKHR` through
+`VK_KHR_wayland_surface`. `XMS.bin --layer-shell` selects it.
+
+**Three things were expected to be hard and were not.**
+
+- *Sizing.* Anchor to all four edges, `set_size(0, 0)`, and the compositor
+  configures you to the whole output — no querying modes, no race with a
+  resolution change. Correct at 2560x1440 and at 1920x1080 without special
+  casing.
+- *Transparency.* Vulkan reported `supportedCompositeAlpha: { Opaque |
+  PreMultiplied }` and `window.cppm` already prefers `PreMultiplied`. The
+  `ingame_mode` clear colour that upstream wrote for a dimmed in-game look
+  just... works, over live windows. No shader work, no render-pass change.
+- *The seam.* `window.cppm` needed **no** changes at all in stage 2. Stage 1 was
+  the whole cost.
+
+**One thing was harder than expected, and it is a build detail.**
+`wayland-scanner` copies protocol argument names verbatim into the generated C
+header, and the layer-shell XML names one `namespace` — a C++ keyword, so the
+generated header does not compile in a C++ translation unit. The vendored XML
+carries a one-word rename to `namespace_`; argument names never go on the wire.
+Also `xdg-shell` has to be generated even though nothing here uses it, because
+`zwlr_layer_surface_v1::get_popup` references `xdg_popup` and the link fails
+without its interface symbols.
+
+**Deliberately reused rather than widened.** A closed layer surface pushes
+`SDL_QUIT`; a reconfigure or a change of preferred buffer scale pushes
+`SDL_WINDOWEVENT`, so the existing swapchain-recreation path handles resizes
+with no new engine code. The seam stayed the same size it was in stage 1.
+
+Verified by running, on the live Niri session:
+
+```
+Created 2560x1440 layer surface (namespace "openxmb") on the overlay layer of monitor "DP-1"
+Using extensions: VK_KHR_get_physical_device_properties2, VK_KHR_surface, VK_KHR_wayland_surface
+Swapchain of format B8G8R8A8Srgb, present mode Mailbox, extent 2560x1440 and 5 images (composite alpha: { Opaque | PreMultiplied })
+59.80 FPS
+```
+
+- `niri msg layers` lists `Namespace: "openxmb"` on the **Overlay layer** —
+  the compositor's own account of it, not a screenshot's.
+- `grim` screenshots confirm it: opaque, the XMB covers Steam, Discord and the
+  bar completely; with `--ingame`, the same windows show through a dimmed
+  scrim with the crossbar over them.
+- Both monitors, via `--layer-output DP-1` / `DP-2`, each configured to its own
+  size.
+- Clean exit on SIGTERM, and niri, brett-shell and Steam all still running
+  afterwards.
+
+No regressions: windowed SDL still reports `VK_KHR_xlib_surface` +
+`FifoRelaxed` at 59.8 FPS, headless still renders 1548 frames and exits 0, and
+`scripts/session-quit-safety-test.sh` still passes.
+
+New: `scripts/m4-layer-shell-test.sh` re-runs all of this. It takes over a
+monitor, so it is bounded — fixed duration, no keyboard grab by default,
+`SIGTERM` to a single pid (never a group, per rule 7), and it fails if niri is
+missing afterwards. `--dry-run` prints the plan first.
+
+**Incidental cleanup: `output/` is no longer tracked.** Headless runs dump JPEGs
+into it, and 33,170 of them had gone into git history since `47760ba` — 2.4 GiB
+of pack for a directory that is pure build output. Untracked and ignored. The
+history still carries the objects; that is a rewrite, and not one to do
+casually on a repo with a remote.
+
+**What M4 does *not* give us.** With `keyboard_interactivity: none` and no SDL
+window, nothing can drive the XMB in layer-shell mode — the surface renders but
+does not respond. That is by design (`PLAN.md §2`: overlay input is evdev), and
+it is exactly what M5 builds. Nor does anything toggle the surface yet; it is
+created at startup and lives for the process.
+
+Next: M5 — overlay mode. The evdev input router, `EVIOCGRAB`, the control
+socket, and map/unmap of this surface on Home/PS.
+
+---
+
 ## 2026-08-11 — M4 stage 1: the surface_provider seam
 
 **Status: M4 in progress.** The engine seam is in; the layer-shell provider

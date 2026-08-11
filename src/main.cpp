@@ -135,6 +135,24 @@ int main(int argc, char *argv[])
         .help("Do not start in fullscreen mode");
     program.add_argument("--background-only").flag()
         .help("Only render the background");
+    program.add_argument("--ingame").flag()
+        .help("Start in in-game overlay mode: no wave background, dimmed transparent clear");
+#ifdef DREAMRENDER_HAVE_WAYLAND
+    program.add_argument("--layer-shell").flag()
+        .help("Render into a wlr-layer-shell surface above other windows instead of a window");
+    program.add_argument("--layer")
+        .help("Layer to place the surface on: background, bottom, top or overlay")
+        .metavar("LAYER")
+        .default_value(std::string{"overlay"});
+    program.add_argument("--layer-keyboard")
+        .help("Layer surface keyboard interactivity: none, on-demand or exclusive")
+        .metavar("MODE")
+        .default_value(std::string{"none"});
+    program.add_argument("--layer-output")
+        .help("Name of the output to appear on, e.g. DP-1. Defaults to the compositor's choice")
+        .metavar("OUTPUT")
+        .default_value(std::string{});
+#endif
     program.add_argument("--interfacefx-debug").flag()
         .help("Enable interface/UI graphics debug overlays (e.g., font atlas)");
 
@@ -200,12 +218,59 @@ int main(int argc, char *argv[])
     window_config.fullscreen = !program.get<bool>("--no-fullscreen");
 
     dreamrender::window window{window_config};
-    window.init();
+
+#ifdef DREAMRENDER_HAVE_WAYLAND
+    if(program.get<bool>("--layer-shell")) {
+        if(!dreamrender::wayland_surface_provider::available()) {
+            spdlog::error("--layer-shell needs a Wayland compositor, but WAYLAND_DISPLAY is not set");
+            return 1;
+        }
+
+        dreamrender::layer_shell_config layer_config;
+        const auto layer = program.get<std::string>("--layer");
+        if(layer == "background") layer_config.layer = dreamrender::layer_shell_layer::background;
+        else if(layer == "bottom") layer_config.layer = dreamrender::layer_shell_layer::bottom;
+        else if(layer == "top") layer_config.layer = dreamrender::layer_shell_layer::top;
+        else if(layer == "overlay") layer_config.layer = dreamrender::layer_shell_layer::overlay;
+        else {
+            spdlog::error("Unknown layer \"{}\"; expected background, bottom, top or overlay", layer);
+            return 1;
+        }
+
+        const auto keyboard = program.get<std::string>("--layer-keyboard");
+        if(keyboard == "none") layer_config.keyboard = dreamrender::layer_shell_keyboard::none;
+        else if(keyboard == "on-demand") layer_config.keyboard = dreamrender::layer_shell_keyboard::on_demand;
+        else if(keyboard == "exclusive") layer_config.keyboard = dreamrender::layer_shell_keyboard::exclusive;
+        else {
+            spdlog::error("Unknown keyboard interactivity \"{}\"; expected none, on-demand or exclusive", keyboard);
+            return 1;
+        }
+
+        layer_config.output_name = program.get<std::string>("--layer-output");
+        layer_config.surface_namespace = "openxmb";
+
+        spdlog::info("Using the wlr-layer-shell surface backend ({} layer, keyboard {})", layer, keyboard);
+        window.set_surface_provider(
+            std::make_unique<dreamrender::wayland_surface_provider>(std::move(layer_config)));
+    }
+#endif
+
+    try {
+        window.init();
+    } catch(const std::exception& e) {
+        /* A missing zwlr_layer_shell_v1 or a refused surface should read as an
+         * error, not as std::terminate's stack trace. */
+        spdlog::critical("Failed to bring up the window: {}", e.what());
+        return 1;
+    }
 
     spdlog::debug("Creating OpenXMB shell phase");
     auto* shell = new app::shell(&window);
     if(program.get<bool>("--background-only")) {
         shell->set_background_only(true);
+    }
+    if(program.get<bool>("--ingame")) {
+        shell->set_ingame_mode(true);
     }
     spdlog::debug("Installing OpenXMB shell phase");
     window.set_phase(shell, shell, shell);

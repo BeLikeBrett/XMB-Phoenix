@@ -58,6 +58,7 @@ Changes made in the engine fork rather than worked around in app code, per
 | Commit | Change |
 | --- | --- |
 | `8828a9b` | `surface_provider` seam (`AuroreEngine/src/surface_provider.cppm`). `window` no longer talks to SDL for its window, instance extensions, `VkSurfaceKHR`, drawable size or software present; `sdl_surface_provider` is the default and `window::set_surface_provider` swaps in another. Needed because SDL2 cannot create a `wlr-layer-shell` surface. |
+| `a9ebb39` | `wayland_surface_provider` — native `wayland-client` + `zwlr_layer_shell_v1` backend behind that seam, plus a vendored `wlr-layer-shell-unstable-v1.xml` and `wayland-scanner` codegen in `src/CMakeLists.txt`. All of it is gated on `DREAMRENDER_HAVE_WAYLAND`, which only turns on for Linux with the libraries present, so builds elsewhere are untouched. `window.cppm` needed no further changes. |
 
 ## Upstream branches of note
 

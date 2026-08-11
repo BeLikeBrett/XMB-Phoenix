@@ -137,11 +137,15 @@ Launch from the XMB, track the process, show "now playing", quit from the shell.
   `scripts/m3-real-steam-test.sh`. One bug found the hard way — see the incident
   entry in `PROGRESS.md` and `CLAUDE.md` rule 7.
 
-### M4 — Wayland layer-shell backend (S1) — *in progress*
+### M4 — Wayland layer-shell backend (S1) — ✅ **done 2026-08-11**
 The big engine milestone. `surface_provider` seam in AuroreEngine plus a native
 Wayland/layer-shell implementation.
 - **Done when:** the XMB can render itself as a transparent full-screen
   layer-shell surface above every other window on Niri.
+- **Met.** `XMS.bin --layer-shell` renders full-screen on the overlay layer at
+  59.8 FPS, over Steam and Discord, on either monitor (`--layer-output`), and
+  `--ingame` shows the desktop through it. Re-runnable via
+  `scripts/m4-layer-shell-test.sh`, which verifies against `niri msg layers`.
 
 Split into two stages so a broken surface can never be confused with a broken
 refactor:
@@ -151,10 +155,11 @@ refactor:
   software present — moved behind `dreamrender::surface_provider`, with
   `sdl_surface_provider` as the default. No behaviour change, verified by
   running windowed and comparing geometry, extensions and swapchain.
-- **Stage 2 — the native provider.** `wayland-client` + `wlr-layer-shell` and
-  `xdg-shell` protocol XML, registry binding, `VK_KHR_wayland_surface`. Input
-  stays on SDL; the overlay's input arrives via evdev in M5, so the seam
-  deliberately does not abstract it.
+- **Stage 2 — the native provider. ✅ done 2026-08-11** (engine `a9ebb39`).
+  `wayland-client` + `wlr-layer-shell` and `xdg-shell` protocol XML, registry
+  binding, `VK_KHR_wayland_surface`. Input stays on SDL; the overlay's input
+  arrives via evdev in M5, so the seam deliberately does not abstract it — which
+  means nothing can drive the XMB in layer-shell mode until M5 lands.
 
 ### M5 — Overlay mode (S4 + S5) — **the payoff**
 Wire it together: persistent process, Home/PS button and niri keybind both
