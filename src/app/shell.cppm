@@ -305,6 +305,39 @@ namespace app
             std::optional<std::tuple<sdl::GameController*, sdl::GameControllerButton>> last_controller_button_input;
             constexpr static auto controller_button_input_duration = std::chrono::milliseconds(200);
 
+            /*
+             * Auto-repeat for a held direction.
+             *
+             * This has to live here rather than being inherited from the
+             * source of the input, because the two sources disagree: a held
+             * keyboard key arrives as a stream of SDL_KEYDOWNs at whatever
+             * rate the compositor happens to use, while a held d-pad button
+             * arrives exactly once. Repeating here makes both behave the same
+             * and makes the rate independent of the compositor.
+             *
+             * The schedule is the console's, measured off firmware 4.93's
+             * vsh.self under RPCS3: the first repeat lands 300 ms after the
+             * press, then every 50 ms along the crossbar and every ~72 ms
+             * down a column. See /satassd/rpcs3-xmb/notes/xmb-scroll-timing.md
+             * and docs/RESEARCH.md §8.5.
+             *
+             * Tracking the held direction here also filters the compositor's
+             * auto-repeat for free: a repeat arrives as another key_down for a
+             * direction already held, and is ignored.
+             */
+            static std::optional<action> direction_for_key(decltype(sdl::Keysym::sym) sym);
+            static std::optional<action> direction_for_button(sdl::GameControllerButton button);
+            void begin_hold(action direction, const event& source);
+            void end_hold(action direction);
+            void tick_hold();
+
+            std::optional<action> held_direction;
+            std::optional<event> held_event;
+            time_point next_repeat_time;
+            constexpr static auto repeat_delay = std::chrono::milliseconds(300);
+            constexpr static auto repeat_interval_horizontal = std::chrono::milliseconds(50);
+            constexpr static auto repeat_interval_vertical = std::chrono::milliseconds(72);
+
             // state
             bool background_only = false;
             bool ingame_mode = false;

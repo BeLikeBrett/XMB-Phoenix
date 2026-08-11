@@ -1305,6 +1305,8 @@ namespace app
             return;
         }
 
+        tick_hold();
+
         for(unsigned int i=0; i<2; i++) {
             if(last_controller_axis_input[i]) {
                 auto time_since_input = std::chrono::duration<double>(std::chrono::steady_clock::now() - last_controller_axis_input_time[i]);
@@ -1506,9 +1508,24 @@ namespace app
         }
     }
 
+    /* The four directions repeat while held; everything else fires once. */
+    std::optional<action> shell::direction_for_key(decltype(sdl::Keysym::sym) sym)
+    {
+        switch(sym) {
+            case sdl::KeyCode::SDLK_LEFT:  return action::left;
+            case sdl::KeyCode::SDLK_RIGHT: return action::right;
+            case sdl::KeyCode::SDLK_UP:    return action::up;
+            case sdl::KeyCode::SDLK_DOWN:  return action::down;
+            default: return std::nullopt;
+        }
+    }
+
     void shell::key_up(sdl::Keysym key)
     {
         spdlog::trace("Key up: {}", key.sym);
+        if(auto dir = direction_for_key(key.sym)) {
+            end_hold(*dir);
+        }
         dispatch(event{
             action::none,
             events::key_up{static_cast<unsigned int>(std::to_underlying(key.scancode))}
@@ -1517,35 +1534,86 @@ namespace app
     void shell::key_down(sdl::Keysym key)
     {
         spdlog::trace("Key down: {}", key.sym);
+        const auto sc = static_cast<unsigned int>(std::to_underlying(key.scancode));
+
+        if(auto dir = direction_for_key(key.sym)) {
+            begin_hold(*dir, event{*dir, events::key_down{sc}});
+            return;
+        }
+
         switch(key.sym) {
-            case sdl::KeyCode::SDLK_LEFT:
-                dispatch(event{action::left, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
-                break;
-            case sdl::KeyCode::SDLK_RIGHT:
-                dispatch(event{action::right, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
-                break;
-            case sdl::KeyCode::SDLK_UP:
-                dispatch(event{action::up, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
-                break;
-            case sdl::KeyCode::SDLK_DOWN:
-                dispatch(event{action::down, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
-                break;
             case sdl::KeyCode::SDLK_RETURN:
-                dispatch(event{action::ok, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
+                dispatch(event{action::ok, events::key_down{sc}});
                 break;
             case sdl::KeyCode::SDLK_ESCAPE:
-                dispatch(event{action::cancel, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
+                dispatch(event{action::cancel, events::key_down{sc}});
                 break;
             case sdl::KeyCode::SDLK_TAB:
-                dispatch(event{action::options, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
+                dispatch(event{action::options, events::key_down{sc}});
                 break;
             case sdl::KeyCode::SDLK_CAPSLOCK:
-                dispatch(event{action::extra, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
+                dispatch(event{action::extra, events::key_down{sc}});
                 break;
             default:
-                dispatch(event{action::none, events::key_down{static_cast<unsigned int>(std::to_underlying(key.scancode))}});
+                dispatch(event{action::none, events::key_down{sc}});
                 break;
         }
+    }
+
+    std::optional<action> shell::direction_for_button(sdl::GameControllerButton button)
+    {
+        if(button == sdl::GameControllerButtonValues::DPAD_LEFT)  return action::left;
+        if(button == sdl::GameControllerButtonValues::DPAD_RIGHT) return action::right;
+        if(button == sdl::GameControllerButtonValues::DPAD_UP)    return action::up;
+        if(button == sdl::GameControllerButtonValues::DPAD_DOWN)  return action::down;
+        return std::nullopt;
+    }
+
+    void shell::begin_hold(action direction, const event& source)
+    {
+        /* Already held means this is the compositor's own auto-repeat for a
+         * key we are already repeating ourselves. Ours supersedes it, so that
+         * a keyboard and a d-pad scroll at the same rate. */
+        if(held_direction == direction) {
+            return;
+        }
+        held_direction = direction;
+        held_event = source;
+        next_repeat_time = std::chrono::steady_clock::now() + repeat_delay;
+        dispatch(source);
+    }
+
+    void shell::end_hold(action direction)
+    {
+        /* Only the direction actually released clears the hold: releasing one
+         * direction must not cancel a different one still being held. */
+        if(held_direction == direction) {
+            held_direction.reset();
+            held_event.reset();
+        }
+    }
+
+    void shell::tick_hold()
+    {
+        if(!held_direction || !held_event) {
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if(now < next_repeat_time) {
+            return;
+        }
+        const auto interval =
+            (*held_direction == action::left || *held_direction == action::right)
+                ? repeat_interval_horizontal : repeat_interval_vertical;
+
+        /* Advance from the deadline rather than from now, so the rate does not
+         * drift with frame timing. If a hitch left us more than one interval
+         * behind, resynchronise instead of firing a burst to catch up. */
+        next_repeat_time += interval;
+        if(next_repeat_time < now) {
+            next_repeat_time = now + interval;
+        }
+        dispatch(*held_event);
     }
 
     void shell::add_controller(sdl::GameController* controller)
@@ -1566,14 +1634,8 @@ namespace app
         last_controller_button_input = std::make_tuple(controller, button);
         last_controller_button_input_time = std::chrono::steady_clock::now();
 
-        if(button == sdl::GameControllerButtonValues::DPAD_LEFT) {
-            dispatch(event{action::left, events::controller_button_down{to_logical_button(button)}});
-        } else if(button == sdl::GameControllerButtonValues::DPAD_RIGHT) {
-            dispatch(event{action::right, events::controller_button_down{to_logical_button(button)}});
-        } else if(button == sdl::GameControllerButtonValues::DPAD_UP) {
-            dispatch(event{action::up, events::controller_button_down{to_logical_button(button)}});
-        } else if(button == sdl::GameControllerButtonValues::DPAD_DOWN) {
-            dispatch(event{action::down, events::controller_button_down{to_logical_button(button)}});
+        if(auto dir = direction_for_button(button)) {
+            begin_hold(*dir, event{*dir, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::A) {
             dispatch(event{action::ok, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::B) {
@@ -1590,6 +1652,9 @@ namespace app
     {
         spdlog::trace("Button up: {}", fmt::underlying(button));
         last_controller_button_input = std::nullopt;
+        if(auto dir = direction_for_button(button)) {
+            end_hold(*dir);
+        }
         dispatch(event{action::none, events::controller_button_up{to_logical_button(button)}});
     }
     void shell::axis_motion(sdl::GameController* controller, sdl::GameControllerAxis axis, int16_t value)

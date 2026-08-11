@@ -447,9 +447,11 @@ VAG converter) or absent (no Linux GIM decoder).
 
 RetroArch's XMB driver is a reimplementation by people who cared, not the
 thing itself. Its constants (`XMB_DELAY` 166.67ms, out-quad for position) were
-used for the animation timing before §8.1 was available. **That timing is still
-provisional and should be replaced** by a held-scroll capture. Do not reach for
-RetroArch when §8.1 or §8.2 can answer the question.
+used for the animation timing before §8.1 was available. **That timing is now
+gone** — §8.5 replaced it with a measurement, and the RetroArch model turned
+out to be the wrong *shape*, not merely the wrong duration. Nothing in the
+crossbar's motion derives from RetroArch any more. Do not reach for RetroArch
+when §8.1 or §8.2 can answer the question.
 
 ### 8.4 Observed but not yet quantified
 
@@ -460,8 +462,62 @@ RetroArch when §8.1 or §8.2 can answer the question.
 - The clock sits in a bordered box; user avatars are rounded squares.
 - Boot shows a PHOTOSENSITIVE EPILEPSY notice — black, white, left-aligned —
   before the XMB.
-- Scroll on a held direction is believed to accelerate rather than run at a
-  constant rate. **Unverified**; this is the next capture to make.
+
+### 8.5 Scroll motion and key repeat *(measured 2026-08-11)*
+
+Captured at 165 fps with a direction held, on DP-1 via direct KMS capture.
+Full method, data and confidence notes:
+`/satassd/rpcs3-xmb/notes/xmb-scroll-timing.md`.
+
+**The motion is an exponential chase, not a fixed-duration tween.** Each frame
+the console moves the rendered position a constant fraction of the *remaining*
+distance toward a selection that jumps instantly on input:
+
+    pos += (target - pos) * k,    k = 0.2411 per frame at 60 Hz  (tau = 60.4 ms)
+
+The remaining distance decays by a constant 0.759 per console frame, which is
+the signature of this model and of no other. Fitted against the same step:
+
+| Model | RMS |
+| --- | --- |
+| exponential chase | **0.0128** |
+| 167 ms + out-quad (the RetroArch-derived value it replaced) | 0.1115 |
+
+Simulating the full eight-step slide tracks the capture to within **0.024 icon
+pitches** mean error. So the previous timing was the wrong *shape*, not merely
+the wrong duration — which is why no amount of tuning the duration fixed it.
+
+**Key repeat is a constant rate**, recovered by inverting the update rule to
+reconstruct the target staircase: **300 ms**, then **50 ms** horizontally and
+~72 ms vertically. It does not accelerate — the horizontal intervals were a
+flat `[18, 3, 3, 3, 3, 3, 3]` console frames.
+
+**And yet the crossbar visibly accelerates while held**, which was the open
+question. Because the target runs ahead of a position that only ever closes a
+fraction of the gap, the lag grows from 1.00 to 1.31 icon widths and velocity
+is proportional to lag: **14.5 → 19.0 pitches/s, a 1.3x wind-up**. It is an
+emergent property of a constant `k` against a constant repeat rate, not an
+acceleration curve — and a per-step tween cannot reproduce it, because it
+restarts at zero velocity on every step. Brett's recollection was right about
+the phenomenon; the mechanism is simpler than a hand-tuned ramp.
+
+**Both were implemented and verified by re-measuring OpenXMB through the same
+pipeline:** k = 0.2427 (tau 60.0 ms) against the console's 0.2337 (62.6 ms),
+and a repeat schedule of 283 ms then a flat 50 ms.
+
+Repeat had to move into the shell, because the input sources disagreed: a held
+keyboard key arrived as a stream of `SDL_KEYDOWN`s at the *compositor's* rate
+(niri: 600 ms then ~40 ms), while a held d-pad button arrived exactly once and
+never repeated at all. `shell::begin_hold`/`tick_hold` now drive both, which
+also filters the compositor's auto-repeat for free — a repeat is just another
+`key_down` for a direction already held.
+
+**Limits.** The crossbar has 9 categories and the Settings column 13 rows, so
+the rate was only observed over 7 and 11 repeats; a change beyond that is
+untested. The vertical `k` is not separately established, because a column's
+row lattice *deforms* as it scrolls (the selected row renders larger and gains
+a subtitle); the vertical repeat rate comes from steady-state velocity, which
+is robust to that.
 
 ---
 

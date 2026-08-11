@@ -338,7 +338,6 @@ void main_menu::select(int index) {
     }
 
     last_selected = selected;
-    last_selected_transition = std::chrono::system_clock::now();
     selected = index;
 
     menus[last_selected]->on_close();
@@ -389,6 +388,7 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     menus[selected]->tick();
 
     auto now = std::chrono::system_clock::now();
+    advance_crossbar(now);
 
     auto time_since_transition = std::chrono::duration<double>(now - last_submenu_transition);
     double partial = std::clamp(time_since_transition / transition_submenu_activate_duration, 0.0, 1.0);
@@ -409,6 +409,33 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     xmb->render_controller_buttons(renderer, 0.5f, 0.9f, buttons);
 }
 
+/*
+ * The console applies a fixed fraction per 60 Hz frame; expressing that as
+ * 1 - exp(-dt/tau) reproduces it exactly at 60 Hz and stays correct at the
+ * refresh rates OpenXMB actually runs at.
+ */
+void main_menu::advance_crossbar(time_point now) {
+    const float target = static_cast<float>(selected);
+    if(!last_frame) {
+        last_frame = now;
+        real_selection = target;
+        return;
+    }
+    const float dt = std::chrono::duration<float>(now - *last_frame).count();
+    last_frame = now;
+
+    /* A stalled frame — a column rebuilding, a surface handover — must not
+     * teleport the bar, so the step is capped rather than trusted. */
+    real_selection += (target - real_selection) *
+        (1.0f - std::exp(-std::min(dt, 0.1f) / scroll_time_constant));
+
+    /* An exponential only approaches its target. Below a hundredth of a column
+     * the rest is sub-pixel, so settle exactly instead of creeping forever. */
+    if(std::abs(target - real_selection) < 0.01f) {
+        real_selection = target;
+    }
+}
+
 void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point now) {
     double submenu_transition = ease_out_quad(static_cast<float>(std::clamp(
         std::chrono::duration<double>(now - last_submenu_transition) / transition_submenu_activate_duration, 0.0, 1.0)));
@@ -421,22 +448,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         submenu_transition);
     const double base_size = glm::mix(0.1, 0.075, submenu_transition);
 
-    float real_selection{};
-    float selected_f = selected;
-    float last_selected_f = last_selected;
-
-    if(selected == last_selected) {
-        real_selection = selected_f;
-    } else {
-        auto time_since_transition = std::chrono::duration<float>(now - last_selected_transition);
-        float t = time_since_transition / transition_duration;
-        /* Eased, not linear: the crossbar has to break away quickly and coast
-         * into place, which is most of what makes this feel like an XMB. */
-        real_selection = last_selected_f + (selected_f - last_selected_f) * ease_out_quad(t);
-        if(t >= 1.0f) {
-            real_selection = selected_f;
-        }
-    }
+    const float selected_f = static_cast<float>(selected);
 
     const auto selected_menu_x = base_pos.x;
     float x = selected_menu_x - (base_size*crossbar_pitch)/renderer.aspect_ratio*real_selection;

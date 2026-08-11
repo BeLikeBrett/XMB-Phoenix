@@ -6,6 +6,68 @@ happened.
 
 ---
 
+## 2026-08-11 — The crossbar's motion, measured; and the d-pad made to repeat
+
+**Status: M4 done, M5 not started.** Fidelity work, not milestone work.
+
+**The animation timing is no longer provisional, and it was the wrong shape.**
+Captured the real XMB at 165 fps with a direction held and measured position
+per frame. The console does not tween over a fixed duration at all. Every
+frame it moves the rendered position a constant fraction of the *remaining*
+distance toward a target that jumps instantly on input:
+
+    pos += (target - pos) * k,   k = 0.2411 per frame at 60 Hz  (tau = 60.4 ms)
+
+The remaining distance decays by a constant 0.759 per console frame, which no
+fixed-duration easing does. Against the same step the exponential fits at RMS
+0.0128 where the RetroArch-derived 167 ms out-quad fits at 0.1115, and
+simulating the whole eight-step slide tracks the capture to within 0.024 icon
+pitches. So the old value was not merely mistuned — tuning its duration could
+never have fixed it. Nothing in the crossbar's motion comes from RetroArch now.
+
+**Does it accelerate while held? Yes — and nothing in it is an acceleration
+curve.** The key repeat is a flat 300 ms then 50 ms (`[18, 3, 3, 3, 3, 3, 3]`
+console frames; ~72 ms vertically). But because the target runs ahead of a
+position that only ever closes a fraction of the gap, the lag grows from 1.00
+to 1.31 icon widths and velocity follows it: 14.5 → 19.0 pitches/s, a **1.3x
+wind-up**. Brett's memory of acceleration was right; the mechanism is emergent,
+and a per-step tween cannot reproduce it because it restarts at zero velocity
+every step.
+
+**The d-pad did not repeat at all.** Chasing the repeat schedule turned this
+up: `shell::button_down` fired once per physical press, while arrow keys got
+the *compositor's* auto-repeat (niri: 600 ms then ~40 ms) because the engine
+forwards every `SDL_KEYDOWN` including OS repeats. So the two inputs disagreed
+and neither matched the console. Repeat now lives in the shell
+(`begin_hold`/`end_hold`/`tick_hold`), drives keyboard and d-pad identically at
+the measured schedule, and needs no engine change — tracking the held direction
+filters the compositor's repeat for free, since a repeat is just another
+`key_down` for a direction already held.
+
+**Verified by re-measuring OpenXMB through the same pipeline**, not by eye:
+k = 0.2427 (tau 60.0 ms) against the console's 0.2337 (62.6 ms), and a repeat
+of 283 ms then a flat 50 ms. Brett confirmed the d-pad by hand.
+
+**Method worth keeping.** Icons are translucent silver over a strong gradient,
+so thresholds find nothing; subtracting each row's median cancels the gradient,
+and the bar's position is then the *phase* of the icon lattice, extracted with
+one Fourier term — sub-pixel, and immune to icons entering and leaving at the
+edges. Inverting the update rule reconstructs the target staircase, which is
+what made the repeat schedule directly readable. Scripts live in
+`/satassd/rpcs3-xmb`, measurements in `notes/xmb-scroll-timing.md`.
+
+**Two limits stated rather than papered over.** The crossbar has 9 categories
+and the Settings column 13 rows, so the rate was seen over 7 and 11 repeats
+only; a change beyond that is untested. And the vertical `k` is *not*
+separately established — a column's row lattice deforms as it scrolls, because
+the selected row renders larger and gains a subtitle, so the rigid-lattice
+method degrades there. The vertical repeat rate comes from steady-state
+velocity, which survives that.
+
+Picked up along the way: column row pitch is **105.90 px = 0.0735 H**, almost
+exactly one icon width, though spacing is *not* uniform — the selected row is
+taller. And rows visibly extend **above** the crossbar, not only below.
+
 ## 2026-08-11 — PS3 fidelity pass, and a real XMB to measure against
 
 **Status: M4 done, M5 not started.** This session was not milestone work; it

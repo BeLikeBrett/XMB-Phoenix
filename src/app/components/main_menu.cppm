@@ -93,17 +93,48 @@ class main_menu : public action_receiver {
         int selected = 0;
 
         /*
-         * XMB motion is decelerating, never linear: an icon leaves immediately
-         * and eases into place. Sony never published the curves, but
-         * RetroArch's XMB driver — a deliberate reimplementation of this menu —
-         * settled on ten frames at 60 Hz with an out-quad for position, and
-         * matching it makes the crossbar feel right where a linear ramp of the
-         * same length does not.
+         * Crossbar motion, measured off firmware 4.93's vsh.self under RPCS3.
+         *
+         * The console does not tween over a fixed duration. Every frame it
+         * moves the rendered position a constant fraction of the *remaining*
+         * distance toward the selection, which itself jumps instantly on
+         * input:
+         *
+         *     pos += (target - pos) * k,   k = 0.2411 per frame at 60 Hz
+         *
+         * Captured at 165 fps with a direction held, the remaining distance
+         * decays by a constant 0.759 every console frame — the signature of
+         * this model and of no other. Fitted against the same step, the
+         * exponential scores RMS 0.0128 where the 167 ms out-quad this
+         * replaced scores 0.1115, and simulating the full eight-step slide
+         * tracks the capture to within 0.024 icon pitches.
+         *
+         * Held direction: the console repeats after 300 ms, then every 50 ms.
+         * Because the target runs ahead of a position that only ever closes a
+         * fraction of the gap, the lag grows from 1.00 to 1.31 icon widths and
+         * the bar visibly speeds up — a 1.3x wind-up that emerges from a
+         * constant k rather than from any acceleration curve, and that a
+         * per-step tween cannot produce because it restarts at zero velocity.
+         *
+         * Stored as a time constant so it is frame-rate independent; OpenXMB
+         * does not run at the console's 60 Hz.
+         *     tau = -1 / (60 * ln(1 - 0.2411)) = 60.4 ms
+         *
+         * Measurements: /satassd/rpcs3-xmb/notes/xmb-scroll-timing.md.
          */
-        constexpr static auto transition_duration = std::chrono::milliseconds(167);
+        constexpr static float scroll_time_constant = 0.0604f;
+
+        /* Advances real_selection toward `selected`. Called once per frame. */
+        void advance_crossbar(time_point now);
+
+        /* Rendered crossbar position, in column indices. This chases the
+         * selection continuously instead of being replayed from a transition
+         * timestamp, which is what lets a held direction wind up rather than
+         * restart from rest on every step. */
+        float real_selection = 0.0f;
+        std::optional<time_point> last_frame;
 
         int last_selected = 0;
-        time_point last_selected_transition;
 
         int last_selected_menu_item = 0;
         time_point last_selected_menu_item_transition;
