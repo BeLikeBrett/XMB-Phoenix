@@ -92,7 +92,7 @@ export struct settings {
     /* The reference's 0.7 stacks ~100 overlapping mesh rows into a solid white
      * band. Fitted against a capture of the real XMB instead, where the
      * ribbons sit only about +69/255 above the background. */
-    float opacity = 0.03f;
+    float opacity = 0.016f;
     float brightness = 0.98f;
     float z_detail_scale = 0.08f;
 
@@ -422,7 +422,30 @@ constexpr std::array<gradient, 12> night_gradients{{
 export constexpr float gradient_intensity = 0.20f;
 export constexpr glm::vec3 gradient_ambient{0.060f, 0.047f, 0.143f};
 
-export gradient gradient_for(int month, bool night) {
+/*
+ * Which background the shell draws.
+ *
+ * `monthly` is what current firmware does: the gradient changes with the month
+ * and has a separate after-dark variant.
+ *
+ * `original` is the dark, near-black look the console shipped with. Unlike the
+ * monthly stops, this one is *not* firmware-derived — the launch resources are
+ * not in the 4.93 dump used here, so it is an approximation of the black
+ * background rather than a measurement, and should not be quoted as one.
+ */
+export enum class gradient_style {
+    monthly,
+    original,
+};
+
+constexpr gradient original_gradient{
+    90.0f, detail::rgb(24, 30, 46), detail::rgb(2, 2, 6)
+};
+
+export gradient gradient_for(int month, bool night, gradient_style style = gradient_style::monthly) {
+    if(style == gradient_style::original) {
+        return original_gradient;
+    }
     const int idx = std::clamp(month, 1, 12) - 1;
     return night ? detail::night_gradients[idx] : detail::day_gradients[idx];
 }

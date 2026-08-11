@@ -578,8 +578,11 @@ namespace app
                     std::tm local{};
                     localtime_r(&now_t, &local);
                     const bool night = local.tm_hour < 6 || local.tm_hour >= 18;
+                    const auto style = config::CONFIG.splineGradientStyle == "original"
+                        ? render::ps3::gradient_style::original
+                        : render::ps3::gradient_style::monthly;
                     spline_render->render(commandBuffer, backgroundRenderPass.get(),
-                        local.tm_mon + 1, night, brightness, seconds);
+                        local.tm_mon + 1, night, brightness, seconds, style);
                 }
                 else if(config::CONFIG.backgroundType == config::config::background_type::wave) {
                     wave_render->waveColor = baseThemeColour; // PS3 look: wave uses base, brightness on background only

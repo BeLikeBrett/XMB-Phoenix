@@ -196,7 +196,8 @@ export class spline_renderer {
 
     /* month is 1-12; night selects the console's after-dark variant. */
     void render(vk::CommandBuffer cmd, vk::RenderPass renderPass,
-                int month, bool night, float brightness, float time)
+                int month, bool night, float brightness, float time,
+                ps3::gradient_style style = ps3::gradient_style::monthly)
     {
         auto bgIt = bgPipelines.find(renderPass);
         auto waveIt = wavePipelines.find(renderPass);
@@ -210,7 +211,7 @@ export class spline_renderer {
 
         // ---- gradient
         {
-            const auto g = ps3::gradient_for(month, night);
+            const auto g = ps3::gradient_for(month, night, style);
             const float rad = glm::radians(g.angle_deg);
             const glm::vec2 dir(std::cos(rad), std::sin(rad));
 
@@ -271,10 +272,14 @@ export class spline_renderer {
             auto ptIt = particlePipelines.find(renderPass);
             if(ptIt != particlePipelines.end()) {
                 const float aspect = static_cast<float>(frameSize.width) / static_cast<float>(frameSize.height);
+                /* Sprite sizes are in pixels and the reference is authored
+                 * against the console's 720p output, so they have to scale with
+                 * resolution or the sparkles shrink to specks at 1440p. */
+                const float dpiScale = static_cast<float>(frameSize.height) / 720.0f;
                 ParticlePush pc{
                     glm::vec4(time, settings.flow_speed,
                               std::clamp(aspect, 1.0f, 2.0f) * 0.375f, particle_opacity),
-                    glm::vec4(particle_size_base, particle_size_var, 0.0f, 0.0f)
+                    glm::vec4(particle_size_base * dpiScale, particle_size_var * dpiScale, 0.0f, 0.0f)
                 };
                 cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, ptIt->second.get());
                 cmd.pushConstants(particleLayout.get(),

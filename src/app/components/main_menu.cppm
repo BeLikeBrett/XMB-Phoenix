@@ -163,14 +163,26 @@ constexpr float category_label_scale = 0.28f;
 constexpr float category_label_gap = 1.06f;
 
 /*
- * Horizontal pitch of the crossbar, as a multiple of the icon's own width.
+ * Horizontal pitch of the crossbar, as a multiple of the icon's own drawn size.
  *
- * Measured off firmware 4.93's vsh.self running under RPCS3 at 2560x1440:
- * icons are 105px wide with 267px between centres, i.e. 2.545. The value here
- * was 1.5, which is why the crossbar looked cramped next to a real XMB.
- * See /satassd/rpcs3-xmb/notes/xmb-geometry.md.
+ * Re-measured 2026-08-11, and this supersedes the 2.545 recorded before it.
+ * That figure divided the console's icon *spacing* by the width of the visible
+ * glyph, but the code multiplies by `base_size`, which is the drawn quad — and
+ * the quad is wider than the glyph, because the firmware's icon art carries
+ * transparent padding. Dividing by the two different things inflated the pitch
+ * by about half.
+ *
+ * Measured the same way on both, from captures at 2560x1440: the console
+ * spaces icons 241.5px apart with an 84px visible glyph, where OpenXMB drew
+ * them 367px apart with an 86px glyph. The glyphs match; only the spacing was
+ * wrong. Correcting against the drawn quad gives 241.5 / 140.6 = 1.717.
+ *
+ * The arithmetic check is decisive: at 2.545 the eight gaps between nine
+ * categories span 2936px on a 2560px screen, so the crossbar ran off both
+ * edges and only six icons were ever visible. At 1.717 it spans 1932px and all
+ * nine fit, as they do on the console.
  */
-constexpr float crossbar_pitch = 2.545f;
+constexpr float crossbar_pitch = 1.717f;
 
 /* Position easing: fast departure, gentle settle. RetroArch's XMB_EASING_XY. */
 constexpr float ease_out_quad(float t) {

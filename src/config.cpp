@@ -453,6 +453,10 @@ void config::load_from_json() {
                 std::string m = shell["theme-colour-mode"].get<std::string>();
                 setThemeOriginalColour(m == "original");
             }
+            if (shell.contains("spline-gradient-style")) {
+                std::string g = shell["spline-gradient-style"].get<std::string>();
+                splineGradientStyle = (g == "original") ? "original" : "monthly";
+            }
             if (shell.contains("theme-custom-colour")) {
                 setThemeCustomColour(shell["theme-custom-colour"].get<std::string>());
             }
@@ -634,6 +638,7 @@ void config::save_to_json() {
         
         // Theme/colour scheme
         config["shell"]["theme-colour-mode"] = themeOriginalColour ? "original" : "custom";
+        config["shell"]["spline-gradient-style"] = splineGradientStyle;
         config["shell"]["theme-custom-colour"] = colour_to_hex(themeCustomColour);
         config["shell"]["theme-month-colours"] = themeMonthColourStrings;
         config["shell"]["theme-month-time-colours"] = themeMonthTimeColourStrings;

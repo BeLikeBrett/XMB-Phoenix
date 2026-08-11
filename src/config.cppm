@@ -106,6 +106,9 @@ export namespace config
 
             std::filesystem::path   fontPath;
             background_type			backgroundType = background_type::spline;
+            /* "monthly" follows current firmware, whose gradient changes with
+             * the month; "original" is the dark launch-era background. */
+            std::string             splineGradientStyle = "monthly";
             glm::vec3               backgroundColor{};
             std::filesystem::path   backgroundImage;
             glm::vec3               waveColor{};
