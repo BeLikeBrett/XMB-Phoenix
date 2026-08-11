@@ -58,6 +58,10 @@ compile_commands.json
 
 *_qmlcache.qrc
 
+# Upstream's Qt-era `*build-*` rule also swallows tools/ps3-assets/
+# build-asset-set.py, which is source, not a build artifact.
+!build-asset-set.py
+
 # Fork additions
 .DS_Store
 **/.DS_Store
