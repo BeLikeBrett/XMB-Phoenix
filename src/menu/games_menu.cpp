@@ -35,6 +35,7 @@ import i18n;
 import dreamrender;
 import openxmb.config;
 import openxmb.library;
+import openxmb.session;
 import :menu_base;
 import :menu_utils;
 import :games_menu;
@@ -84,7 +85,20 @@ void games_menu::start_scan() {
 }
 
 void games_menu::tick() {
+    session::poll();
+
+    /* The "Quit <title>" row appears and disappears with the running game, so
+     * the entry list has to follow the supervisor's state. */
+    auto running = session::current().game_id;
+    bool running_changed = running != running_game_id;
+    if(running_changed) {
+        running_game_id = running;
+    }
+
     if(!scan_ready.exchange(false)) {
+        if(running_changed) {
+            rebuild_entries();
+        }
         return;
     }
 
@@ -139,9 +153,37 @@ std::unique_ptr<action_menu_entry> games_menu::make_entry(const library::game& g
     return entry;
 }
 
+std::unique_ptr<action_menu_entry> games_menu::make_quit_entry(const session::status& status) {
+    dreamrender::texture texture(loader.getDevice(), loader.getAllocator());
+
+    auto label = status.state == session::state::running
+        ? "Quit "_() + status.title
+        : "Starting "_() + status.title + "...";
+
+    auto entry = std::make_unique<action_menu_entry>(std::move(label), std::move(texture),
+        std::function<result()>{},
+        [](action a) {
+            if(a != action::ok) {
+                return result::unsupported;
+            }
+            return session::quit_current() ? result::success : result::unsupported;
+        });
+
+    loader.loadTexture(&entry->get_icon(),
+        config::CONFIG.asset_directory / "icons/icon_category_game.png");
+    return entry;
+}
+
 void games_menu::rebuild_entries() {
     entries.clear();
-    entries.reserve(games.size());
+    entries.reserve(games.size() + 1);
+
+    /* PS3 behaviour: while a game is running it sits at the top of the column
+     * so quitting it is always one press away. */
+    if(auto status = session::current(); status.state != session::state::idle) {
+        entries.push_back(make_quit_entry(status));
+    }
+
     for(const auto& game : games) {
         entries.push_back(make_entry(game));
     }
@@ -157,8 +199,7 @@ result games_menu::launch(const library::game& game) {
     }
 
     spdlog::info("Games: launching {} ({})", game.title, library::source_name(game.src));
-    if(!launch_detached(game.launch_args)) {
-        spdlog::warn("Games: failed to launch {}", game.title);
+    if(!session::launch(game)) {
         return result::failure;
     }
     return result::success;

@@ -1,0 +1,83 @@
+/* OpenXMB — game session supervisor
+ *
+ * Copyright (C) 2026 Brett
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module;
+
+#include <chrono>
+#include <filesystem>
+#include <optional>
+#include <string>
+
+export module openxmb.session;
+
+import openxmb.library;
+
+export namespace session {
+
+enum class state {
+    idle,      // nothing launched
+    starting,  // launched, waiting for the real game process to appear
+    running,   // game process identified and alive
+};
+
+struct status {
+    session::state state = state::idle;
+    std::string game_id;
+    std::string title;
+
+    /* The game's own pid once identified. 0 while starting. Note this is not
+     * the pid we spawned: Steam re-parents games, so the launcher exits
+     * immediately and the real process is found by scanning /proc. */
+    int pid = 0;
+
+    std::chrono::steady_clock::time_point started_at{};
+};
+
+/*
+ * Launches a game and begins supervising it.
+ *
+ * The child is spawned detached with environment injected — notably
+ * SDL_JOYSTICK_HIDAPI=0, which forces SDL games onto the evdev path so that
+ * EVIOCGRAB can take the pad away from them when the overlay opens (M5).
+ * Games that read hidraw directly cannot be isolated, which is exactly why we
+ * set this for everything we start ourselves.
+ *
+ * Returns false if the game has no launch command or the spawn failed.
+ * Launching while another game is being supervised replaces the supervision
+ * target; it does not kill the previous game.
+ */
+bool launch(const library::game& game);
+
+/* Advances the state machine: finds the real game process after a launch, and
+ * notices when it exits. Cheap enough to call once a frame — it rate-limits
+ * its own /proc scanning internally. */
+void poll();
+
+status current();
+
+/* True while a game is starting or running. */
+bool busy();
+
+/* Asks the running game to exit (SIGTERM to its process group). Returns false
+ * if nothing is running. */
+bool quit_current();
+
+/* Drops supervision without touching the game. Used when we give up waiting. */
+void clear();
+
+}

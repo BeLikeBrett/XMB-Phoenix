@@ -30,6 +30,7 @@ export module openxmb.app:games_menu;
 import :menu_base;
 import dreamrender;
 import openxmb.library;
+import openxmb.session;
 import openxmb.utils;
 
 namespace app {
@@ -71,12 +72,17 @@ class games_menu : public simple_menu {
         void sort_games();
         result launch(const library::game& game);
         std::unique_ptr<action_menu_entry> make_entry(const library::game& game);
+        std::unique_ptr<action_menu_entry> make_quit_entry(const session::status& status);
 
         app::shell* xmb;
         dreamrender::resource_loader& loader;
         sort_order order;
 
         std::vector<library::game> games;
+
+        /* Mirrors session::current().game_id so tick() can notice when a game
+         * starts or stops and refresh the "Quit <title>" row. */
+        std::string running_game_id;
 
         /* Scan runs on its own thread; results land in scanned under the mutex
          * and tick() picks them up on the render thread. */

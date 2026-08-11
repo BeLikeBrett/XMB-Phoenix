@@ -327,6 +327,7 @@ set(XMS_SOURCES
   src/config.cpp
   src/layout.cpp
   src/library.cpp
+  src/session.cpp
   src/main.cpp
   src/utils.cpp
   src/programs.cpp
@@ -346,6 +347,7 @@ set(XMS_MODULE_SOURCES
   src/constants.cppm
   src/layout.cppm
   src/library.cppm
+  src/session.cppm
   src/menu/applications_menu.cppm
   src/menu/base.cppm
   src/menu/files_menu.cppm

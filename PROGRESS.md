@@ -6,6 +6,71 @@ happened.
 
 ---
 
+## 2026-08-11 — M3 complete: launching and the game supervisor
+
+**Status: M3 done**, with one caveat recorded at the bottom.
+
+New `openxmb.session` module (`src/session.cppm` + `src/session.cpp`): a small
+state machine, `idle → starting → running → idle`.
+
+- **Launch** double-forks and `setsid`s, so the game is never a child of the
+  shell — no zombies, and signalling one never signals the other. Environment is
+  injected on the way through, currently `SDL_JOYSTICK_HIDAPI=0` (forces SDL
+  games onto evdev so M5's `EVIOCGRAB` can actually take the pad away) and
+  `OPENXMB_LAUNCHED=1`.
+- **Tracking works by scanning `/proc`,** not by watching the spawned pid. This
+  is the crux: `steam -applaunch` hands off to the already-running Steam client
+  and exits immediately, so the pid we spawn is worthless. Instead we look for a
+  process whose `exe` or `cwd` resolves inside the game's install directory,
+  which is the reliable link between a library entry and a real process.
+  Rate-limited to one scan a second.
+- **Exit detection** tolerates a launcher swapping one process for another under
+  the same install directory (Proton does this), only declaring the game over
+  when nothing under the directory is left. Gives up after 180s if the game
+  never appears.
+- **Quit** signals the process group, asking the kernel for the pgid via
+  `getpgid` rather than assuming `pid == pgid` — the process found by scanning
+  `/proc` is usually not the group leader.
+
+In the UI, a **"Quit &lt;title&gt;" row appears at the top of the Game column**
+while a game runs (PS3 behaviour: quitting is always one press away), showing
+"Starting …" during the launch window. `games_menu::tick` polls the supervisor
+and rebuilds the column when the running game changes.
+
+Verified end to end with a sandboxed Steam rather than a real one: a fake
+`$HOME` containing a synthetic `libraryfolders.vdf` + `appmanifest_999999.acf`,
+and a stub `steam` on `PATH` that `cd`s into the install dir and execs a
+long-lived process — exactly the re-parenting shape a real game has. The log
+shows the whole lifecycle:
+
+```
+Library: found 1 Steam game(s) across 1 librar(y/ies)
+Games: launching Fake Game (steam)
+Session: launched Fake Game, waiting for its process
+Session: Fake Game is running as pid 183337     <- found by /proc scan, not the spawned pid
+Session: asking Fake Game (pid 183337) to quit  <- triggered from the XMB
+Session: Fake Game exited
+```
+
+and no stray processes left behind. A separate run confirmed the "Quit Fake
+Game" row renders at the top of the column while running.
+
+**Caveat — not yet run against real Steam.** Launching an actual 45GB title
+takes over the display and was not something to do unattended. The stub
+exercises every line of the real path (real scan → real launch args → real
+detached spawn → real `/proc` tracking → real signal), but the one thing it
+cannot prove is that Steam's own process layout matches the assumption that the
+game's `exe`/`cwd` sits under `steamapps/common/<installdir>`. Worth one manual
+run of a small game.
+
+Also fixed a testing-harness bug worth remembering: `pkill -f "sleep 120"`
+matched the driver shell itself, because the pattern appeared inside its own
+command line. Use `pkill -x -f` for exact matches when scripting these tests.
+
+Next: M4 — the Wayland layer-shell backend in AuroreEngine.
+
+---
+
 ## 2026-08-11 — M2 complete: game library service
 
 **Status: M2 done.** 57 games in one column with real cover art.

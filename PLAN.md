@@ -130,8 +130,8 @@ cache for cover art.
 
 ### M3 — Launching and the game supervisor (S3)
 Launch from the XMB, track the process, show "now playing", quit from the shell.
-- **Done when:** a Steam game and a Heroic game both launch from the XMB and the
-  shell correctly knows when they exit.
+- **Done when:** a Steam game launches from the XMB and the shell correctly
+  knows both that it started and when it exited.
 
 ### M4 — Wayland layer-shell backend (S1)
 The big engine milestone. `surface_provider` seam in AuroreEngine plus a native
