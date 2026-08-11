@@ -6,6 +6,71 @@ happened.
 
 ---
 
+## 2026-08-11 — M3 caveat closed: verified against real Steam
+
+**Status: M3 genuinely done.** The open caveat — "not yet run against real
+Steam" — is closed, this time without losing the session.
+
+`scripts/m3-real-steam-test.sh` runs the shell against a sandboxed Steam *root*
+holding one real appmanifest and a symlink to the real `common` directory, so
+the Game column has exactly one entry (no fragile navigation through 57 games)
+while the install directory still canonicalises to the real path. A `steam` shim
+on `PATH` restores the real `HOME`, so the launch reaches the already-running
+Steam client. It has two phases: `observe` launches and inspects `/proc` without
+quitting, `full` does the whole round trip.
+
+Test subject: **Crab Game** (1782210) — 524 MB, native Linux, launches in a
+second.
+
+**The assumption M3 rested on holds.** With the game up, four processes resolve
+inside the install directory:
+
+```
+pid=204574  pgid=188988  via=cwd  reaper
+pid=204575  pgid=188988  via=cwd  srt-bwrap
+pid=204638  pgid=204638  via=cwd  pv-adverb
+pid=204662  pgid=204638  via=exe  Crab Game.x86_64
+```
+
+Note this is a **pressure-vessel container** (`srt-bwrap`, SteamLinuxRuntime
+soldier), not a bare process, and tracking still works: the game binary matches
+on `exe`, and Steam's `reaper` matches on `cwd`.
+
+**And it is direct proof of the incident.** `reaper` and `srt-bwrap` carry
+**pgid 188988 — niri's pid**. The old `kill(-getpgid(pid), SIGTERM)` would have
+killed the compositor here exactly as it did with Overwatch 2. The same shape,
+reproduced with a different game.
+
+Full round trip:
+
+```
+07:34:54  Games: launching Crab Game (steam)
+07:34:54  Session: launched Crab Game, waiting for its process
+07:34:55  Session: Crab Game is running as pid 204574     <- /proc scan, 1s later
+07:35:44  Session: asking Crab Game to quit
+07:35:44  Session: sent SIGTERM to 4 process(es) of Crab Game
+07:35:45  Session: Crab Game exited
+```
+
+Afterwards: no game processes left, and niri (188988), brett-shell (189046) and
+Steam (193697) all still running. Uptime unbroken.
+
+Incidental finding: SIGTERM to the game binary alone is enough — `reaper`,
+`srt-bwrap` and `pv-adverb` all exit on their own once the game does. Signalling
+all four is harmless but not strictly necessary.
+
+**Testing trap worth remembering.** The first `observe` run reported "game no
+longer running" when it was still running. `~/.steam/steam` is a symlink to
+`~/.local/share/Steam` and the kernel reports the *resolved* path in `/proc`, so
+a `pgrep` against the unresolved path silently matches nothing. Any check
+against `/proc` paths must `readlink -f` first. (`session.cpp` was already
+correct here — it calls `weakly_canonical`.) Relatedly, `pgrep -f` matches the
+checking shell's own command line; use `ps` on explicit pids to confirm.
+
+Next: M4 — the Wayland layer-shell backend in AuroreEngine.
+
+---
+
 ## 2026-08-11 — Incident: "Quit game" logged the whole desktop out
 
 **Status: fixed, with a regression test.** M3's supervisor had a bug severe
