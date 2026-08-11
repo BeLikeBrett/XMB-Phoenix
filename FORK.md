@@ -50,6 +50,15 @@ These are deliberate and should **not** be reconciled back toward upstream:
   surface backend, game library service, game supervisor, evdev input router,
   control IPC. See `PLAN.md §3`.
 
+## Engine-side changes (`BeLikeBrett/AuroreEngine`)
+
+Changes made in the engine fork rather than worked around in app code, per
+`CLAUDE.md` rule 4. Each will conflict with an upstream engine sync.
+
+| Commit | Change |
+| --- | --- |
+| `8828a9b` | `surface_provider` seam (`src/surface_provider.cppm`). `window` no longer talks to SDL for its window, instance extensions, `VkSurfaceKHR`, drawable size or software present; `sdl_surface_provider` is the default and `window::set_surface_provider` swaps in another. Needed because SDL2 cannot create a `wlr-layer-shell` surface. |
+
 ## Upstream branches of note
 
 - `master` — mainline, what we forked.

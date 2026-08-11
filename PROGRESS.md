@@ -6,6 +6,62 @@ happened.
 
 ---
 
+## 2026-08-11 — M4 stage 1: the surface_provider seam
+
+**Status: M4 in progress.** The engine seam is in; the layer-shell provider
+itself is stage 2.
+
+M4 is split deliberately. Stage 1 introduces the seam and ports the existing SDL
+path onto it with **no behaviour change**, which is cheap to verify because the
+app must render identically. Stage 2 builds the native provider behind it. That
+ordering means a broken layer-shell surface can never be confused with a broken
+refactor.
+
+**The seam is smaller than expected.** `window.cppm` is 1462 lines and looked
+thoroughly welded to SDL, but the surface concern turned out to be exactly five
+touch points: instance extensions, `VkSurfaceKHR` creation, drawable size,
+window creation, and the software-present blit used by the no-swapchain
+workaround. All five now sit behind `dreamrender::surface_provider`
+(`AuroreEngine/src/surface_provider.cppm`, engine commit `8828a9b`), with
+`sdl_surface_provider` as the default and `window::set_surface_provider` to swap
+in another before `init()`.
+
+`surface_provider` takes a `surface_config`, not a `window_config` — a surface
+backend has no business knowing about frame pacing, sample counts or physical
+device selection, and keeping them apart also avoids a circular partition
+dependency.
+
+**Input is deliberately not part of the seam.** SDL keeps pumping keyboard and
+controller events. An overlay takes its input from evdev (`PLAN.md §2`), so
+there is nothing to abstract yet; providers get a `pump()` hook for their own
+display queue and that is enough for stage 2.
+
+Verified:
+
+- Windowed startup — the path the refactor actually touches — reports the same
+  geometry from the same logic, the same extension set, and builds the same
+  swapchain:
+  ```
+  Created window (1280x800 @ 1920:0) on monitor "DP-1 27""
+  Using extensions: VK_KHR_get_physical_device_properties2, VK_KHR_surface, VK_KHR_xlib_surface
+  Swapchain of format B8G8R8A8Srgb, present mode FifoRelaxed, extent 1280x800 and 4 images
+  ```
+- `scripts/session-quit-safety-test.sh` still passes, so the headless path and
+  the supervisor are unaffected.
+
+**Worth noting for stage 2:** SDL2 chose `VK_KHR_xlib_surface`, i.e. it is
+running through XWayland rather than natively. That is a second, independent
+reason the native provider is needed — not merely that SDL cannot create a
+layer-shell surface, but that the current path is not even a Wayland client.
+
+Two headless-only null guards were added along the way: `initWindow()` is
+skipped entirely when headless, so `drawable_size()` and `present_software()`
+would have dereferenced a provider that was never constructed.
+
+Next: M4 stage 2 — the native Wayland/`wlr-layer-shell` provider.
+
+---
+
 ## 2026-08-11 — M3 caveat closed: verified against real Steam
 
 **Status: M3 genuinely done.** The open caveat — "not yet run against real
