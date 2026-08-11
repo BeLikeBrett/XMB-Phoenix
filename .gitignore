@@ -64,3 +64,6 @@ compile_commands.json
 build/
 compile_commands.json
 .cache/
+# Headless render frames. config.json points DREAMRENDER_HEADLESS_OUTPUT_DIR
+# here, so every smoke test rewrites thousands of JPEGs.
+/output/
