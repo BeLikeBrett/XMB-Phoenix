@@ -85,7 +85,9 @@ void games_menu::start_scan() {
 }
 
 void games_menu::tick() {
-    session::poll();
+    /* Note: session::poll() is driven from main_menu::render, not here. tick()
+     * only runs for the selected column, and the supervisor has to keep
+     * tracking the game while you are off browsing Music. */
 
     /* The "Quit <title>" row appears and disappears with the running game, so
      * the entry list has to follow the supervisor's state. */

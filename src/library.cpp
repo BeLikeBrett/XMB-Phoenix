@@ -32,6 +32,8 @@ module;
 #include <unordered_set>
 #include <vector>
 
+#include <sys/wait.h>
+
 #include <nlohmann/json.hpp>
 
 module openxmb.library;
@@ -297,8 +299,10 @@ bool fetch_steam_art(std::uint64_t appid, std::filesystem::path& out) {
     std::string command = "curl -sSL --fail --max-time 15 -o '" + temp.string()
         + "' '" + url + "' 2>/dev/null";
 
-    int status = std::system(command.c_str());
-    if(status == 0 && std::filesystem::exists(temp, ec)
+    int raw = std::system(command.c_str());
+    int exit_code = WIFEXITED(raw) ? WEXITSTATUS(raw) : -1;
+
+    if(exit_code == 0 && std::filesystem::exists(temp, ec)
         && std::filesystem::file_size(temp, ec) > 0)
     {
         std::filesystem::rename(temp, cached, ec);
@@ -310,7 +314,20 @@ bool fetch_steam_art(std::uint64_t appid, std::filesystem::path& out) {
     }
 
     std::filesystem::remove(temp, ec);
-    std::ofstream marker(missing);
+
+    /*
+     * Only remember "this game has no art" when the CDN actually said so.
+     * curl's exit 22 is an HTTP error (with --fail), i.e. a real 404; anything
+     * else is a timeout, DNS failure or offline machine. Marking those as
+     * permanently missing would mean one bad network moment costs a game its
+     * cover art forever.
+     */
+    if(exit_code == 22) {
+        std::ofstream marker(missing);
+    } else {
+        spdlog::debug("Library: could not reach the art CDN for Steam app {} (curl exit {}), will retry later",
+            appid, exit_code);
+    }
     return false;
 }
 

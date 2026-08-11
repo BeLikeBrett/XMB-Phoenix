@@ -41,6 +41,7 @@ import dreamrender;
 
 import openxmb.config;
 import openxmb.layout;
+import openxmb.session;
 import :menu_base;
 import :menu_utils;
 import :applications_menu;
@@ -179,6 +180,12 @@ void main_menu::build_menus(dreamrender::resource_loader& loader) {
     }
     last_selected = selected;
 
+    if(menus.empty()) {
+        /* layout::load() always yields at least one column, so this means every
+         * factory call failed. Better an empty crossbar than a crash. */
+        spdlog::error("Layout produced no columns at all");
+        return;
+    }
     menus[selected]->on_open();
 }
 
@@ -232,6 +239,9 @@ result main_menu::on_action(action action) {
 }
 
 bool main_menu::select_relative(direction dir) {
+    if(menus.empty()) {
+        return false;
+    }
     if(!in_submenu) {
         if(dir == direction::left) {
             if(selected > 0) {
@@ -363,6 +373,14 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     constexpr glm::vec4 inactive_color(0.25f, 0.25f, 0.25f, 0.25f);
 
     check_layout_reload();
+
+    /* Global, not per-column: the supervisor must keep tracking a running game
+     * while the user browses other columns. */
+    session::poll();
+
+    if(menus.empty()) {
+        return;
+    }
     menus[selected]->tick();
 
     auto now = std::chrono::system_clock::now();

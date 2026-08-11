@@ -73,8 +73,16 @@ status current();
 /* True while a game is starting or running. */
 bool busy();
 
-/* Asks the running game to exit (SIGTERM to its process group). Returns false
- * if nothing is running. */
+/*
+ * Asks the running game to exit: SIGTERM to each process found inside the
+ * game's install directory, individually.
+ *
+ * Never signals a process group. Games launched via Steam share a process group
+ * with the compositor under a systemd user session, so a group kill logs the
+ * user out — see the comment in session.cpp before changing this.
+ *
+ * Returns false if nothing is running or nothing could be signalled.
+ */
 bool quit_current();
 
 /* Drops supervision without touching the game. Used when we give up waiting. */

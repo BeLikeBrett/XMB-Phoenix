@@ -26,9 +26,12 @@ module;
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include <signal.h>
@@ -64,7 +67,56 @@ bool is_pid_alive(int pid) {
 }
 
 /*
- * Finds a running process whose executable or working directory lives inside
+ * Reads the parent pid out of /proc/<pid>/stat.
+ *
+ * The comm field is wrapped in parentheses and may itself contain spaces or
+ * parentheses, so parsing starts after the *last* ')' rather than splitting on
+ * whitespace from the front. Returns 0 if it cannot be read.
+ */
+int parent_of(int pid) {
+    std::ifstream stat("/proc/" + std::to_string(pid) + "/stat");
+    if(!stat) {
+        return 0;
+    }
+
+    std::string line;
+    std::getline(stat, line);
+    auto close = line.rfind(')');
+    if(close == std::string::npos) {
+        return 0;
+    }
+
+    /* After "<pid> (<comm>)" come the state character and then ppid. */
+    int ppid = 0;
+    std::istringstream rest(line.substr(close + 1));
+    char state = 0;
+    if(!(rest >> state >> ppid)) {
+        return 0;
+    }
+    return ppid;
+}
+
+/*
+ * Every pid between us and init.
+ *
+ * Used as a hard refusal list when signalling: our ancestors are the terminal,
+ * the compositor and the session manager, and none of them is ever a game. See
+ * the comment on quit_current for why this matters so much.
+ */
+std::unordered_set<int> ancestors_of_self() {
+    std::unordered_set<int> out;
+    int pid = ::getpid();
+    /* Bounded so a corrupt /proc cannot spin forever. */
+    for(int hops = 0; pid > 1 && hops < 64; ++hops) {
+        out.insert(pid);
+        pid = parent_of(pid);
+    }
+    out.insert(1);
+    return out;
+}
+
+/*
+ * Finds running processes whose executable or working directory lives inside
  * the game's install directory.
  *
  * This is how a Steam game is tracked at all: `steam -applaunch` hands off to
@@ -72,11 +124,12 @@ bool is_pid_alive(int pid) {
  * tells us nothing. The install directory is the reliable link between the
  * library entry and the actual process.
  *
- * Returns 0 if nothing matches.
+ * Stops after the first match when `first_only`, which is what polling wants.
  */
-int find_process_in(const std::filesystem::path& dir) {
+std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool first_only) {
+    std::vector<int> found;
     if(dir.empty()) {
-        return 0;
+        return found;
     }
 
     std::error_code ec;
@@ -86,8 +139,25 @@ int find_process_in(const std::filesystem::path& dir) {
     }
     auto prefix_str = prefix.string();
     if(prefix_str.empty()) {
-        return 0;
+        return found;
     }
+
+    while(prefix_str.size() > 1 && prefix_str.back() == '/') {
+        prefix_str.pop_back();
+    }
+
+    /*
+     * Match the directory itself or anything beneath it, but stop at a path
+     * separator: a plain prefix test would let ".../common/Overwatch" claim a
+     * process running from ".../common/Overwatch 2". A process whose cwd is
+     * exactly the install directory is the common case, so it must still match.
+     */
+    const auto under_prefix = [&prefix_str](std::string_view path) {
+        if(!path.starts_with(prefix_str)) {
+            return false;
+        }
+        return path.size() == prefix_str.size() || path[prefix_str.size()] == '/';
+    };
 
     for(const auto& entry : std::filesystem::directory_iterator("/proc", ec)) {
         auto name = entry.path().filename().string();
@@ -108,14 +178,23 @@ int find_process_in(const std::filesystem::path& dir) {
             if(link_ec) {
                 continue;
             }
-            auto target_str = target.string();
-            if(target_str.starts_with(prefix_str)) {
-                return pid;
+            if(under_prefix(target.string())) {
+                found.push_back(pid);
+                break;
             }
+        }
+
+        if(first_only && !found.empty()) {
+            break;
         }
     }
 
-    return 0;
+    return found;
+}
+
+int find_process_in(const std::filesystem::path& dir) {
+    auto found = collect_processes_in(dir, true);
+    return found.empty() ? 0 : found.front();
 }
 
 /*
@@ -276,6 +355,24 @@ bool busy() {
     return current_status.state != state::idle;
 }
 
+/*
+ * Quits the running game.
+ *
+ * DO NOT reintroduce a process-group kill here. The first version of this
+ * function did `kill(-getpgid(game_pid), SIGTERM)` on the theory that the game
+ * and its children share a private process group. Under a systemd user session
+ * that is false and the consequences are severe: the user manager starts the
+ * compositor, the shell and the terminal all in one process group, and Steam
+ * launched from that session inherits it, as do the games Steam launches. The
+ * game's pgid is therefore the *compositor's* pgid, so one press of "Quit" sent
+ * SIGTERM to niri, the bar, the wallpaper and every terminal, logging the user
+ * out mid-session. Observed on 2026-08-11 with Overwatch 2; see PROGRESS.md.
+ *
+ * So: signal processes individually, and only ones we have positively
+ * identified as living inside the game's install directory. That set is exactly
+ * the game by construction — no compositor has its exe under steamapps. The
+ * ancestor check below is belt-and-braces for the same invariant.
+ */
 bool quit_current() {
     std::lock_guard lock(mutex);
 
@@ -283,17 +380,30 @@ bool quit_current() {
         return false;
     }
 
-    spdlog::info("Session: asking {} (pid {}) to quit", current_status.title, current_status.pid);
+    spdlog::info("Session: asking {} to quit", current_status.title);
 
-    /* Signal the whole process group so the game's children go too. The pid we
-     * found by scanning /proc is not necessarily the group leader, so ask the
-     * kernel for the group rather than assuming pid == pgid. */
-    pid_t group = ::getpgid(current_status.pid);
-    if(group > 0 && ::kill(-group, SIGTERM) == 0) {
-        return true;
+    auto targets = collect_processes_in(watch_dir, false);
+    if(targets.empty() && is_pid_alive(current_status.pid)) {
+        /* The install directory stopped matching but the tracked process is
+         * still there; it is the best target we have. */
+        targets.push_back(current_status.pid);
     }
-    ::kill(current_status.pid, SIGTERM);
-    return true;
+
+    const auto forbidden = ancestors_of_self();
+    int signalled = 0;
+
+    for(int pid : targets) {
+        if(pid <= 1 || pid == ::getpid() || forbidden.contains(pid)) {
+            spdlog::warn("Session: refusing to signal pid {} — it is us or one of our ancestors", pid);
+            continue;
+        }
+        if(::kill(pid, SIGTERM) == 0) {
+            ++signalled;
+        }
+    }
+
+    spdlog::info("Session: sent SIGTERM to {} process(es) of {}", signalled, current_status.title);
+    return signalled > 0;
 }
 
 void clear() {

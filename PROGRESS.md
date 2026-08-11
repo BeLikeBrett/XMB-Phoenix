@@ -6,6 +6,99 @@ happened.
 
 ---
 
+## 2026-08-11 — Incident: "Quit game" logged the whole desktop out
+
+**Status: fixed, with a regression test.** M3's supervisor had a bug severe
+enough to end the user's session, and it did.
+
+**What happened.** M3 shipped with the caveat "not yet run against real Steam".
+That run happened at 07:12 with Overwatch 2 (appid 2357570). Fifty-five seconds
+later the niri session died and dropped to SDDM. It looked like the PC had
+rebooted. It had not — `uptime` was unbroken since 2026-08-09 and there was no
+panic, no OOM kill and no coredump for the compositor. The journal said plainly:
+
+```
+07:12:03  steam[183684]: Adding process 188119 for gameID 2357570
+07:13:05  niri[14691]: quitting due to receiving signal SIGTERM
+```
+
+niri was *sent* SIGTERM. By us.
+
+**Why.** `quit_current()` killed the game's process **group**:
+
+```cpp
+pid_t group = ::getpgid(current_status.pid);
+::kill(-group, SIGTERM);
+```
+
+The assumption was that a game and its children occupy a private process group.
+Under a systemd user session that is false. Everything the user manager starts
+shares one process group and session id, and Steam — and therefore every game
+Steam launches — inherits it. Measured on this machine:
+
+```
+PID     PPID    PGID     SID     COMMAND
+188988  791     188988   188988  niri
+189046  791     188988   188988  qs            (brett-shell)
+189052  791     188988   188988  swaybg
+189639  791     188988   188988  kitty
+193697  193588  188988   188988  steam          <- same group as the compositor
+194052  193697  188988   188988  steam-runtime-launcher
+```
+
+`getpgid(overwatch_pid)` returned **188988 — niri's own pgid**, so `kill(-188988,
+SIGTERM)` hit the compositor, the bar, the wallpaper and every terminal. One
+press of "Quit Overwatch 2" logged the user out.
+
+**The fix.** Do not signal process groups at all. `quit_current()` now collects
+*every* process whose `exe` or `cwd` resolves inside the game's install
+directory and SIGTERMs them individually. That set is exactly the game by
+construction — no compositor has its executable under `steamapps/common`. A
+second guard refuses to signal pid 1, ourselves, or any of our own ancestors
+(walked via `/proc/<pid>/stat`), so the terminal and compositor that started the
+shell can never be targets even if the directory match were somehow wrong.
+
+`find_process_in` is now a thin wrapper over a shared `collect_processes_in`, so
+polling and quitting agree on what counts as "part of the game".
+
+**Regression test: `scripts/session-quit-safety-test.sh`.** It rebuilds the
+dangerous shape in a sandbox — a process group holding a *bystander* (cwd
+outside the install dir, standing in for niri) and a *game* (cwd inside it) —
+then drives the real binary headless through launch and quit and asserts the
+game died and the bystander did not. The test was checked against the old code
+before being trusted:
+
+| binary | game | bystander | verdict |
+| --- | --- | --- | --- |
+| old group-kill | dead | **dead** | FAIL — reproduces the logout |
+| fixed | dead | alive | PASS |
+
+Also folded in from the same session, unrelated to the incident:
+
+- `find_process_in` matched on a bare string prefix, so `.../common/Overwatch`
+  would claim a process belonging to `.../common/Overwatch 2`. Matching now
+  stops at a path separator.
+- `fetch_steam_art` treated *any* curl failure as "this game has no art" and
+  wrote a permanent marker file. A timeout or an offline moment cost a game its
+  cover forever. Only curl's exit 22 (a real HTTP error under `--fail`) marks
+  art as missing now.
+- `main_menu` dereferenced `menus[selected]` without checking for an empty
+  crossbar, turning a total layout failure into a crash.
+- `session::poll()` moved from `games_menu::tick` to `main_menu::render`.
+  `tick()` only runs for the *selected* column, so browsing away from Game
+  stopped the supervisor tracking the running game.
+
+**Known gap, deliberately not closed here.** Quit sends SIGTERM and never
+escalates. A game that ignores it keeps running; the "Quit" row stays up so the
+user can press again. Whether to follow with SIGKILL after a timeout is an M5
+decision, not a bugfix.
+
+**Still not run against real Steam.** The M3 caveat stands, and after this it
+stands for a better reason: the next real-game test should be done from a TTY or
+a nested compositor, not from the live desktop session.
+
+---
+
 ## 2026-08-11 — M3 complete: launching and the game supervisor
 
 **Status: M3 done**, with one caveat recorded at the bottom.
