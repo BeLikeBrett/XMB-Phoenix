@@ -1,0 +1,308 @@
+# OpenXMB Fork — Research Findings
+
+Date of survey: 2026-08-11. Everything below was verified against the real
+upstream repos and against this machine, not recalled.
+
+---
+
+## 1. What upstream actually is
+
+### `phenom64/OpenXMB` (forked to `BeLikeBrett/OpenXMB`, private)
+
+| Fact | Value |
+| --- | --- |
+| Base commit at fork | `84f153f` "Prepare 0.1.0 beta release" |
+| Last upstream activity | 2026-05-27 (one burst; before that, Sep 2025) |
+| Commits | 52 |
+| Source size | ~11.8k lines under `src/` |
+| Language | C++23 **with modules** (`.cppm` partitions) |
+| Renderer | Vulkan via `AuroreEngine` (a rebrand of `dreamrender`) |
+| Window/input/audio | SDL2 + SDL2_image + SDL2_mixer |
+| Build | CMake ≥3.28 + Ninja, `FetchContent` for engine/i18n/argparse/json |
+| License | GPLv3 (engine parts MPL-2.0) |
+
+Lineage: OpenXMB is a reinterpretation of **`JnCrMx/xmbshell`** (464 commits,
+more active, C++20, Linux-focused). OpenXMB's additions over xmbshell are the
+PS3-accurate "original" background renderer (`original_renderer.cppm` +
+`original_particles.cppm`), the blur/zoom modal overlay work, macOS (MoltenVK)
+and Windows (vcpkg/Clang) support, and Syndromatic branding.
+
+**Why we forked OpenXMB and not xmbshell:** the `original_renderer` wave +
+particle pass is the closest thing to the real PS3 background that exists in
+open source, and the modal blur/zoom polish is genuinely nice. The cost is that
+OpenXMB carries macOS/Windows portability weight we do not need.
+
+### `phenom64/AuroreEngine` (forked to `BeLikeBrett/AuroreEngine`, private)
+
+~6k lines. `src/window.cppm` (1463 lines) is the whole windowing/Vulkan
+bring-up: SDL2 window → `VK_KHR_surface` → swapchain → `phase` render loop.
+Also `gui_renderer`, `font_renderer` (FreeType), `image_renderer`,
+`simple_renderer`, `resource_loader`, `input`, `texture`.
+
+OpenXMB pins the engine at `a55db74` via `FetchContent`. That commit is exactly
+`AuroreEngine`'s HEAD, so the two forks are in sync at fork time.
+
+---
+
+## 2. What upstream says it still has to do
+
+From `milestones.txt` (upstream's own roadmap, YAML-ish):
+
+| ID | Goal | Upstream status |
+| --- | --- | --- |
+| M1 | Scaffold, static XMB, JSON config | done |
+| M2 | Navigable XMB with text + icons | done (placeholder art) |
+| M3 | Music playback + visualiser + ducking | **planned, unstarted** |
+| M4 | Video player | software decode present; HW accel + subtitles planned |
+| M5 | Libretro emulation overlay | **planned, unstarted** |
+| M6 | CEF web browser (OSR) | **planned, unstarted** |
+| M7 | DVD / Blu-ray disc media | **planned, unstarted** |
+| M8 | Perf / release pass | wip |
+
+`src/modules/{browser,disc,libretro}.cppm` exist but are stubs behind
+`ENABLE_BROWSER` / `ENABLE_DISC_MEDIA` / `ENABLE_LIBRETRO`, all default `OFF`.
+
+**Critically: nothing in upstream's roadmap covers what this fork is for.**
+There is no game library, no game launching, no process supervision, and no
+in-game overlay anywhere in upstream's plan. Upstream's "overlay" language in M5
+means *libretro's own* overlay inside the shell's own window — not an overlay
+drawn on top of a separate, already-running game. That whole axis is new work.
+
+---
+
+## 3. Assessment of upstream's plan — where we agree and where we don't
+
+### Agree, keep as-is
+- **M3 music + visualiser.** Genuinely missing, genuinely part of the XMB
+  identity, and cheap: SDL2_mixer is already a dependency and the engine already
+  has the renderers needed for a visualiser.
+- **Data-driven menu layout.** Upstream lists it as "optional, later". We
+  promote it to *required*, see below.
+- **Icon atlas + LRU cache.** Right call. Becomes load-bearing the moment a
+  Games column with 45+ pieces of cover art exists.
+- **JSON config as the single source of truth.** Already true, no YAML anywhere
+  despite `milestones.txt` being YAML-shaped. Keep it.
+
+### Disagree — changing course
+
+1. **Perf as a milestone (M8) is premature.** Upstream schedules a perf pass as
+   its own numbered milestone. The only performance number that will ever matter
+   for this fork is *"what does the XMB overlay cost while a game is rendering at
+   full tilt"* — and that number cannot be measured until the overlay exists.
+   Moving perf work after the overlay, and making it measurement-driven rather
+   than a checklist.
+
+2. **Data-driven menus are not optional.** Upstream keeps XMB layout in C++
+   (`main_menu.cppm`, `menu/*.cppm`) and calls JSON layout a maybe. Every new
+   column then costs a C++ edit and a module rebuild. Since this fork adds at
+   minimum a Games column plus per-source sub-columns (Steam / Heroic / Lutris /
+   Flatpak / ROMs), this gets done *before* the library work, not after. Scope is
+   deliberately small: a JSON schema for columns/items, not a plugin system.
+
+3. **Cross-platform parity is dead weight here.** Upstream carries MoltenVK
+   paths, a vcpkg manifest, MSVC `#embed` workarounds, and a Linux+macOS CI
+   matrix. This is a personal Linux build. Policy: don't *break* other platforms
+   gratuitously, but never let them constrain a design. Everything Linux-only
+   (layer-shell, evdev, Steam/Heroic/Lutris paths) goes behind
+   `if(LINUX)` / `#if defined(__linux__)` guards and ships regardless.
+
+4. **Disc media (M7) is cut.** No drive, no keys, no interest.
+
+5. **CEF browser (M6) goes last.** Wanted, but it drags in ~1GB of build
+   artifacts and this machine's root filesystem is at 99% (32G free). It is
+   scheduled dead last and gated on disk headroom.
+
+6. **Repo hygiene.** Upstream commits `.DS_Store` files (root, `src/`,
+   `src/app/`, `src/render/`) and PNG screenshots inside `interfaceFX/`. Cleaned
+   in the fork; `.gitignore` extended.
+
+---
+
+## 4. The in-game overlay — architecture decision
+
+This is the hard part and the reason the fork exists. Four candidate designs
+were evaluated.
+
+### Option A — gamescope external overlay
+gamescope 3.16.23 (installed) does define the X11 atom
+`GAMESCOPE_EXTERNAL_OVERLAY` — confirmed by `strings /usr/bin/gamescope`,
+alongside `GAMESCOPE_FOCUSABLE_WINDOWS`, `GAMESCOPE_FOCUSED_APP`, and friends.
+`gamescopectl` ships and speaks the `gamescope-control` Wayland protocol.
+
+**Rejected as the primary path.** It only works for games actually launched
+inside a gamescope instance, requires `--expose-wayland` (which the local notes
+flag as harmful to controller routing under ScopeBuddy), and makes the overlay's
+availability depend on how a given game happened to be started. Kept as a
+possible *additional* backend later, not the foundation.
+
+### Option B — Vulkan layer injection (MangoHud model)
+Draw XMB into the game's own swapchain from inside the game process via an
+implicit Vulkan layer.
+
+**Rejected.** Works for rendering, but there is no sane way to steal input from
+the host process, it breaks on OpenGL/D3D-on-Proton paths differently, and this
+machine already has a history of implicit-layer fallout (the Korthos
+`low_latency` layer black-screening KWin). Not worth the blast radius.
+
+### Option C — become a nested compositor (gamescope clone)
+XMB hosts games as Wayland clients, so compositing an overlay is trivial.
+**Rejected** as months of work reimplementing gamescope. (Also explicitly
+declined.)
+
+### Option D — wlr-layer-shell overlay surface on the host compositor ✅ **CHOSEN**
+
+XMB stays a persistent process. While a game runs, it maps a
+`zwlr_layer_shell_v1` surface on the **`overlay`** layer, full-screen on the
+focused output, with `keyboard_interactivity = exclusive`.
+
+Why this wins:
+- The `overlay` layer is above *every* normal window by protocol, including
+  fullscreen games and including a nested gamescope window. So it works for
+  native games, Proton games, gamescope-nested games, Heroic, Lutris,
+  emulators — uniformly, with no per-game special casing.
+- niri (running `26.04-modified` here) implements wlr-layer-shell, and there is
+  in-house precedent: `~/Projects/niri-app-search` already uses a layer-shell
+  overlay surface successfully on this exact compositor.
+- Transparency is free, so the live game shows through a dimmed scrim — which is
+  what the in-game XMB looked like.
+- Exclusive keyboard interactivity solves keyboard input routing at the
+  protocol level.
+
+Cost: AuroreEngine is SDL2-only, and SDL has no layer-shell support. A native
+Wayland surface backend has to be written. That is the single largest new piece
+of engine work and is scoped as its own milestone.
+
+### Gamepad input isolation (the part layer-shell does *not* solve)
+
+The compositor routes keyboard and pointer, but **not** gamepads — games read
+`/dev/input/event*` (evdev) or `/dev/hidraw*` directly, and neither cares which
+window has focus. So opening the overlay would otherwise leave the game still
+responding to the stick.
+
+Verified on this machine: user `brett` is in group `input` (gid 992), and
+`/dev/input/event*` is `crw-rw---- root:input`. **No root, no udev rule, no
+setuid needed.**
+
+Design:
+- A persistent evdev reader enumerates gamepads (devices advertising
+  `EV_KEY`/`BTN_GAMEPAD`) and listens regardless of window focus — this is also
+  how the Home/PS button (`BTN_MODE`) is caught while a game is focused.
+- On overlay open: `EVIOCGRAB` every gamepad. The kernel then delivers those
+  events to us only. Release on close.
+- **Known gap:** SDL's HIDAPI backend (`SDL_JOYSTICK_HIDAPI`, on by default,
+  used for DualSense/DualShock) reads `hidraw` and bypasses evdev entirely, so
+  `EVIOCGRAB` does not stop it. Mitigation: we are the launcher, so we inject
+  `SDL_JOYSTICK_HIDAPI=0` into the environment of games we start, forcing them
+  onto the evdev path. Games *not* started by us remain a gap.
+- **Upgrade path if the gap bites:** a `uinput` virtual pad proxy — grab the real
+  device permanently, re-emit through a virtual pad that games see, and simply
+  stop forwarding while the overlay is up. This is Steam Input's model. It also
+  hides the Home-button press itself from the game. Deferred until proven
+  necessary.
+
+Decision taken: **games are not paused.** No `SIGSTOP`. The game keeps rendering
+behind a dimmed overlay; online sessions survive.
+
+---
+
+## 5. Game library integration — verified facts
+
+All artwork is available **locally**; no network and no SteamGridDB dependency
+for the common case.
+
+### Steam
+- Root: `~/.local/share/Steam` (with `~/.steam/steam` symlinked to it).
+- Libraries: `steamapps/libraryfolders.vdf` — VDF text format, `"path"` per
+  entry. Only one library on this box, containing **45 `appmanifest_*.acf`**
+  files.
+- Per-game metadata: `steamapps/appmanifest_<appid>.acf`, also VDF text
+  (`appid`, `name`, `installdir`, `StateFlags`, `SizeOnDisk`).
+- Non-Steam shortcuts: `~/.steam/steam/userdata/229618189/config/shortcuts.vdf`
+  (binary VDF — different parser).
+- **Artwork (confirmed present):**
+  `~/.steam/steam/appcache/librarycache/<appid>/` containing
+  `library_600x900.jpg` (portrait cover), `library_hero.jpg`,
+  `library_hero_blur.jpg`, `logo.png`, `header.jpg`.
+  Note this is the *newer* per-appid-directory layout, not the old flat
+  `<appid>_library_600x900.jpg` naming — parsers written against old blog posts
+  will miss it.
+- `userdata/*/config/grid/` (custom art) is empty here.
+- Launch: `steam -applaunch <appid>`. Steam reparents the game, so the launched
+  pid is not the game — process tracking has to walk the tree or match on the
+  install directory.
+
+### Heroic (Flatpak `com.heroicgameslauncher.hgl` v2.22.0)
+Config under `~/.var/app/com.heroicgameslauncher.hgl/config/heroic/`.
+Launch: `flatpak run com.heroicgameslauncher.hgl --no-gui heroic://launch/<runner>/<appid>`.
+
+### Lutris (native, `/usr/bin/lutris`)
+Library DB: `~/.local/share/lutris/pga.db` (SQLite — easy, typed queries).
+Cover art: `~/.local/share/lutris/coverart/`.
+Launch: `lutris lutris:rungameid/<id>`.
+
+### Flatpak apps + native desktop entries
+`flatpak list --app` shows 15 apps (Prism Launcher, Sober, Minecraft Bedrock
+Launcher, ModManager, etc.). Upstream's `applications_menu.cppm` already scans
+`.desktop` files, so this is mostly a matter of classifying game vs app.
+
+---
+
+## 6. Toolchain verification on this machine
+
+Everything below was actually run, not assumed.
+
+| Check | Result |
+| --- | --- |
+| C++23 named modules, clang 22.1.8 + CMake 4.4.2 + Ninja 1.13.2 | ✅ builds and runs |
+| C++23 named modules, gcc 16.1.1 | ✅ builds and runs |
+| `clang-scan-deps` | ✅ present at `/usr/bin/clang-scan-deps` |
+| Vulkan | ✅ 1.4.354, `AMD Radeon RX 7800 XT (RADV NAVI32)` |
+| gamescope | 3.16.23-2, `gamescopectl` present |
+| niri | `26.04 (v26.04-modified)` — the locally patched build |
+| `/dev/input` access | ✅ user in `input` group |
+
+Dependencies present: `sdl2-compat`, `sdl2_image`, `vulkan-headers`,
+`vulkan-icd-loader`, `glslang`, `spirv-tools`, `shaderc`, `gettext`,
+`nlohmann-json`, `spdlog`, `freetype2`, `glm`, `fmt`, `ffmpeg 9.0`, `wayland`.
+
+**Missing / needed:**
+- `sdl2_mixer` — hard `find_package(SDL2_mixer REQUIRED)` in CMakeLists, build
+  will not configure without it. Needs `sudo pacman -S sdl2_mixer`.
+- `wayland-protocols` — needed to generate layer-shell/xdg-shell glue for the
+  Wayland backend. Also `wlr-protocols` (AUR) or a vendored copy of
+  `wlr-layer-shell-unstable-v1.xml`.
+
+---
+
+## 7. Risks
+
+1. **Root filesystem is 99% full — 32G free** (`/dev/nvme0n1p2`, 1.8T, mostly
+   Steam games). A modules-heavy C++ build tree is not small, and CEF later is
+   ~1GB+. This is the top practical risk to the plan.
+2. **FFmpeg 9.0 vs upstream's expectations.** Upstream targets Ubuntu 24.04-era
+   FFmpeg. FFmpeg 9 removed and renamed APIs; the video player is a likely first
+   build break.
+3. **Implicit Vulkan layers on this box.** The Korthos `low_latency` layer is
+   deliberately enabled system-wide here and is known to break other Vulkan
+   compositor-ish clients. Needs an early smoke test against OpenXMB, before
+   time is sunk into diagnosing a "our bug" that isn't ours.
+4. **Steam process tracking.** `steam -applaunch` returns immediately and the
+   real game process lives under Steam's tree. Getting "is the game still
+   running / which game is running" right is fiddlier than it looks.
+5. **SDL2 vs a native Wayland surface in one process.** SDL is still wanted for
+   audio (SDL2_mixer), controller enumeration and image loading while the video
+   backend is bypassed. Needs care that `SDL_Init` without `SDL_INIT_VIDEO` still
+   serves those subsystems.
+
+---
+
+## 8. Sources
+
+- <https://github.com/phenom64/OpenXMB>
+- <https://github.com/phenom64/AuroreEngine>
+- <https://github.com/JnCrMx/xmbshell>
+- <https://github.com/ValveSoftware/gamescope>
+- <https://deepwiki.com/ValveSoftware/gamescope/2.3-wayland-server>
+- <https://github.com/Plagman/gamescope/issues/288> (external application overlay)
+- <https://wiki.archlinux.org/title/Gamescope>
+- <https://deepwiki.com/iw4x/launcher/6.1-steam-library-detection-and-vdfacf-parsing>

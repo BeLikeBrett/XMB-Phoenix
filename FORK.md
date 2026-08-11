@@ -1,0 +1,53 @@
+# Fork notes
+
+## Identity
+
+| | |
+| --- | --- |
+| This fork | `BeLikeBrett/OpenXMB` (**private**) — `origin` |
+| Upstream | `phenom64/OpenXMB` — `upstream` |
+| Fork point | `84f153f` — "Prepare 0.1.0 beta release", 2026-05-27 |
+| Engine fork | `BeLikeBrett/AuroreEngine` (private), checked out at `~/Projects/AuroreEngine` |
+| Engine fork point | `a55db74` — matches the SHA upstream OpenXMB pinned, so the two were in sync at fork time |
+| Licence | GPLv3 (engine parts MPL-2.0). A private personal fork carries no distribution obligations; if this is ever published, the existing licence files already satisfy them. |
+
+Forks are private, so they are *not* GitHub forks (GitHub forks of public repos
+are always public). They are independent repos with upstream added as a second
+remote — which works identically for merging.
+
+## Syncing from upstream
+
+```bash
+git fetch upstream
+git log --oneline HEAD..upstream/master     # see what's new
+git merge upstream/master                    # deliberate, never automatic
+```
+
+Record every merge below.
+
+| Date | Upstream range merged | Notes |
+| --- | --- | --- |
+| 2026-08-11 | — | Fork created at `84f153f`. |
+
+## Intended divergence
+
+These are deliberate and should **not** be reconciled back toward upstream:
+
+- **Linux-only.** macOS/MoltenVK and Windows/vcpkg support is not maintained
+  here. See `CLAUDE.md` rule 2.
+- **Disc media (upstream M7) is cut.** `ENABLE_DISC_MEDIA` stays OFF and
+  `src/modules/disc.cppm` is not developed.
+- **Perf pass reordered.** Upstream's M8 is deferred until after the overlay
+  exists so it can be measurement-driven. See `docs/RESEARCH.md §3`.
+- **Data-driven menu layout is mandatory**, where upstream lists it as optional.
+- **Engine is consumed from a local checkout**, not `FetchContent` at a pinned
+  upstream SHA.
+- **Five subsystems that upstream has no plans for**: Wayland layer-shell
+  surface backend, game library service, game supervisor, evdev input router,
+  control IPC. See `PLAN.md §3`.
+
+## Upstream branches of note
+
+- `master` — mainline, what we forked.
+- `RSX-26` — an upstream working branch. Not merged; inspect before assuming
+  it contains anything wanted.

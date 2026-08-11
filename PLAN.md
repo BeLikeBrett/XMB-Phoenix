@@ -1,0 +1,172 @@
+# OpenXMB (Brett's fork) — PLAN
+
+**This file is the source of truth for what we are building and in what order.**
+`PROGRESS.md` records what has actually happened. `docs/RESEARCH.md` records why
+these decisions were made, with the evidence. If this file and the code disagree,
+the file is wrong — fix it.
+
+---
+
+## 1. What this fork is for
+
+Turn OpenXMB from "a pretty XMB-shaped desktop shell" into **a PS3-style console
+front-end for this machine**:
+
+1. **Shell mode** — a full-screen XMB you live in, like Steam Big Picture:
+   browse and launch games from every source on the box, plus music, video,
+   photos, settings.
+2. **Overlay mode** — while a game is running, tap Home/PS and the XMB fades in
+   *on top of the live game*, exactly like the PS3's in-game XMB. Navigate, then
+   dismiss back into the game, or quit the game from the overlay.
+
+Neither of those exists upstream, and neither is on upstream's roadmap. They are
+the bulk of the work here.
+
+## 2. Decisions already taken (do not relitigate)
+
+| Decision | Choice |
+| --- | --- |
+| Session model | **Niri client only.** XMB is a persistent app inside the normal Niri session. No custom compositor, no separate login session. |
+| Overlay mechanism | **wlr-layer-shell `overlay` layer**, full-screen, exclusive keyboard. Not gamescope atoms, not a Vulkan layer. |
+| Game pause on overlay | **Never pause.** No `SIGSTOP`. Game keeps running behind a dimmed overlay; online sessions survive. |
+| Gamepad isolation | `EVIOCGRAB` on open + inject `SDL_JOYSTICK_HIDAPI=0` into launched games. `uinput` proxy only if that proves insufficient. |
+| Fork identity | `BeLikeBrett/OpenXMB`, **private**, name kept, `upstream` remote retained for merges. |
+| Platforms | Linux is the only supported target. Other platforms may not be *gratuitously* broken but never constrain a design. |
+| Cut from upstream roadmap | Disc media (DVD/Blu-ray) — dropped entirely. |
+| Kept from upstream roadmap | Music + visualiser, libretro host, CEF browser (last). |
+
+## 3. Architecture
+
+```
+                       ┌───────────────────────────────┐
+                       │        openxmb (one process)  │
+                       │                               │
+   niri keybind ──IPC──▶  control socket               │
+   Home/PS button ─────▶  input router (evdev)         │
+                       │        │                      │
+                       │        ▼                      │
+                       │   shell state machine ────────┼──▶ game supervisor ──▶ launches games
+                       │        │                      │         (fork/exec, env injection,
+                       │        ▼                      │          process-tree tracking)
+                       │   XMB renderer (AuroreEngine) │
+                       │        │                      │
+                       │   ┌────┴─────┐                │
+                       │   │          │                │
+                       │  SDL2      Wayland            │
+                       │  window    layer-shell        │
+                       │ (shell)    (overlay)          │
+                       └───────────────────────────────┘
+                              library service
+                    (Steam .acf/.vdf, Heroic, Lutris, Flatpak,
+                     .desktop, ROMs) → cached index + local artwork
+```
+
+### Five new subsystems
+
+**S1 — Wayland layer-shell surface backend** *(in AuroreEngine)*
+`dreamrender::window` is SDL2-welded: it creates the SDL window, asks SDL for
+Vulkan instance extensions, and asks SDL for the `VkSurfaceKHR`. Extract a
+narrow `surface_provider` seam — `required_instance_extensions()`,
+`create_surface(instance)`, `extent()`, `pump_events()` — and give it two
+implementations: the existing SDL2 one, and a new native Wayland one using
+`wl_compositor` + `zwlr_layer_shell_v1` + `VK_KHR_wayland_surface` +
+`xkbcommon` for keys. The renderer, resource loader and phases are untouched.
+
+**S2 — Game library service**
+Scan and index every game source on the box into one cached model
+(`~/.cache/openxmb/library.json` + artwork paths), refreshed in the background:
+Steam (`libraryfolders.vdf` → `appmanifest_*.acf` → per-appid artwork dir),
+non-Steam shortcuts (binary `shortcuts.vdf`), Heroic (Flatpak config JSON),
+Lutris (`pga.db` SQLite), Flatpak apps, native `.desktop`. Exact paths and
+formats are recorded in `docs/RESEARCH.md §5`.
+
+**S3 — Game supervisor**
+Launches a title, injects environment (`SDL_JOYSTICK_HIDAPI=0`, optional
+gamescope/ScopeBuddy/MangoHud wrappers, Proton vars), tracks the process tree to
+answer "is a game running and which one", exposes quit/kill, and drives the
+shell's transition into and out of overlay mode.
+
+**S4 — Input router**
+Persistent evdev reader over all gamepads, independent of window focus. Detects
+`BTN_MODE` (Home/PS) to toggle the overlay; `EVIOCGRAB`s the pads while the
+overlay is up and releases on close. Feeds normalised events to the XMB.
+
+**S5 — Control IPC**
+Unix socket plus an `openxmb-ctl` binary, so a niri keybind can toggle the
+overlay from the keyboard and scripts can query state.
+
+---
+
+## 4. Milestones
+
+Ordered so that something is demonstrable at the end of each one. Each milestone
+ends with a `PROGRESS.md` entry.
+
+### M0 — Build and baseline *(no features)*
+Get upstream compiling and running on CachyOS + Niri as-is.
+- Install `sdl2_mixer`; configure and build the `dev` preset.
+- Fix whatever breaks — FFmpeg 9 API churn in the video player is the expected
+  first casualty (`docs/RESEARCH.md §7.2`).
+- Smoke-test against this box's implicit Vulkan layers (Korthos `low_latency`)
+  before assuming any Vulkan weirdness is ours.
+- Point `FetchContent` at the local `~/Projects/AuroreEngine` fork instead of
+  upstream's pinned SHA, so engine changes are editable.
+- Repo hygiene: drop committed `.DS_Store`s, extend `.gitignore`, retire the
+  macOS/Windows CI matrix.
+- **Done when:** XMB launches full-screen on Niri, navigates with keyboard and
+  gamepad, at a sane frame rate.
+
+### M1 — Data-driven menu layout
+Move XMB columns/items out of C++ and into a JSON schema with hot-reload.
+Deliberately a schema, not a plugin system.
+- **Done when:** a new column can be added by editing JSON with no rebuild.
+
+### M2 — Game library service (S2)
+Steam first (it is 45 titles and all artwork is already local), then Heroic,
+Lutris, Flatpak, `.desktop`. Background scan, cached index, icon atlas + LRU
+cache for cover art.
+- **Done when:** a Games column lists every installed game with real cover art.
+
+### M3 — Launching and the game supervisor (S3)
+Launch from the XMB, track the process, show "now playing", quit from the shell.
+- **Done when:** a Steam game and a Heroic game both launch from the XMB and the
+  shell correctly knows when they exit.
+
+### M4 — Wayland layer-shell backend (S1)
+The big engine milestone. `surface_provider` seam in AuroreEngine plus a native
+Wayland/layer-shell implementation.
+- **Done when:** the XMB can render itself as a transparent full-screen
+  layer-shell surface above every other window on Niri.
+
+### M5 — Overlay mode (S4 + S5) — **the payoff**
+Wire it together: persistent process, Home/PS button and niri keybind both
+toggle the overlay, `EVIOCGRAB` isolates the pad, dimmed scrim over the live
+game, dismiss returns to play, quit-game from the overlay.
+- **Done when:** Home during a Steam game opens the XMB over it, the stick drives
+  the XMB and not the game, and dismissing returns to play cleanly.
+
+### M6 — Music and visualiser *(upstream M3)*
+Background music bus, PS3-style visualiser, ducking when overlays open.
+
+### M7 — Polish and measurement-driven perf
+Final theme artwork over placeholders, metadata panels, and a perf pass driven
+by one number: **what the overlay costs while a game renders at full tilt.**
+Deliberately after the overlay, not before — see `docs/RESEARCH.md §3`.
+
+### M8 — Libretro host *(upstream M5)*
+Cores hosted in-shell so ROMs launch like PS1 classics did on PS3.
+
+### M9 — CEF browser *(upstream M6)* — **last, disk-gated**
+~1GB of build artifacts. Root fs is at 99% (32G free). Do not start this
+milestone without headroom.
+
+---
+
+## 5. Explicitly out of scope
+
+- DVD / Blu-ray disc media (upstream M7).
+- Windows and macOS as *supported* targets.
+- Writing our own compositor.
+- Pausing games on overlay open.
+- Any network dependency for cover art in the common case (SteamGridDB is a
+  fallback at most — Steam's local `librarycache` already has everything).
