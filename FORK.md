@@ -41,7 +41,11 @@ These are deliberate and should **not** be reconciled back toward upstream:
   exists so it can be measurement-driven. See `docs/RESEARCH.md §3`.
 - **Data-driven menu layout is mandatory**, where upstream lists it as optional.
 - **Engine is consumed from a local checkout**, not `FetchContent` at a pinned
-  upstream SHA.
+  upstream SHA. `DREAMRENDER_LOCAL` is baked into the `default` preset.
+- **Windows CMake presets and the GitHub Actions CI workflow are deleted.** The
+  CI was an Ubuntu + macOS-14 configure matrix; it burns Actions minutes on a
+  private repo and cannot pass now that the build requires a local engine
+  checkout. Testing is local — see the headless harness in `PROGRESS.md`.
 - **Five subsystems that upstream has no plans for**: Wayland layer-shell
   surface backend, game library service, game supervisor, evdev input router,
   control IPC. See `PLAN.md §3`.

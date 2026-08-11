@@ -6,6 +6,64 @@ happened.
 
 ---
 
+## 2026-08-11 — M0 complete: builds and runs on CachyOS + Niri
+
+**Status: M0 done.** The XMB is on screen at 60 FPS.
+
+Every M0 risk either cleared or was never real:
+- **Built clean on the first attempt.** FFmpeg 9.0 (libavutil 61 / libswscale 10)
+  did *not* break the video player, which was the predicted first casualty.
+  One warning only (`nodiscard` on `std::vformat` in `config.cpp:211`).
+- **Korthos `low_latency` implicit Vulkan layer is harmless here.** Real
+  swapchain, real window, no crash. Do not chase this ghost again.
+- **Disk:** reclaimed 11.5 GiB from the pacman cache (`paccache -rk1` +
+  `-ruk0`); root went 32G → 44G free. `/satassd` has 429G free if a build tree
+  ever needs to move.
+- Installed `sdl2_mixer` (hard `find_package` requirement) and
+  `wayland-protocols` (needed for the M4 layer-shell backend).
+
+Verified by running:
+- Headless render of 20 frames → correct XMB with wave background, columns and
+  the settings/users menus.
+- Windowed on Niri for 12s → **59.8 FPS**, rock steady. Note it sits at 60 on a
+  165 Hz display despite `max-fps: 100`; present-mode selection is worth a look
+  in M7, not now.
+- Scripted navigation (see harness below) → columns and rows traverse correctly.
+
+Changes made:
+- `CMakePresets.json`: `default` now pins `clang`/`clang++` and
+  `DREAMRENDER_LOCAL=$env{HOME}/Projects/AuroreEngine`, so
+  `cmake --preset dev && cmake --build --preset dev` works with no extra flags
+  and builds against our engine fork. Windows presets deleted.
+- `.github/workflows/ci.yml` deleted. It was an Ubuntu + macOS-14 matrix; on a
+  private repo it burns Actions minutes, and it could never pass now that the
+  build wants a local engine checkout.
+
+**Testing harness discovered — use this from now on.** AuroreEngine's headless
+mode reads commands on stdin (`window.cppm:1364`), including
+`keyboard down|up <scancode> <sym> <mod>`. Combined with
+`DREAMRENDER_HEADLESS_OUTPUT_DIR` this drives the real UI and dumps frames as
+JPEGs, so navigation can be tested without taking over the display:
+
+```sh
+cd build/dev
+export XMB_ASSET_DIR=$PWD/share/shell XMB_LOCALE_DIR=$PWD/locales
+{ sleep 3; echo "keyboard down 79 1073741903 0"; echo "keyboard up 79 1073741903 0"; \
+  sleep 2; echo quit; } | \
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+```
+
+**Unexpected finding that affects M2:** the Game column is *already* populated —
+`applications_menu` scans `.desktop` files and Steam writes one per installed
+game, so ~45 titles list by name today. What is missing is what actually
+matters: cover art (entries render with blank icons), the non-`.desktop` sources
+(Heroic, Lutris, ROMs), and any notion of launching-and-tracking. M2's scope is
+unchanged, but the starting point is better than assumed.
+
+Next: M1 — data-driven menu layout.
+
+---
+
 ## 2026-08-11 — Fork, research, plan
 
 **Status: M0 not started.** Nothing has been built yet.
