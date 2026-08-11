@@ -55,10 +55,46 @@ persist it, so a stray keypress silently reverts the shell to the old shader
 and the next screenshot looks like nothing changed. Brett spotted exactly that
 in a screenshot before the measurement did.
 
-Still open: the `original` (launch-era black) gradient is an approximation, not
-firmware data — those resources are not in the 4.93 dump. Particles cluster in
-a band rather than spreading as the console's do. And `category_label_scale`
-remains an estimate whose value should be revisited now that the pitch moved.
+**The crossbar's scale was wrong three times, for one reason.** Each attempt
+compared "median icon height" across the whole crossbar, which is meaningless
+here: the glyphs fill very different fractions of their quads (0.42 for game,
+0.70 for application, and `icon_category_application.png` is 178x178 where
+every other icon is 128x128), so every capture averaged a different mix of
+artwork and produced a different answer. Cropping the same region of both
+captures to the same scale and *looking* settled it immediately. Final: quad
+0.145 H, pitch 1.264 (264px, matching the console exactly), label 0.40.
+
+**The icons are glass, not paint.** The console's icon body sits at 0.59 alpha
+over the background; ours drew at 0.94, which is why the crossbar read as white
+stickers pasted over the scene. Now 0.63. The label stays full white, as the
+console keeps it.
+
+### Where this stands, for whoever picks it up
+
+Working and verified: the spline background (`background-type: "spline"`, the
+default) at 59.8 FPS, monthly day/night gradients, sparkles, crossbar scale,
+pitch, label size and icon alpha all measured against RPCS3 captures.
+
+Still open, roughly by visible impact:
+
+1. **Sparkles cluster** in a horizontal band; the console scatters them across
+   the lower screen and brightens them along the crest.
+2. **The `original` (launch-era black) gradient is guessed**, not firmware
+   data — those resources are not in the 4.93 dump. Needs a real source.
+3. **`category_label_scale` is still a fit**, not a measurement.
+4. Then the untouched list: Games column, epilepsy boot screen, clock in a
+   bordered box, avatars as rounded squares, the on-screen keyboard for profile
+   names, and wiring up `make_button_glyphs()`/`sharpen_icon()`.
+
+Two traps that cost time here, both worth knowing before touching this again:
+
+- **The settings menu writes `background-type` back to `config.json`.** A stray
+  keypress silently reverts the shell to the old procedural shader, and the
+  next screenshot looks like the change did nothing. Check the config before
+  believing a screenshot.
+- **Synthetic input goes to whatever is focused**, and RPCS3 sits fullscreen on
+  the same output. Keypresses meant for OpenXMB reached the emulator and opened
+  its video settings. Focus by window id and confirm which window answered.
 
 ## 2026-08-11 — The crossbar's motion, measured; and the d-pad made to repeat
 
