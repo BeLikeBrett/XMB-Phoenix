@@ -61,6 +61,7 @@ export module dreamrender:window;
 import :resource_loader;
 import :phase;
 import :input;
+import :surface_provider;
 import :utils;
 
 import sdl2;
@@ -253,6 +254,17 @@ export class window
                 sdl::mix::Quit();
                 audioInitialized = false;
             }
+        }
+
+        /*
+         * Replaces the surface backend. Must be called before init().
+         *
+         * Defaults to sdl_surface_provider, which is an ordinary SDL window.
+         * OpenXMB substitutes a wlr-layer-shell provider so the shell can draw
+         * itself over a running game.
+         */
+        void set_surface_provider(std::unique_ptr<surface_provider> provider) {
+            surface_source = std::move(provider);
         }
 
         void init() {
@@ -453,10 +465,9 @@ export class window
                                 terminal_output(data, swapchainExtent, std::cout);
                                 std::cout << std::flush;
                             }
-                            if(config.workaround_no_swapchain) {
-                                auto window_surface = sdl::GetWindowSurface(win.get());
-                                sdl::BlitSurface(surface.get(), nullptr, window_surface, nullptr);
-                                sdl::UpdateWindowSurface(win.get());
+                            if(config.workaround_no_swapchain && surface_source) {
+                                surface_source->present_software(data,
+                                    swapchainExtent.width, swapchainExtent.height);
                             }
                         }
                     }
@@ -681,7 +692,7 @@ export class window
         input::keyboard_handler* keyboard_handler = nullptr;
         input::controller_handler* controller_handler = nullptr;
 
-        sdl::unique_window win;
+        std::unique_ptr<surface_provider> surface_source;
         uint32_t window_width, window_height;
 
         vk::UniqueInstance instance;
@@ -761,15 +772,13 @@ export class window
                 return capabilities.currentExtent;
             }
 
-            int drawableWidth = 0;
-            int drawableHeight = 0;
-            SDL_Vulkan_GetDrawableSize(win.get(), &drawableWidth, &drawableHeight);
-            if(drawableWidth <= 0 || drawableHeight <= 0) {
-                SDL_GetWindowSize(win.get(), &drawableWidth, &drawableHeight);
+            /* Headless never creates a surface provider; keep whatever extent
+             * was configured rather than dereferencing nothing. */
+            if(surface_source) {
+                auto drawable = surface_source->drawable_size();
+                window_width = drawable.width;
+                window_height = drawable.height;
             }
-
-            window_width = static_cast<uint32_t>(std::max(1, drawableWidth));
-            window_height = static_cast<uint32_t>(std::max(1, drawableHeight));
             return vk::Extent2D{
                 std::clamp(window_width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
                 std::clamp(window_height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
@@ -777,46 +786,34 @@ export class window
         }
 
         void initWindow() {
-            sdl::Rect rect;
-            if(sdl::GetDisplayBounds(config.display_index, &rect) != 0) {
-                spdlog::warn("Failed to get SDL display bounds for display {}: {}", config.display_index, sdl::GetError());
-                rect = sdl::Rect{
-                    static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(config.display_index)),
-                    static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(config.display_index)),
-                    config.width == static_cast<unsigned int>(-1) ? 1280 : static_cast<int>(config.width),
-                    config.height == static_cast<unsigned int>(-1) ? 800 : static_cast<int>(config.height),
-                };
+            if(!surface_source) {
+                surface_source = std::make_unique<sdl_surface_provider>();
             }
 
-            if(config.x == -1) config.x = rect.x; else rect.x = config.x;
-            if(config.y == -1) config.y = rect.y; else rect.y = config.y;
-            if(config.width == -1) config.width = rect.w; else rect.w = config.width;
-            if(config.height == -1) config.height = rect.h; else rect.h = config.height;
+            surface_config surface_cfg{
+                .title = config.title,
+                .display_index = config.display_index,
+                .x = config.x,
+                .y = config.y,
+                .width = config.width,
+                .height = config.height,
+                .fullscreen = config.fullscreen,
+                .sdl_hints = config.sdl_hints,
+                .vulkan = !config.workaround_no_swapchain,
+            };
 
-            for(const auto& [key, value] : config.sdl_hints) {
-                sdl::SetHint(key.c_str(), value.c_str());
-            }
-            win = sdl::unique_window(
-                sdl::CreateWindow(config.title.c_str(), rect.x, rect.y, rect.w, rect.h,
-                    SDL_WINDOW_SHOWN | (config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | (config.workaround_no_swapchain ? 0 : SDL_WINDOW_VULKAN))
-            );
-            if(!win) {
-                throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + sdl::GetError());
-            }
-            const char* displayName = sdl::GetDisplayName(config.display_index);
-            spdlog::info("Created window ({}x{} @ {}:{}) on monitor \"{}\"", rect.w, rect.h, rect.x, rect.y,
-                displayName ? displayName : "unknown");
+            auto geometry = surface_source->create(surface_cfg);
 
-            sdl::DisplayMode mode;
-            if(sdl::GetWindowDisplayMode(win.get(), &mode) != 0) {
-                spdlog::warn("Failed to get SDL window display mode: {}", sdl::GetError());
-                mode = sdl::DisplayMode{};
-            }
+            /* Feed the resolved geometry back so callers that left these at -1
+             * can read what they actually got. */
+            config.x = static_cast<unsigned int>(geometry.x);
+            config.y = static_cast<unsigned int>(geometry.y);
+            config.width = geometry.width;
+            config.height = geometry.height;
 
-            window_width = rect.w;
-            window_height = rect.h;
-
-            refreshRate = mode.refresh_rate;
+            window_width = geometry.width;
+            window_height = geometry.height;
+            refreshRate = geometry.refresh_rate;
         }
         void initInput() {
             sdl::GameControllerEventState(sdl::enable);
@@ -845,7 +842,7 @@ export class window
         void initVulkan() {
             std::scoped_lock lock(renderLock);
 
-            auto vkGetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(sdl::vk::GetVkGetInstanceProcAddr());
+            auto vkGetInstanceProcAddr = surface_source ? surface_source->instance_proc_addr() : nullptr;
             if(!vkGetInstanceProcAddr) {
                 static vk::detail::DynamicLoader dl;
                 vkGetInstanceProcAddr = dl.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
@@ -879,16 +876,7 @@ export class window
             }
 
             if(!config.headless && !config.workaround_no_swapchain) {
-                uint32_t sdlExtensionCount = 0;
-                if(!sdl::vk::GetInstanceExtensions(win.get(), &sdlExtensionCount, nullptr)) {
-                    throw std::runtime_error(std::string("SDL_Vulkan_GetInstanceExtensions failed: ") + sdl::GetError());
-                }
-
-                std::vector<const char*> sdlExtensions(sdlExtensionCount);
-                if(!sdl::vk::GetInstanceExtensions(win.get(), &sdlExtensionCount, sdlExtensions.data())) {
-                    throw std::runtime_error(std::string("SDL_Vulkan_GetInstanceExtensions failed: ") + sdl::GetError());
-                }
-                std::ranges::copy(sdlExtensions, std::back_inserter(extensions));
+                std::ranges::copy(surface_source->instance_extensions(), std::back_inserter(extensions));
             }
 
             #if defined(__APPLE__)
@@ -924,10 +912,7 @@ export class window
             spdlog::info("Initialized Vulkan with {} layer(s) and {} extension(s)", layers.size(), extensions.size());
 
             if(!config.headless && !config.workaround_no_swapchain) {
-                VkSurfaceKHR surface_ = VK_NULL_HANDLE;
-                if(!sdl::vk::CreateSurface(win.get(), instance.get(), &surface_) || surface_ == VK_NULL_HANDLE) {
-                    throw std::runtime_error(std::string("SDL_Vulkan_CreateSurface failed: ") + sdl::GetError());
-                }
+                auto surface_ = surface_source->create_surface(instance.get());
                 vk::detail::ObjectDestroy<vk::Instance, vk::DispatchLoaderDynamic> deleter(instance.get(), nullptr, instance.getDispatch());
                 surface = vk::UniqueSurfaceKHR(surface_, deleter);
             }
@@ -1296,6 +1281,12 @@ export class window
         }
 
         void handle_sdl_events(bool& should_exit) {
+            /* Native providers dispatch their own display queue; SDL's is
+             * pumped by SDL_PollEvent below. */
+            if(surface_source) {
+                surface_source->pump();
+            }
+
             sdl::Event event;
             while(sdl::PollEvent(&event)) {
                 switch(event.type) {

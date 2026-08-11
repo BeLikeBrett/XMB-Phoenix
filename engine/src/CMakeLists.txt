@@ -19,6 +19,7 @@ set(MODULE_SOURCES
   shaders.cppm
   texture.cppm
   utils.cppm
+  surface_provider.cppm
   window.cppm
 
   components/font_renderer.cppm

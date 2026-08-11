@@ -13,6 +13,7 @@ export import :input;
 export import :model;
 export import :phase;
 export import :resource_loader;
+export import :surface_provider;
 export import :texture;
 export import :utils;
 export import :window;
