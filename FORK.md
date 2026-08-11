@@ -57,7 +57,7 @@ Changes made in the engine fork rather than worked around in app code, per
 
 | Commit | Change |
 | --- | --- |
-| `8828a9b` | `surface_provider` seam (`src/surface_provider.cppm`). `window` no longer talks to SDL for its window, instance extensions, `VkSurfaceKHR`, drawable size or software present; `sdl_surface_provider` is the default and `window::set_surface_provider` swaps in another. Needed because SDL2 cannot create a `wlr-layer-shell` surface. |
+| `8828a9b` | `surface_provider` seam (`AuroreEngine/src/surface_provider.cppm`). `window` no longer talks to SDL for its window, instance extensions, `VkSurfaceKHR`, drawable size or software present; `sdl_surface_provider` is the default and `window::set_surface_provider` swaps in another. Needed because SDL2 cannot create a `wlr-layer-shell` surface. |
 
 ## Upstream branches of note
 

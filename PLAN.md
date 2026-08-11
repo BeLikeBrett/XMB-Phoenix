@@ -128,16 +128,33 @@ Lutris, Flatpak, `.desktop`. Background scan, cached index, icon atlas + LRU
 cache for cover art.
 - **Done when:** a Games column lists every installed game with real cover art.
 
-### M3 — Launching and the game supervisor (S3)
+### M3 — Launching and the game supervisor (S3) — ✅ **done 2026-08-11**
 Launch from the XMB, track the process, show "now playing", quit from the shell.
 - **Done when:** a Steam game launches from the XMB and the shell correctly
   knows both that it started and when it exited.
+- **Met.** Verified end to end against real Steam with Crab Game: detected 1s
+  after launch, quit from the XMB, game exits, desktop survives. Re-runnable via
+  `scripts/m3-real-steam-test.sh`. One bug found the hard way — see the incident
+  entry in `PROGRESS.md` and `CLAUDE.md` rule 7.
 
-### M4 — Wayland layer-shell backend (S1)
+### M4 — Wayland layer-shell backend (S1) — *in progress*
 The big engine milestone. `surface_provider` seam in AuroreEngine plus a native
 Wayland/layer-shell implementation.
 - **Done when:** the XMB can render itself as a transparent full-screen
   layer-shell surface above every other window on Niri.
+
+Split into two stages so a broken surface can never be confused with a broken
+refactor:
+
+- **Stage 1 — the seam. ✅ done 2026-08-11** (engine `8828a9b`). Five touch
+  points — instance extensions, `VkSurfaceKHR`, drawable size, window creation,
+  software present — moved behind `dreamrender::surface_provider`, with
+  `sdl_surface_provider` as the default. No behaviour change, verified by
+  running windowed and comparing geometry, extensions and swapchain.
+- **Stage 2 — the native provider.** `wayland-client` + `wlr-layer-shell` and
+  `xdg-shell` protocol XML, registry binding, `VK_KHR_wayland_surface`. Input
+  stays on SDL; the overlay's input arrives via evdev in M5, so the seam
+  deliberately does not abstract it.
 
 ### M5 — Overlay mode (S4 + S5) — **the payoff**
 Wire it together: persistent process, Home/PS button and niri keybind both

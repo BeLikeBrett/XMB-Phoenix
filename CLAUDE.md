@@ -10,6 +10,7 @@ touching anything; it is the source of truth for scope and ordering.
 | `PLAN.md` | What we are building, in what order. Source of truth. |
 | `PROGRESS.md` | Running log of what actually happened. Append an entry at the end of every milestone and every session that changed code. |
 | `docs/RESEARCH.md` | Findings and rationale, with evidence. Update when a new fact is *verified*, not when one is guessed. |
+| `docs/TESTING.md` | How to run the headless harness and the test scripts, and the gotchas that have already cost time. |
 | `FORK.md` | How this fork diverges from upstream and how to sync. |
 | `README.md` | Upstream's. Left alone except for the fork banner. |
 
@@ -38,12 +39,30 @@ packages.
 6. **Root filesystem is chronically at ~99%.** Check `df -h /` before starting
    anything that produces a large build tree. Never start M9 (CEF) without
    headroom.
+7. **Never signal a process group.** No `kill(-pgid, ...)`, no `killpg`, no
+   `pkill -g`. Under a systemd user session the compositor, the bar, every
+   terminal and every Steam-launched game share one process group, so a group
+   kill logs the user out — this has already happened once, on 2026-08-11. Stop
+   a game by identifying its processes individually (`exe`/`cwd` under the
+   install directory) and signalling them by pid, refusing pid 1, self, and any
+   ancestor of self. Evidence in `docs/RESEARCH.md §5`.
+8. **Test destructive paths off the live session.** Anything that signals
+   processes, grabs input devices or takes over the display gets a sandboxed
+   harness before it is ever pointed at the real desktop, and a dry run that
+   prints what it *would* affect before it affects anything. `PROGRESS.md`
+   records what happens when this rule is skipped. See `docs/TESTING.md`.
+9. **A regression test must be seen to fail.** When adding one for a bug, run it
+   against the unfixed code and confirm it fails before trusting it.
 
 ## Build
 
 ```bash
 cmake --preset dev && cmake --build --preset dev
 ```
+
+Run `scripts/session-quit-safety-test.sh` after touching `src/session.cpp`, and
+run windowed (`--no-fullscreen`) after touching window or surface creation —
+headless skips `initWindow()` entirely. See `docs/TESTING.md`.
 
 Presets: `default` (Release), `dev` (Debug + compile_commands.json), `ci`.
 Feature flags: `ENABLE_VIDEO_PLAYER` (ON), `ENABLE_LIBRETRO`, `ENABLE_BROWSER`,

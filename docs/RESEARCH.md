@@ -231,6 +231,47 @@ for the common case.
   pid is not the game — process tracking has to walk the tree or match on the
   install directory.
 
+#### Real process layout of a running game *(verified 2026-08-11, Crab Game)*
+
+Measured, not assumed — this is what a launched game actually looks like. Four
+processes resolve inside `steamapps/common/<installdir>`:
+
+```
+pid=204574  pgid=188988  via=cwd  reaper
+pid=204575  pgid=188988  via=cwd  srt-bwrap
+pid=204638  pgid=204638  via=cwd  pv-adverb
+pid=204662  pgid=204638  via=exe  Crab Game.x86_64
+```
+
+- The install-directory match **works**, and works for both native and
+  containerised games: this one runs inside a **pressure-vessel** container
+  (`srt-bwrap`, SteamLinuxRuntime soldier), not as a bare process. The game
+  binary matches on `exe`; Steam's `reaper` matches on `cwd`.
+- `/proc` reports **resolved** paths. `~/.steam/steam` is a symlink to
+  `~/.local/share/Steam`, so any prefix comparison must canonicalise first or it
+  silently matches nothing.
+- SIGTERM to the game binary alone is sufficient; `reaper`, `srt-bwrap` and
+  `pv-adverb` all exit once it does.
+
+#### ⚠ Steam games share the compositor's process group
+
+`pgid=188988` above **is niri's pid**. Under a systemd user session the user
+manager starts the compositor, the bar and every terminal in one process group,
+and Steam — launched from that session — inherits it, as do its games:
+
+```
+PID     PPID    PGID     SID     COMMAND
+188988  791     188988   188988  niri
+189046  791     188988   188988  qs        (brett-shell)
+189639  791     188988   188988  kitty
+193697  193588  188988   188988  steam
+```
+
+So `kill(-getpgid(game_pid), SIGTERM)` **logs the user out**. This is not
+theoretical: it happened on 2026-08-11 with Overwatch 2 and again reproduced
+with Crab Game. See `CLAUDE.md` rule 7 and the incident entry in `PROGRESS.md`.
+Identify game processes individually and signal them by pid.
+
 ### Heroic (Flatpak `com.heroicgameslauncher.hgl` v2.22.0)
 Config under `~/.var/app/com.heroicgameslauncher.hgl/config/heroic/`.
 Launch: `flatpak run com.heroicgameslauncher.hgl --no-gui heroic://launch/<runner>/<appid>`.
@@ -286,13 +327,24 @@ Dependencies present: `sdl2-compat`, `sdl2_image`, `vulkan-headers`,
    deliberately enabled system-wide here and is known to break other Vulkan
    compositor-ish clients. Needs an early smoke test against OpenXMB, before
    time is sunk into diagnosing a "our bug" that isn't ours.
-4. **Steam process tracking.** `steam -applaunch` returns immediately and the
-   real game process lives under Steam's tree. Getting "is the game still
-   running / which game is running" right is fiddlier than it looks.
+4. ~~**Steam process tracking.**~~ **Resolved 2026-08-11 (M3).** Matching on the
+   install directory works, including for pressure-vessel containerised games —
+   see §5. It was fiddlier than it looked, but in an unanticipated way: the
+   hazard was not *finding* the game but *stopping* it. See the process-group
+   warning in §5.
 5. **SDL2 vs a native Wayland surface in one process.** SDL is still wanted for
    audio (SDL2_mixer), controller enumeration and image loading while the video
    backend is bypassed. Needs care that `SDL_Init` without `SDL_INIT_VIDEO` still
    serves those subsystems.
+   **Update 2026-08-11 (M4 stage 1):** SDL2 here negotiates
+   `VK_KHR_xlib_surface`, i.e. it runs through **XWayland** and is not a Wayland
+   client at all. That makes the split cleaner than feared — the native provider
+   is not competing with an SDL Wayland connection, because there isn't one — but
+   it also means nothing in the current path can be reused for layer-shell.
+6. **Destructive code paths tested against the live session.** M3's quit path
+   was first exercised on the running desktop and took it down. Anything that
+   signals, grabs input or takes over the display gets a sandboxed harness
+   first — see `docs/TESTING.md` and `CLAUDE.md` rule 8.
 
 ---
 
