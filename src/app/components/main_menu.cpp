@@ -44,6 +44,7 @@ import openxmb.layout;
 import :menu_base;
 import :menu_utils;
 import :applications_menu;
+import :games_menu;
 import :settings_menu;
 import :users_menu;
 import :files_menu;
@@ -124,6 +125,12 @@ std::unique_ptr<menu::menu> main_menu::make_column(
         }
         return make_simple<menu::applications_menu>(std::move(name), std::move(icon), loader, xmb, loader,
             ::menu::categoryFilter(column.category));
+    }
+    if(column.type == "games") {
+        auto order = column.category == "alphabetical"
+            ? menu::games_menu::sort_order::alphabetical
+            : menu::games_menu::sort_order::recent;
+        return make_simple<menu::games_menu>(std::move(name), std::move(icon), loader, xmb, loader, order);
     }
     if(column.type == "placeholder") {
         return make_simple_of<menu::menu>(std::move(name), std::move(icon), loader);
@@ -356,6 +363,7 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     constexpr glm::vec4 inactive_color(0.25f, 0.25f, 0.25f, 0.25f);
 
     check_layout_reload();
+    menus[selected]->tick();
 
     auto now = std::chrono::system_clock::now();
 

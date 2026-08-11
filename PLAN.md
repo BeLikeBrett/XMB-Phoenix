@@ -75,10 +75,11 @@ implementations: the existing SDL2 one, and a new native Wayland one using
 **S2 — Game library service**
 Scan and index every game source on the box into one cached model
 (`~/.cache/openxmb/library.json` + artwork paths), refreshed in the background:
-Steam (`libraryfolders.vdf` → `appmanifest_*.acf` → per-appid artwork dir),
-non-Steam shortcuts (binary `shortcuts.vdf`), Heroic (Flatpak config JSON),
-Lutris (`pga.db` SQLite), Flatpak apps, native `.desktop`. Exact paths and
-formats are recorded in `docs/RESEARCH.md §5`.
+Steam (`libraryfolders.vdf` → `appmanifest_*.acf` → per-appid artwork dir) and
+Lutris (`lutris --list-games --json`) are implemented. Heroic is deferred until
+it actually has games installed, and non-Steam `shortcuts.vdf` plus Flatpak/
+`.desktop` game classification are still open. Exact paths and formats are
+recorded in `docs/RESEARCH.md §5`.
 
 **S3 — Game supervisor**
 Launches a title, injects environment (`SDL_JOYSTICK_HIDAPI=0`, optional

@@ -320,11 +320,13 @@ set(XMS_SOURCES
   src/app/layers/blur_layer.cpp
   src/menu/applications_menu.cpp
   src/menu/files_menu.cpp
+  src/menu/games_menu.cpp
   src/menu/settings_menu.cpp
   src/menu/users_menu.cpp
   src/render/shaders.cpp
   src/config.cpp
   src/layout.cpp
+  src/library.cpp
   src/main.cpp
   src/utils.cpp
   src/programs.cpp
@@ -343,9 +345,11 @@ set(XMS_MODULE_SOURCES
   src/config.cppm
   src/constants.cppm
   src/layout.cppm
+  src/library.cppm
   src/menu/applications_menu.cppm
   src/menu/base.cppm
   src/menu/files_menu.cppm
+  src/menu/games_menu.cppm
   src/menu/settings_menu.cppm
   src/menu/users_menu.cppm
   src/menu/utils.cppm

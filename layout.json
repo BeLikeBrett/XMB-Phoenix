@@ -15,7 +15,11 @@
     "  name      optional, overrides the translated default (verbatim).",
     "  icon      optional, relative to the asset dir unless absolute.",
     "  path      files only. $pictures / $music / $videos, ~/... or a literal.",
-    "  category  applications only. A .desktop category; omit for all apps."
+    "  category  applications only. A .desktop category; omit for all apps.",
+    "",
+    "type \"games\" is the unified library (Steam + Lutris) with cover art.",
+    "Its \"category\" field selects the sort: \"alphabetical\", or omit for",
+    "recently-played-first."
   ],
   "columns": [
     { "id": "users",       "type": "users" },
@@ -24,7 +28,7 @@
     { "id": "music",       "type": "files", "path": "$music" },
     { "id": "video",       "type": "files", "path": "$videos" },
     { "id": "tv",          "type": "placeholder" },
-    { "id": "game",        "type": "applications", "category": "Game" },
+    { "id": "game",        "type": "games" },
     { "id": "application", "type": "applications" },
     { "id": "network",     "type": "placeholder" },
     { "id": "friends",     "type": "placeholder" }

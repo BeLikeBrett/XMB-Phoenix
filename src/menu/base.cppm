@@ -64,6 +64,11 @@ class menu : public menu_entry {
         }
         virtual void on_close() {
         }
+        /* Called once per frame for the selected column, so a menu can pick up
+         * work finished on a background thread without blocking the render
+         * loop. Default is a no-op. */
+        virtual void tick() {
+        }
         virtual void get_button_actions(std::vector<std::pair<action, std::string>>& v) {
 
         }

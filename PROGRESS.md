@@ -6,6 +6,56 @@ happened.
 
 ---
 
+## 2026-08-11 — M2 complete: game library service
+
+**Status: M2 done.** 57 games in one column with real cover art.
+
+New `openxmb.library` module (`src/library.cppm` + `src/library.cpp`):
+- A tolerant **text VDF parser** for `libraryfolders.vdf` and `appmanifest_*.acf`.
+  Keys are lower-cased on the way in because Valve mixes case (`appid` but
+  `LastPlayed`), and a malformed file returns what it parsed instead of throwing.
+- **Steam scanner** across every library folder. Filters out Proton, the Steam
+  Linux Runtimes and Steamworks redistributables, and skips anything without
+  `StateFlags & 4` (fully installed) so half-downloaded games don't appear.
+- **Lutris scanner** via `lutris --list-games --json`. Chosen over reading
+  `pga.db` directly: no SQLite dependency, and it already resolves cover paths.
+- Cache at `~/.cache/openxmb/library.json`, written atomically (temp + rename).
+
+New `games_menu` column type (`type: "games"` in `layout.json`). It shows the
+cached library instantly, rescans on a background thread, and swaps results in
+via a new `menu::tick()` virtual that `main_menu::render` calls once a frame for
+the selected column. Default sort is **recently played first** (from the ACF's
+`LastPlayed`), which a plain `.desktop` scan cannot do; `"category":
+"alphabetical"` switches it. Options button rescans.
+
+Two real bugs found by running it:
+1. **Duplicate games.** First scan reported 87 Steam games. `~/.steam/steam` is a
+   symlink to `~/.local/share/Steam` and `libraryfolders.vdf` names the latter,
+   so the same `steamapps` was scanned under two names. Fixed by canonicalising
+   library paths (`weakly_canonical`) before de-duplication. Now 53 Steam + 4
+   Lutris = 57, all unique.
+2. **Missing cover art.** Only 21 of 45 installed games had any local art —
+   Steam only populates `appcache/librarycache` for games it has actually
+   displayed. Fixed with a keyless fallback to the public store CDN
+   (`cdn.cloudflare.steamstatic.com/steam/apps/<appid>/library_600x900.jpg`),
+   cached forever in `~/.cache/openxmb/art/`, with a `.missing` marker so a game
+   with genuinely no art costs one request ever. `OPENXMB_NO_ART_DOWNLOAD=1`
+   keeps the scan strictly offline. Cover coverage went **21/45 → 50/57**.
+
+Verified by running: the Game column renders portrait box art, ordered
+Deadlock / Overwatch / Black Ops / Space Marine 2 / MechWarrior Online …, i.e.
+genuinely by last-played.
+
+**Heroic is deliberately not scanned.** Its config directory exists but every
+store is empty (no `gog_store/installed.json`, no legendary or nile installs;
+one junk sideload entry titled "Title"). Writing a scanner for a source with
+nothing in it is speculative work — it goes in when there is something to find.
+`PLAN.md §3 S2` still lists it.
+
+Next: M3 — launching and the game supervisor.
+
+---
+
 ## 2026-08-11 — M1 complete: data-driven menu layout
 
 **Status: M1 done.** Columns now come from JSON and hot-reload.
