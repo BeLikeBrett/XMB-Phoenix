@@ -439,11 +439,11 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
     }
 
     const auto selected_menu_x = base_pos.x;
-    float x = selected_menu_x - (base_size*1.5f)/renderer.aspect_ratio*real_selection;
+    float x = selected_menu_x - (base_size*crossbar_pitch)/renderer.aspect_ratio*real_selection;
 
     for (int i = 0; i < menus.size(); i++) {
         if(i == selected && in_submenu_now) {
-            x += (base_size*1.5f)/renderer.aspect_ratio;
+            x += (base_size*crossbar_pitch)/renderer.aspect_ratio;
             continue; // the selected menu is rendered as part of the submenu
         }
 
@@ -463,11 +463,11 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                 base_size*category_label_scale,
                 glm::vec4(1, 1, 1, 1), true);
         }
-        x += (base_size*1.5f)/renderer.aspect_ratio;
+        x += (base_size*crossbar_pitch)/renderer.aspect_ratio;
     }
 
     // This is spectacularly bad code, but it will work for now
-    x = selected_menu_x - ((base_size*1.5f)/renderer.aspect_ratio)*(real_selection - selected_f);
+    x = selected_menu_x - ((base_size*crossbar_pitch)/renderer.aspect_ratio)*(real_selection - selected_f);
     auto& menu = menus[selected];
     /* Menus rebuild themselves off-thread (the file scanner, the game library),
      * so between a rebuild starting and the selection being reset the stored
@@ -507,7 +507,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                 renderer.draw_image_a(submenu.get_icon(), x+(base_size*0.2f)/renderer.aspect_ratio, y, base_size*0.6f, base_size*0.6f);
             }
             if(!in_submenu_now)
-                renderer.draw_text(submenu.get_name(), x+(base_size*1.5f)/renderer.aspect_ratio, y+(base_size*0.3f), base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
+                renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+(base_size*0.3f), base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
             y -= base_size*0.65f;
         }
     }
@@ -533,7 +533,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                         {
                             // Consistent glow with message overlay (two rings + pulse)
                             auto t = submenu.get_name();
-                            float tx = x+(base_size*1.5f)/renderer.aspect_ratio;
+                            float tx = x+(base_size*crossbar_pitch)/renderer.aspect_ratio;
                             float ty = y+size/2;
                             float ts = text_size;
                             using clock = std::chrono::steady_clock;
@@ -562,7 +562,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                 }
                 if(!in_submenu_now)
                     // Non-selected submenu entries: no glow, just text
-                    renderer.draw_text(submenu.get_name(), x+(base_size*1.5f)/renderer.aspect_ratio, y+size/2, text_size, glm::vec4(1, 1, 1, 1), false, true);
+                    renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+size/2, text_size, glm::vec4(1, 1, 1, 1), false, true);
                 y += base_size*glm::mix(0.65f, 1.5f, 1.0f-partial_transition);
             }
             else {
@@ -572,7 +572,7 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
                     renderer.draw_image_a(submenu.get_icon(), x+(base_size*0.2f)/renderer.aspect_ratio, y, base_size*0.6f, base_size*0.6f);
                 }
                 if(!in_submenu_now)
-                    renderer.draw_text(submenu.get_name(), x+(base_size*1.5f)/renderer.aspect_ratio, y+base_size*0.3f, base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
+                    renderer.draw_text(submenu.get_name(), x+(base_size*crossbar_pitch)/renderer.aspect_ratio, y+base_size*0.3f, base_size*0.4f, glm::vec4(0.7, 0.7, 0.7, 1), false, true);
                 y += base_size*0.65f;
             }
         }

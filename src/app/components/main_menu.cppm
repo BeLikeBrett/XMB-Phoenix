@@ -128,8 +128,18 @@ class main_menu : public action_receiver {
  * three tenths of it — and sits just below with a small gap, not flush against
  * it. Getting either wrong is immediately obvious next to a real XMB.
  */
-constexpr float category_label_scale = 0.38f;
-constexpr float category_label_gap = 1.10f;
+constexpr float category_label_scale = 0.28f;
+constexpr float category_label_gap = 1.06f;
+
+/*
+ * Horizontal pitch of the crossbar, as a multiple of the icon's own width.
+ *
+ * Measured off firmware 4.93's vsh.self running under RPCS3 at 2560x1440:
+ * icons are 105px wide with 267px between centres, i.e. 2.545. The value here
+ * was 1.5, which is why the crossbar looked cramped next to a real XMB.
+ * See /satassd/rpcs3-xmb/notes/xmb-geometry.md.
+ */
+constexpr float crossbar_pitch = 2.545f;
 
 /* Position easing: fast departure, gentle settle. RetroArch's XMB_EASING_XY. */
 constexpr float ease_out_quad(float t) {
