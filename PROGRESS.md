@@ -6,6 +6,84 @@ happened.
 
 ---
 
+## 2026-08-11 — PS3 fidelity pass, and a real XMB to measure against
+
+**Status: M4 done, M5 not started.** This session was not milestone work; it
+was making the shell actually look and behave like an XMB.
+
+**The important change is methodological.** Earlier fidelity work leaned on
+RetroArch's XMB driver, which is a reimplementation, not the thing itself.
+That is now a last resort. Three better sources, in order of authority:
+
+1. **The console's own executable.** RPCS3 0.0.42 boots firmware 4.93's
+   `vsh.self` — the real XMB — and it renders. That gives capturable ground
+   truth on this machine. Setup, findings and teardown are documented in
+   `/satassd/rpcs3-xmb/CLEANUP.md`; measurements in `notes/xmb-geometry.md`.
+2. **The firmware's own resources.** RCO animation trees carry durations in
+   milliseconds and an `accelMode` easing field. Every animation in the
+   shipped RCOs is `duration="100" accelMode="0x0"` — but these cover only
+   button-prompt fades. The crossbar's motion is inside `vsh.self`, which is
+   why the emulator matters.
+3. RetroArch, only where nothing above answers the question.
+
+**First measurement, and it was a real error.** The crossbar's horizontal
+pitch is **2.545 icon widths** on the console; the code used **1.5**. The
+icons were sitting at roughly 60% of real spacing, which is most of why it
+read as cramped. Measured from a 2560x1440 capture by comparing each pixel
+against the median of its own row so the background gradient cancels, then
+grouping contiguous columns — seven icons, consistent spacing. Also confirmed
+icon width 0.0729 of screen height and icon row centre 0.2701, both of which
+the code already had about right.
+
+**One measurement deliberately not trusted.** The category label's size could
+not be measured cleanly: the background wave spans the full screen width and
+contaminated every sampling band, giving answers from 0.23 to 0.59 of the icon
+width. It is set to 0.28 as an *estimate* and labelled as such. It needs a
+frame with no wave behind the label.
+
+Also this session, verified by running:
+
+- **Assets are real firmware art.** Category icons from `xmb_ingame.rco`,
+  Rodin as the UI face, the XMB's UI sounds, and the cross/circle/triangle
+  prompts. `scripts/fetch-ps3-assets.sh` rebuilds the set from scratch; the
+  assets themselves are gitignored, because this fork descends from a GPLv3
+  project and has a remote.
+- **Two decoders written**, because the available tooling was wrong or absent:
+  RCOMage's VAG converter produces identical output for distinct sounds, so
+  `vag2wav.py` decodes PS-ADPCM directly (validated bit-for-bit against
+  RCOMage on a file where they should agree); `gim2png.py` handles GIM
+  including DXT1/3/5, which no Linux tool did.
+- **A false alarm worth recording.** Four UI sounds decode identically. That
+  is a genuine firmware fact — they share one waveform and differ only in
+  their embedded names — not a decoder bug.
+- **A wrong assumption worth recording.** PS3 GIM stores DXT block data
+  little-endian, *not* byte-swapped, despite the container's headers being
+  big-endian. Swapping produces a green checkerboard. Fixing that took the
+  decode from 306/712 textures to 712/712.
+- **128x128 is the native category-icon size in firmware 4.11 and 4.93.**
+  There is no sharper source; softness at 1440p is inherent to magnifying art
+  the console drew at 720p. Only the geometric glyphs (30x30, arrows 25x12)
+  can honestly be improved, by redrawing them as vectors.
+- **Settings** now follows the console's shape, **Users** uses its wording,
+  boot no longer shows a vendor wordmark or progress bar, and the news ticker
+  is gone (the PS3 shows only the clock).
+- **Two bugs fixed.** Rodin's `ff` ligature rasterises blank, so "Turn Off
+  System" rendered as "Turn O System" — ligatures are now off for UI text
+  (engine `27983d6`). And `files_menu::start_scan_async()` never reset
+  `selected_submenu`, aborting the shell on entering a subdirectory from any
+  row past the first; `scripts/files-menu-shrink-test.sh` was confirmed
+  failing against the unfixed binary before the fix was trusted.
+
+**Still open, in rough order of visible impact:** the background wave (teal to
+violet with wide soft ribbons and star particles, versus the current flat
+blue); scroll acceleration on hold, which is unverified and the reason the
+animation timing is still provisional; the Games column; submenu row spacing;
+and wiring up the icon-sharpening helpers, which are written but not yet
+called.
+
+Next: capture the real XMB with a direction held, at high frame rate. That one
+measurement unblocks the animation work.
+
 ## 2026-08-11 — M4 complete: the XMB renders as a layer-shell overlay
 
 **Status: M4 done.** The shell can put itself on the `overlay` layer, full

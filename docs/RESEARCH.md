@@ -391,7 +391,81 @@ Dependencies present: `sdl2-compat`, `sdl2_image`, `vulkan-headers`,
 
 ---
 
-## 8. Sources
+## 8. Matching the real XMB — sources, in order of authority
+
+Added 2026-08-11, after a fidelity pass that initially leaned on the wrong
+source. Anything claiming to describe PS3 behaviour should say which of these
+it came from.
+
+### 8.1 The console's own executable (best)
+
+RPCS3 boots firmware 4.93's `vsh.self` — the actual XMB — and it renders. This
+is the only source that answers questions about the crossbar itself, because
+the crossbar's layout and motion live in `vsh.self`, not in any resource file.
+
+Setup, findings and complete teardown instructions:
+`/satassd/rpcs3-xmb/CLEANUP.md`. Measurements: `notes/xmb-geometry.md`.
+It lives on `/satassd` because the root filesystem sits at 98%.
+
+Gotchas already paid for:
+- `--installfw` does **not** work with `--no-gui`; it silently refuses.
+- First boot compiles ~389 PPU modules and takes several minutes. The cache
+  makes later boots quick.
+- It boots into the first-run setup wizard, not the crossbar.
+- `pkill -f rpcs3...` matches the shell running it. Kill by pid, skipping self
+  — the same trap §3 of `docs/TESTING.md` records for `pgrep -f`.
+
+**Measure against the gradient, not absolute brightness.** The XMB's icons are
+translucent silver over a strong vertical gradient, so a fixed threshold finds
+nothing. Comparing each pixel to the median of its own row cancels the gradient
+and finds them cleanly.
+
+**Verified measurements** (normalised to screen height, which is how the
+renderer's `base_size` works — `draw_image_a` yields an icon `base_size * H`
+pixels wide because `renderImage` divides scaleX by the aspect ratio):
+
+| Quantity | Real XMB | Was |
+| --- | --- | --- |
+| Category icon width | 0.0729 H | 0.075 when open — fine |
+| Crossbar pitch | **2.545 icon widths** | **1.5** |
+| Icon row centre | 0.2701 H | 0.25 — close |
+
+**Not** verified: the category label's size. The background wave spans the full
+screen width and contaminates every sampling band; estimates ranged 0.23–0.59.
+
+### 8.2 The firmware's own resources
+
+RCO animation trees carry real durations, in milliseconds, plus an `accelMode`
+easing field. Every animation in the shipped RCOs is `duration="100"` with
+`accelMode="0x0"`. Useful, but they cover button-prompt fades only.
+
+Extraction is automated by `scripts/fetch-ps3-assets.sh`; the two decoders in
+`tools/ps3-assets/` exist because the available tooling was wrong (RCOMage's
+VAG converter) or absent (no Linux GIM decoder).
+
+### 8.3 RetroArch — last resort
+
+RetroArch's XMB driver is a reimplementation by people who cared, not the
+thing itself. Its constants (`XMB_DELAY` 166.67ms, out-quad for position) were
+used for the animation timing before §8.1 was available. **That timing is still
+provisional and should be replaced** by a held-scroll capture. Do not reach for
+RetroArch when §8.1 or §8.2 can answer the question.
+
+### 8.4 Observed but not yet quantified
+
+- Background: teal/cyan at top fading to violet/purple at the bottom, wide soft
+  translucent ribbons, many small star particles. Distinctly not the flat blue
+  with thin bright ribbons that `shaders/original.frag` currently draws.
+- Submenu rows extend above the crossbar as well as below.
+- The clock sits in a bordered box; user avatars are rounded squares.
+- Boot shows a PHOTOSENSITIVE EPILEPSY notice — black, white, left-aligned —
+  before the XMB.
+- Scroll on a held direction is believed to accelerate rather than run at a
+  constant rate. **Unverified**; this is the next capture to make.
+
+---
+
+## 9. Sources
 
 - <https://github.com/phenom64/OpenXMB>
 - <https://github.com/phenom64/AuroreEngine>

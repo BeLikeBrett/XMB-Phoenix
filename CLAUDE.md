@@ -79,6 +79,24 @@ Feature flags: `ENABLE_VIDEO_PLAYER` (ON), `ENABLE_LIBRETRO`, `ENABLE_BROWSER`,
   project despite `milestones.txt` looking like YAML.
 - Assets resolve through `XMB_ASSET_DIR`; locales through `XMB_LOCALE_DIR`.
 
+## Matching the PS3
+
+Fidelity claims need a source, and there is a hierarchy — see
+`docs/RESEARCH.md §8`:
+
+1. **The console's own executable.** RPCS3 boots firmware 4.93's `vsh.self`,
+   the real XMB. Only this answers questions about the crossbar, whose layout
+   and motion live in `vsh.self` rather than any resource file. Setup and
+   teardown: `/satassd/rpcs3-xmb/CLEANUP.md`.
+2. **Firmware resources.** RCO animation trees carry real durations and easing
+   modes. `scripts/fetch-ps3-assets.sh` extracts assets.
+3. **RetroArch's XMB driver — last resort.** It is a reimplementation, not the
+   thing. Anything still derived from it is provisional and must say so.
+
+Assets extracted from firmware live in `assets/ps3/` and are **gitignored**.
+This fork descends from a GPLv3 project and has a remote; Sony material must
+not be committed. The build falls back to the bundled placeholders without them.
+
 ## Upstream
 
 `upstream` remote is `phenom64/OpenXMB`. It is slow-moving (52 commits, last
