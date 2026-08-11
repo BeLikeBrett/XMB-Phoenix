@@ -130,6 +130,7 @@ namespace app
         simple_render = std::make_unique<simple_renderer>(device, allocator, win->swapchainExtent, win->gpuFeatures);
         wave_render = std::make_unique<render::wave_renderer>(device, allocator, win->swapchainExtent);
         original_render = std::make_unique<render::original_renderer>(device, win->swapchainExtent);
+        spline_render = std::make_unique<render::spline_renderer>(device, allocator, win->swapchainExtent);
 
         {
             std::array<vk::AttachmentDescription, 2> attachments = {
@@ -218,6 +219,7 @@ namespace app
         simple_render->preload({shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         wave_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         original_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
+        spline_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
 
         if(config::CONFIG.backgroundType == config::config::background_type::image) {
             backgroundTexture = std::make_unique<texture>(device, allocator);
@@ -320,6 +322,7 @@ namespace app
             simple_render->prepare(0);
             wave_render->prepare(0);
             original_render->prepare(0);
+            spline_render->prepare(0);
             return;
         }
 
@@ -484,6 +487,7 @@ namespace app
         simple_render->prepare(swapchainViews.size());
         wave_render->prepare(swapchainViews.size());
         original_render->prepare(swapchainViews.size());
+        spline_render->prepare(swapchainViews.size());
     }
 
     void shell::reload_language() {
@@ -565,6 +569,17 @@ namespace app
                 if(config::CONFIG.backgroundType == config::config::background_type::original) {
                     float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
                     original_render->render(commandBuffer, frame, backgroundRenderPass.get(), baseThemeColour, brightness, seconds);
+                }
+                else if(config::CONFIG.backgroundType == config::config::background_type::spline) {
+                    float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
+                    /* The console picks its gradient by month, and swaps to a
+                     * darker variant after dark, so this follows local time. */
+                    const auto now_t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                    std::tm local{};
+                    localtime_r(&now_t, &local);
+                    const bool night = local.tm_hour < 6 || local.tm_hour >= 18;
+                    spline_render->render(commandBuffer, backgroundRenderPass.get(),
+                        local.tm_mon + 1, night, brightness, seconds);
                 }
                 else if(config::CONFIG.backgroundType == config::config::background_type::wave) {
                     wave_render->waveColor = baseThemeColour; // PS3 look: wave uses base, brightness on background only

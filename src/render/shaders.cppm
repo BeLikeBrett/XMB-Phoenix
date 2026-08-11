@@ -55,4 +55,18 @@ namespace original_particles {
     vk::UniqueShaderModule frag(vk::Device device);
 }
 
+namespace spline_bg {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace spline_wave {
+    vk::UniqueShaderModule vert(vk::Device device);
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace spline_particles {
+    vk::UniqueShaderModule vert(vk::Device device);
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
 }

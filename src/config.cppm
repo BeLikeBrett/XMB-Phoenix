@@ -55,7 +55,10 @@ export namespace config
             config();
 
             enum class background_type {
-                original, wave, color, image
+                original, wave, color, image,
+                /* The PS3's own background: per-month gradient plus the spline
+                 * wave. See src/render/ps3_spline.cppm. */
+                spline
             };
 
 #if __linux__
@@ -102,7 +105,7 @@ export namespace config
             bool iconGlassRefraction = false;
 
             std::filesystem::path   fontPath;
-            background_type			backgroundType = background_type::original;
+            background_type			backgroundType = background_type::spline;
             glm::vec3               backgroundColor{};
             std::filesystem::path   backgroundImage;
             glm::vec3               waveColor{};

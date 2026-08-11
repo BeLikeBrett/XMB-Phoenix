@@ -364,6 +364,8 @@ set(XMS_MODULE_SOURCES
   src/render/components/wave_renderer.cppm
   src/render/components/original_renderer.cppm
   src/render/components/original_particles.cppm
+  src/render/ps3_spline.cppm
+  src/render/components/spline_renderer.cppm
   src/utils.cppm
 )
 list(APPEND XMS_MODULE_SOURCES src/debug.cppm)
@@ -405,6 +407,11 @@ set(XMS_SHADERS
   shaders/original.frag
   shaders/original_particles.vert
   shaders/original_particles.frag
+  shaders/spline_bg.frag
+  shaders/spline_wave.vert
+  shaders/spline_wave.frag
+  shaders/spline_particles.vert
+  shaders/spline_particles.frag
   shaders/yuv420p_decode.comp
 )
 

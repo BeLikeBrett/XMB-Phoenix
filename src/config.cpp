@@ -610,6 +610,7 @@ void config::save_to_json() {
             case background_type::wave: config["shell"]["background-type"] = "wave"; break;
             case background_type::color: config["shell"]["background-type"] = "color"; break;
             case background_type::image: config["shell"]["background-type"] = "image"; break;
+            case background_type::spline: config["shell"]["background-type"] = "spline"; break;
         }
         
         config["shell"]["profile-name"] = profileName;
@@ -795,6 +796,7 @@ void config::setBackgroundType(background_type type) {
         case background_type::wave: value = "wave"; break;
         case background_type::color: value = "color"; break;
         case background_type::image: value = "image"; break;
+        case background_type::spline: value = "spline"; break;
     }
     notifyCallbacks("background-type", value);
 }
@@ -808,6 +810,8 @@ void config::setBackgroundType(std::string_view type) {
         setBackgroundType(background_type::color);
     } else if(type == "image") {
         setBackgroundType(background_type::image);
+    } else if(type == "spline") {
+        setBackgroundType(background_type::spline);
     } else {
         spdlog::error("Ignoring invalid background-type: {}", type);
         setBackgroundType(background_type::wave);
