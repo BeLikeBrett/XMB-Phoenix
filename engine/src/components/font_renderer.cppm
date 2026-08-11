@@ -41,6 +41,26 @@ import vma;
 
 namespace dreamrender {
 
+#if DREAMRENDER_USE_HARFBUZZ
+/*
+ * Shaping features for UI text.
+ *
+ * Standard ligatures are turned off deliberately. Console UI faces carry ff/fi
+ * ligature glyphs that are not meant for interface text, and a face whose
+ * ligature glyph rasterises to nothing silently eats the characters — "Turn
+ * Off System" renders as "Turn O System". Nothing in this UI wants a ligature,
+ * so the whole class of problem goes away by not asking for them.
+ */
+inline const hb_feature_t* ui_shaping_features(unsigned int& count) {
+    static const hb_feature_t features[] = {
+        { HB_TAG('l','i','g','a'), 0, 0, static_cast<unsigned int>(-1) },
+        { HB_TAG('c','l','i','g'), 0, 0, static_cast<unsigned int>(-1) },
+    };
+    count = sizeof(features) / sizeof(features[0]);
+    return features;
+}
+#endif
+
 struct ft_library_wrapper {
     FT_Library lib{};
     ft_library_wrapper() {
@@ -112,7 +132,9 @@ export class font_renderer {
             hb_buffer_set_script(hbBuffer.get(), HB_SCRIPT_COMMON);
             hb_buffer_set_language(hbBuffer.get(), hb_language_from_string("en", -1));
             hb_buffer_add_utf8(hbBuffer.get(), text.data(), text.size(), 0, text.size());
-            hb_shape(hbFont.get(), hbBuffer.get(), nullptr, 0);
+            unsigned int featureCount = 0;
+            const hb_feature_t* features = ui_shaping_features(featureCount);
+            hb_shape(hbFont.get(), hbBuffer.get(), features, featureCount);
 
             unsigned int gn = 0;
             auto* infos = hb_buffer_get_glyph_infos(hbBuffer.get(), &gn);
@@ -529,7 +551,9 @@ export class font_renderer {
                     hb_buffer_set_script(hbBuffer.get(), HB_SCRIPT_COMMON);
                     hb_buffer_set_language(hbBuffer.get(), hb_language_from_string("en", -1));
                     hb_buffer_add_utf8(hbBuffer.get(), text.data(), text.size(), 0, text.size());
-                    hb_shape(hbFont.get(), hbBuffer.get(), nullptr, 0);
+                    unsigned int featureCount = 0;
+            const hb_feature_t* features = ui_shaping_features(featureCount);
+            hb_shape(hbFont.get(), hbBuffer.get(), features, featureCount);
                     unsigned int gn = 0;
                     auto* infos = hb_buffer_get_glyph_infos(hbBuffer.get(), &gn);
                     auto* pos = hb_buffer_get_glyph_positions(hbBuffer.get(), &gn);
@@ -664,7 +688,9 @@ export class font_renderer {
                 hb_buffer_set_script(hbBuffer.get(), HB_SCRIPT_COMMON);
                 hb_buffer_set_language(hbBuffer.get(), hb_language_from_string("en", -1));
                 hb_buffer_add_utf8(hbBuffer.get(), text.data(), text.size(), 0, text.size());
-                hb_shape(hbFont.get(), hbBuffer.get(), nullptr, 0);
+                unsigned int featureCount = 0;
+            const hb_feature_t* features = ui_shaping_features(featureCount);
+            hb_shape(hbFont.get(), hbBuffer.get(), features, featureCount);
                 unsigned int gn = 0;
                 auto* pos = hb_buffer_get_glyph_positions(hbBuffer.get(), &gn);
                 for(unsigned int i=0; i<gn; ++i) {
