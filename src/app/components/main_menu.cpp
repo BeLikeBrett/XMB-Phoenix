@@ -23,6 +23,11 @@ module;
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 module openxmb.app;
 
@@ -35,6 +40,7 @@ import vma;
 import dreamrender;
 
 import openxmb.config;
+import openxmb.layout;
 import :menu_base;
 import :menu_utils;
 import :applications_menu;
@@ -50,27 +56,150 @@ main_menu::main_menu(app::shell* xmb) : xmb(xmb) {
 
 }
 
-void main_menu::preload(vk::Device device, vma::Allocator allocator, dreamrender::resource_loader& loader) {
+namespace {
+
+/* Translated fallback name for a stock column id. Layout files may override it
+ * with an explicit "name", but then the name is verbatim and untranslated —
+ * which is the right trade for a personal layout. */
+std::string default_column_name(const std::string& id) {
+    if(id == "users")       return "Users"_();
+    if(id == "settings")    return "Settings"_();
+    if(id == "photo")       return "Photo"_();
+    if(id == "music")       return "Music"_();
+    if(id == "video")       return "Video"_();
+    if(id == "tv")          return "TV"_();
+    if(id == "game")        return "Game"_();
+    if(id == "application") return "Application"_();
+    if(id == "network")     return "Network"_();
+    if(id == "friends")     return "Friends"_();
+    return id;
+}
+
+std::filesystem::path resolve_icon(const layout::column_spec& column) {
+    const auto& assets = config::CONFIG.asset_directory;
+    if(column.icon.empty()) {
+        return assets / ("icons/icon_category_" + column.id + ".png");
+    }
+    std::filesystem::path icon{column.icon};
+    return icon.is_absolute() ? icon : assets / icon;
+}
+
+std::filesystem::path resolve_path(const std::string& path) {
+    if(path == "$pictures") return config::CONFIG.picturesPath;
+    if(path == "$music")    return config::CONFIG.musicPath;
+    if(path == "$videos")   return config::CONFIG.videosPath;
+
+    if(path.starts_with("~/")) {
+        if(const char* home = std::getenv("HOME"); home && *home) {
+            return std::filesystem::path(home) / path.substr(2);
+        }
+    }
+    return path;
+}
+
+}
+
+std::unique_ptr<menu::menu> main_menu::make_column(
+    const layout::column_spec& column, dreamrender::resource_loader& loader)
+{
     using ::menu::make_simple;
     using ::menu::make_simple_of;
 
-    const auto& asset_directory = config::CONFIG.asset_directory;
-    menus.reserve(10);
-    menus.push_back(make_simple<menu::users_menu>("Users"_(), asset_directory/"icons/icon_category_users.png", loader, xmb, loader));
-    menus.push_back(make_simple<menu::settings_menu>("Settings"_(), asset_directory/"icons/icon_category_settings.png", loader, xmb, loader));
-    menus.push_back(make_simple<menu::files_menu>("Photo"_(), asset_directory/"icons/icon_category_photo.png", loader, xmb,
-        config::CONFIG.picturesPath, loader));
-    menus.push_back(make_simple<menu::files_menu>("Music"_(), asset_directory/"icons/icon_category_music.png", loader, xmb,
-        config::CONFIG.musicPath, loader));
-    menus.push_back(make_simple<menu::files_menu>("Video"_(), asset_directory/"icons/icon_category_video.png", loader, xmb,
-        config::CONFIG.videosPath, loader));
-    menus.push_back(make_simple_of<menu::menu>("TV"_(), asset_directory/"icons/icon_category_tv.png", loader));
-    menus.push_back(make_simple<menu::applications_menu>("Game"_(), asset_directory/"icons/icon_category_game.png", loader, xmb, loader, ::menu::categoryFilter("Game")));
-    menus.push_back(make_simple<menu::applications_menu>("Application"_(), asset_directory/"icons/icon_category_application.png", loader, xmb, loader));
-    menus.push_back(make_simple_of<menu::menu>("Network"_(), asset_directory/"icons/icon_category_network.png", loader));
-    menus.push_back(make_simple_of<menu::menu>("Friends"_(), asset_directory/"icons/icon_category_friends.png", loader));
+    auto name = column.name.empty() ? default_column_name(column.id) : column.name;
+    auto icon = resolve_icon(column);
+
+    if(column.type == "users") {
+        return make_simple<menu::users_menu>(std::move(name), std::move(icon), loader, xmb, loader);
+    }
+    if(column.type == "settings") {
+        return make_simple<menu::settings_menu>(std::move(name), std::move(icon), loader, xmb, loader);
+    }
+    if(column.type == "files") {
+        return make_simple<menu::files_menu>(std::move(name), std::move(icon), loader, xmb,
+            resolve_path(column.path), loader);
+    }
+    if(column.type == "applications") {
+        if(column.category.empty()) {
+            return make_simple<menu::applications_menu>(std::move(name), std::move(icon), loader, xmb, loader);
+        }
+        return make_simple<menu::applications_menu>(std::move(name), std::move(icon), loader, xmb, loader,
+            ::menu::categoryFilter(column.category));
+    }
+    if(column.type == "placeholder") {
+        return make_simple_of<menu::menu>(std::move(name), std::move(icon), loader);
+    }
+
+    spdlog::warn("Layout: column \"{}\" has unknown type \"{}\", rendering it as a placeholder",
+        column.id, column.type);
+    return make_simple_of<menu::menu>(std::move(name), std::move(icon), loader);
+}
+
+void main_menu::build_menus(dreamrender::resource_loader& loader) {
+    auto spec = layout::load();
+
+    /* Submenu state points into the old `menus`, so it has to go before the
+     * vector is replaced. Reloading the layout drops you back to the crossbar. */
+    if(current_submenu) {
+        current_submenu->on_close();
+    }
+    submenu_stack.clear();
+    current_submenu = nullptr;
+    in_submenu = false;
+
+    /* Keep the highlighted column across a reload where we can — matching by id
+     * rather than index, so inserting a column to the left doesn't move you. */
+    std::string previously_selected;
+    if(selected >= 0 && static_cast<std::size_t>(selected) < column_ids.size()) {
+        previously_selected = column_ids[selected];
+    }
+
+    menus.clear();
+    column_ids.clear();
+    menus.reserve(spec.columns.size());
+    column_ids.reserve(spec.columns.size());
+
+    for(const auto& column : spec.columns) {
+        menus.push_back(make_column(column, loader));
+        column_ids.push_back(column.id);
+    }
+
+    selected = 0;
+    if(!previously_selected.empty()) {
+        auto it = std::ranges::find(column_ids, previously_selected);
+        if(it != column_ids.end()) {
+            selected = static_cast<int>(std::distance(column_ids.begin(), it));
+        }
+    }
+    last_selected = selected;
 
     menus[selected]->on_open();
+}
+
+void main_menu::preload(vk::Device device, vma::Allocator allocator, dreamrender::resource_loader& loader) {
+    this->loader = &loader;
+    layout_mtime = layout::layout_mtime();
+    build_menus(loader);
+}
+
+void main_menu::check_layout_reload() {
+    if(!loader) {
+        return;
+    }
+
+    auto now = std::chrono::steady_clock::now();
+    if(now - last_layout_check < layout_check_interval) {
+        return;
+    }
+    last_layout_check = now;
+
+    auto mtime = layout::layout_mtime();
+    if(mtime == layout_mtime) {
+        return;
+    }
+    layout_mtime = mtime;
+
+    spdlog::info("Layout file changed, rebuilding the crossbar");
+    build_menus(*loader);
 }
 
 result main_menu::on_action(action action) {
@@ -225,6 +354,8 @@ void main_menu::select_submenu_item(int index) {
 void main_menu::render(dreamrender::gui_renderer& renderer) {
     constexpr glm::vec4 active_color(1.0f, 1.0f, 1.0f, 1.0f);
     constexpr glm::vec4 inactive_color(0.25f, 0.25f, 0.25f, 0.25f);
+
+    check_layout_reload();
 
     auto now = std::chrono::system_clock::now();
 

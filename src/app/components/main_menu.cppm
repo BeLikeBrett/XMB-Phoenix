@@ -24,7 +24,10 @@
 module;
 
 #include <chrono>
+#include <filesystem>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 export module openxmb.app:main_menu;
@@ -35,6 +38,7 @@ import sdl2;
 import vulkan_hpp;
 import vma;
 import openxmb.utils;
+import openxmb.layout;
 
 namespace app {
 
@@ -52,6 +56,23 @@ class main_menu : public action_receiver {
 
         void render_crossbar(dreamrender::gui_renderer& renderer, time_point now);
         void render_submenu(dreamrender::gui_renderer& renderer, time_point now);
+
+        /* Builds every column from layout::load(). Safe to call again at
+         * runtime: it tears down submenu state first and keeps the highlighted
+         * column by id where it still exists. */
+        void build_menus(dreamrender::resource_loader& loader);
+        std::unique_ptr<menu::menu> make_column(const layout::column_spec& column,
+            dreamrender::resource_loader& loader);
+
+        /* Polls the layout file's mtime and rebuilds on change. Called once per
+         * frame from render(), throttled to layout_check_interval. */
+        void check_layout_reload();
+
+        dreamrender::resource_loader* loader = nullptr;
+        std::vector<std::string> column_ids;
+        std::optional<std::filesystem::file_time_type> layout_mtime;
+        std::chrono::steady_clock::time_point last_layout_check{};
+        constexpr static auto layout_check_interval = std::chrono::seconds(1);
 
         enum class direction {
             left,

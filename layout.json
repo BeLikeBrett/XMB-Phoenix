@@ -1,0 +1,32 @@
+{
+  "$comment": [
+    "OpenXMB crossbar layout. Edit and save while the shell is running — it",
+    "reloads within a second, no rebuild and no restart.",
+    "",
+    "Resolution order: $OPENXMB_LAYOUT, then ~/.config/openxmb/layout.json,",
+    "then <asset dir>/layout.json. If none parse, the built-in layout is used,",
+    "so a broken file here can never stop the shell from booting.",
+    "",
+    "Per column:",
+    "  id        required, stable identity. Also picks the translated default",
+    "            name and the default icon icons/icon_category_<id>.png.",
+    "  type      required, one of: users, settings, files, applications,",
+    "            placeholder.",
+    "  name      optional, overrides the translated default (verbatim).",
+    "  icon      optional, relative to the asset dir unless absolute.",
+    "  path      files only. $pictures / $music / $videos, ~/... or a literal.",
+    "  category  applications only. A .desktop category; omit for all apps."
+  ],
+  "columns": [
+    { "id": "users",       "type": "users" },
+    { "id": "settings",    "type": "settings" },
+    { "id": "photo",       "type": "files", "path": "$pictures" },
+    { "id": "music",       "type": "files", "path": "$music" },
+    { "id": "video",       "type": "files", "path": "$videos" },
+    { "id": "tv",          "type": "placeholder" },
+    { "id": "game",        "type": "applications", "category": "Game" },
+    { "id": "application", "type": "applications" },
+    { "id": "network",     "type": "placeholder" },
+    { "id": "friends",     "type": "placeholder" }
+  ]
+}

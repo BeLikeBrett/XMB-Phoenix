@@ -6,6 +6,48 @@ happened.
 
 ---
 
+## 2026-08-11 — M1 complete: data-driven menu layout
+
+**Status: M1 done.** Columns now come from JSON and hot-reload.
+
+New `openxmb.layout` module (`src/layout.cppm` + `src/layout.cpp`) parses a
+`layout.json` into a list of `column_spec`. `main_menu::preload` no longer
+hardcodes the ten columns; it calls `layout::load()` and runs each spec through
+`main_menu::make_column`, a registry keyed on `type`
+(`users` / `settings` / `files` / `applications` / `placeholder`).
+
+Adding a *new kind* of column is still C++ — deliberate, this is a schema and
+not a plugin system (`PLAN.md §4 M1`). Adding, removing, reordering, renaming
+and re-pointing columns is pure JSON.
+
+Resolution order: `$OPENXMB_LAYOUT` → `~/.config/openxmb/layout.json` →
+`<asset dir>/layout.json` → compiled-in default.
+
+Hot-reload: `main_menu::render` polls the file's mtime once a second and
+rebuilds on change. Rebuilding tears down submenu state first — `current_submenu`
+and `submenu_stack` are raw pointers into `menus`, so replacing the vector
+without clearing them would dangle. The highlighted column is preserved **by
+id**, not index, so inserting a column on the left doesn't move your selection.
+
+Verified by running, not by inspection:
+- Stock file loads: *"Loaded layout from …/layout.json with 10 column(s)"*.
+- Hot-reload: overwrote `layout.json` mid-run with a 5-column layout →
+  *"Layout file changed, rebuilding the crossbar"* → 5 columns, shell kept
+  running, selection preserved.
+- Reorder + rename + filter: a layout putting `game` first with
+  `"name": "GAMES"` renders as GAMES in first position with the Steam titles
+  still correctly filtered by the `Game` desktop category.
+- Malformed JSON: a deliberately broken file logs the parse error and falls back
+  to the built-in layout instead of failing to boot. A bad layout can never
+  brick the shell.
+
+Also: `layout.json` is staged into the dev build tree and the install tree
+alongside the other shell assets.
+
+Next: M2 — the game library service.
+
+---
+
 ## 2026-08-11 — M0 complete: builds and runs on CachyOS + Niri
 
 **Status: M0 done.** The XMB is on screen at 60 FPS.

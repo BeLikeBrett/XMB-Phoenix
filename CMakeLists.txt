@@ -324,6 +324,7 @@ set(XMS_SOURCES
   src/menu/users_menu.cpp
   src/render/shaders.cpp
   src/config.cpp
+  src/layout.cpp
   src/main.cpp
   src/utils.cpp
   src/programs.cpp
@@ -341,6 +342,7 @@ set(XMS_MODULE_SOURCES
   src/app/layers/blur_layer.cppm
   src/config.cppm
   src/constants.cppm
+  src/layout.cppm
   src/menu/applications_menu.cppm
   src/menu/base.cppm
   src/menu/files_menu.cppm
@@ -603,6 +605,7 @@ if(UNIX)
     # Install assets from interfaceFX (icons, sounds, fonts) into share/shell
     install(CODE "
       file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${OPENXMB_SHELL_INSTALL_DIR}/icons\")
+      file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${OPENXMB_SHELL_INSTALL_DIR}\")
       file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${OPENXMB_SHELL_INSTALL_DIR}/sounds\")
     ")
     # Fonts
@@ -625,6 +628,7 @@ if(UNIX)
       openxmb_install_file_if_exists("${_snd_dir}/${_snd}" "${OPENXMB_SHELL_INSTALL_DIR}/sounds")
     endforeach()
     # Startup jingle (used by startup overlay)
+    openxmb_install_file_if_exists("${CMAKE_CURRENT_SOURCE_DIR}/layout.json" "${OPENXMB_SHELL_INSTALL_DIR}")
     openxmb_install_file_if_exists("${_snd_dir}/NSE.startup.ogg" "${OPENXMB_SHELL_INSTALL_DIR}/sounds" RENAME startup.ogg)
     openxmb_install_file_if_exists("${_snd_dir}/NSE.startup.GameBoot.wav" "${OPENXMB_SHELL_INSTALL_DIR}/sounds" RENAME startup.wav)
     # Category icons mapping (use existing as placeholders where needed)
@@ -674,6 +678,11 @@ if(UNIX)
     set(_dev_shell_dir "${CMAKE_CURRENT_BINARY_DIR}/share/shell")
     file(MAKE_DIRECTORY "${_dev_shell_dir}/icons")
     file(MAKE_DIRECTORY "${_dev_shell_dir}/sounds")
+    # Default crossbar layout (see layout.json for the schema)
+    openxmb_configure_copy_if_exists(
+      "${CMAKE_CURRENT_SOURCE_DIR}/layout.json"
+      "${_dev_shell_dir}/layout.json"
+    )
     # Font
     openxmb_configure_copy_if_exists(
       "${CMAKE_CURRENT_SOURCE_DIR}/interfaceFX/TypefaceServer/Play-Regular.ttf"
