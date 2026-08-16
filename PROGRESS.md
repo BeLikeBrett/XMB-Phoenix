@@ -2779,3 +2779,29 @@ The list is now a single honest entry, `{"video", "Classic"}`. Original is not
 offered because there is no Original capture to point it at. The `wave`
 background type is untouched and still settable from the config; it is only kept
 out of this menu. Restore both entries when Original footage exists.
+
+### Sign In art from firmware, and a Discord-branded network column
+
+`tools/ps3-assets/gim2png.py` decoded two textures out of the firmware RCO dump
+at `/satassd/rpcs3-xmb/rco-work/dump` — nothing here is drawn by hand:
+
+- `explore_category_psn/tex_Sign_In` (178x178, DXT5) → `icon_psn_signin.png`.
+  The dark disc carrying the four face-button glyphs. The PSN column's Sign In
+  row had no icon and a comment saying this texture "is not among the extracted
+  assets"; it is now, so the row wears it. Sign Out reuses it, there being no
+  separate Sign Out disc in the firmware.
+- `explore_category_psn/tex_Signing_In` → `icon_psn_signing_in.png`, kept for
+  the in-progress state.
+
+`icon_category_psn.png` is now the same blue sphere with the Discord mark in
+place of Sony's. The sphere is **the original texture**, not a redraw: the PS
+mark was isolated by saturation (the sphere is strongly blue, B-R ~190; the mark
+is near-white, B-R < 120) and removed by diffusion inpainting, which
+reconstructs the shading underneath while leaving the rim and the top gloss
+untouched. An earlier luma-based mask was rejected because it also caught the
+gloss crescent. The Discord mark is lifted from the installed client's own
+`discord.png`, scaled to the footprint Sony's mark occupied and composited at
+the sphere's centre. Original kept at `/tmp/icon_category_psn.png.orig`.
+
+The column is labelled "Discord™Network" (`main_menu.cpp`), matching how the
+console sets "PlayStation™Network".
