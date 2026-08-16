@@ -173,83 +173,206 @@ namespace menu {
     };
 #endif
 
+    namespace {
+        /*
+         * The console has no toggle widget anywhere: its Settings UI is 161 list
+         * widgets against 9 checkbox groups and 5 spinners, and a two-state
+         * setting is a two-row list reading `Off` then `On`, in that order — 55
+         * of its 101 two-option lists are exactly that (§7.3b). Negative first
+         * is the house style throughout: `Disable | Enable`,
+         * `Do Not Display | Display`.
+         *
+         * These readers exist because a row now has to *show* its current value
+         * as well as offer the list (§7.3c), and both have to come from the same
+         * place or they will drift.
+         */
+        bool bool_setting(const std::string& key) {
+            if(key == "vsync")                   return config::CONFIG.preferredPresentMode == vk::PresentModeKHR::eFifoRelaxed;
+            if(key == "controller-rumble")       return config::CONFIG.controllerRumble;
+            if(key == "controller-analog-stick") return config::CONFIG.controllerAnalogStick;
+            if(key == "show-fps")                return config::CONFIG.showFPS;
+            if(key == "show-mem")                return config::CONFIG.showMemory;
+            if(key == "icon-glass-refraction")   return config::CONFIG.iconGlassRefraction;
+            if(key == "hide-login1-options")     return config::CONFIG.hideLogin1Options;
+            if(key == "hide-power-options")      return config::CONFIG.hidePowerOptions;
+            if(key == "autostart")               return config::CONFIG.autostart;
+            if(key == "background-music")        return config::CONFIG.backgroundMusic;
+            if(key == "background-blur")         return config::CONFIG.backgroundBlur;
+            if(key == "ingame-mode")             return config::CONFIG.ingameMode;
+            return false;
+        }
+
+        /* Choosing commits immediately — the console's contract is
+         * OnActivatePage -> OnInitMlist -> OnScrollInMlist -> OnPushMlist
+         * (commits) -> OnCancelConfig, with no apply step (§7.3b/§7.3c). */
+        void set_bool_setting(const std::string& key, bool on) {
+            bool changed = false;
+            if(key == "vsync") {
+                /*
+                 * Off means *Immediate*, not Mailbox. Mailbox is still
+                 * synchronised to the display -- it just swaps the queued frame
+                 * instead of blocking -- so it presents at the refresh rate and
+                 * "VSync Off" with a 200 FPS limit sat at 60 anyway, which is
+                 * exactly what Brett saw (2026-08-15). Immediate presents as
+                 * soon as a frame is ready and can tear, which is what turning
+                 * VSync off is supposed to mean.
+                 */
+                auto desired = on ? vk::PresentModeKHR::eFifoRelaxed : vk::PresentModeKHR::eImmediate;
+                changed = (config::CONFIG.preferredPresentMode != desired);
+                config::CONFIG.setVSync(on);
+            } else if(key == "controller-rumble") {
+                changed = (config::CONFIG.controllerRumble != on);
+                config::CONFIG.setControllerRumble(on);
+            } else if(key == "controller-analog-stick") {
+                changed = (config::CONFIG.controllerAnalogStick != on);
+                config::CONFIG.setControllerAnalogStick(on);
+            } else if(key == "show-fps") {
+                changed = (config::CONFIG.showFPS != on);
+                config::CONFIG.setShowFPS(on);
+            } else if(key == "show-mem") {
+                changed = (config::CONFIG.showMemory != on);
+                config::CONFIG.setShowMemory(on);
+            } else if(key == "background-music") {
+                changed = (config::CONFIG.backgroundMusic != on);
+                config::CONFIG.setBackgroundMusic(on);
+            } else if(key == "icon-glass-refraction") {
+                changed = (config::CONFIG.iconGlassRefraction != on);
+                config::CONFIG.setIconGlassRefraction(on);
+            } else if(key == "hide-login1-options") {
+                changed = (config::CONFIG.hideLogin1Options != on);
+                config::CONFIG.setHideLogin1Options(on);
+            } else if(key == "hide-power-options") {
+                changed = (config::CONFIG.hidePowerOptions != on);
+                config::CONFIG.setHidePowerOptions(on);
+            } else if(key == "autostart") {
+                changed = (config::CONFIG.autostart != on);
+                config::CONFIG.setAutostart(on);
+            } else if(key == "background-blur") {
+                changed = (config::CONFIG.backgroundBlur != on);
+                config::CONFIG.setBackgroundBlur(on);
+            } else if(key == "ingame-mode") {
+                changed = (config::CONFIG.ingameMode != on);
+                config::CONFIG.setIngameMode(on);
+            }
+            if(changed) {
+                config::CONFIG.save_config();
+            }
+        }
+
+        int int_setting(const std::string& key) {
+            if(key == "sample-count") {
+                switch(config::CONFIG.sampleCount) {
+                    case vk::SampleCountFlagBits::e1:  return 1;
+                    case vk::SampleCountFlagBits::e2:  return 2;
+                    case vk::SampleCountFlagBits::e8:  return 8;
+                    case vk::SampleCountFlagBits::e16: return 16;
+                    case vk::SampleCountFlagBits::e32: return 32;
+                    case vk::SampleCountFlagBits::e64: return 64;
+                    default: return 4;
+                }
+            }
+            if(key == "max-fps") {
+                return static_cast<int>(std::clamp(config::CONFIG.maxFPS, 0.0, 1000.0));
+            }
+            if(key == "controller-cursor-speed") {
+                return static_cast<int>(std::round(config::CONFIG.controllerCursorSpeed * 100.0));
+            }
+            return 0;
+        }
+
+        /* The XMB colour swatches. At namespace scope because the row has to
+         * name the current one beside its label as well as offer the list. */
+        struct colour_item { const char* name; glm::vec3 rgb; bool original; };
+        const std::array colour_items{
+            colour_item{"Original", {}, true},
+            colour_item{"Silver",     {0.75f, 0.75f, 0.80f}, false},
+            colour_item{"Gold",       {0.90f, 0.80f, 0.35f}, false},
+            colour_item{"Green",      {0.30f, 0.65f, 0.25f}, false},
+            colour_item{"Pink",       {0.95f, 0.60f, 0.80f}, false},
+            colour_item{"Dark Green", {0.15f, 0.50f, 0.20f}, false},
+            colour_item{"Cyan",       {0.50f, 0.85f, 0.95f}, false},
+            colour_item{"Blue",       {0.20f, 0.45f, 0.95f}, false},
+            colour_item{"Navy",       {0.18f, 0.18f, 0.45f}, false},
+            colour_item{"Purple",     {0.60f, 0.30f, 0.70f}, false},
+            colour_item{"Orange",     {0.80f, 0.50f, 0.25f}, false},
+            colour_item{"Red",        {0.90f, 0.25f, 0.25f}, false},
+            colour_item{"Lavender",   {0.70f, 0.60f, 0.90f}, false},
+            colour_item{"Grey",       {0.60f, 0.60f, 0.65f}, false},
+        };
+
+        /* Original is index 0; anything else is stored as a raw colour, so the
+         * current swatch is whichever one it is nearest. */
+        unsigned int current_colour() {
+            if(config::CONFIG.themeOriginalColour) {
+                return 0;
+            }
+            const auto target = config::CONFIG.themeCustomColour;
+            unsigned int best_index = 1;
+            float best = std::numeric_limits<float>::max();
+            for(size_t i = 1; i < colour_items.size(); ++i) {
+                const auto delta = target - colour_items[i].rgb;
+                const float d = delta.x*delta.x + delta.y*delta.y + delta.z*delta.z;
+                if(d < best) { best = d; best_index = static_cast<unsigned int>(i); }
+            }
+            return best_index;
+        }
+
+        std::string enum_setting(const std::string& key) {
+            if(key == "background-type") {
+                switch(config::CONFIG.backgroundType) {
+                    case config::config::background_type::original: return "original";
+                    case config::config::background_type::wave:     return "wave";
+                    case config::config::background_type::color:    return "color";
+                    case config::config::background_type::image:    return "image";
+                    case config::config::background_type::spline:   return "spline";
+                    case config::config::background_type::video:    return "video";
+                }
+            } else if(key == "language") {
+                return config::CONFIG.language.empty() ? std::string{"auto"} : config::CONFIG.language;
+            } else if(key == "date-time-format") {
+                return config::CONFIG.dateTimeFormat;
+            } else if(key == "controller-type") {
+                auto v = config::CONFIG.controllerType;
+                return v.empty() ? std::string{"auto"} : v;
+            }
+            return {};
+        }
+    }
+
     std::unique_ptr<action_menu_entry> entry_base(dreamrender::resource_loader& loader,
-        std::string name, std::string description, const std::string& key,
-        std::function<result()> callback)
+        std::string name, std::string description, const std::string& /*key*/,
+        std::function<result()> callback, std::function<std::string()> value = {})
     {
-        // Use the specific icon. Glass refraction (if enabled) is applied at draw time.
-        std::string filename = std::format("icon_settings_{}.png", key);
-        return make_simple<action_menu_entry>(std::move(name), config::CONFIG.asset_directory/"icons"/filename,
-                                              loader, callback, std::function<result(action)>{}, std::move(description));
+        /*
+         * Every *leaf* setting row carries the plain wrench, not art of its own.
+         * The console is consistent about this: Theme, Colour, Background and
+         * Font all take the same bare wrench, and so do PS - Upscaler and PS -
+         * Smoothing. A composite wrench+object icon marks a row that *opens* a
+         * submenu — Theme Settings, Sound Settings — never a setting inside one.
+         *
+         * This used to give each row `icon_settings_<key>.png`, which in
+         * practice handed leaf rows their parent group's art: Background Type
+         * drew Theme Settings' own wrench-and-bar beside it.
+         *
+         * Glass refraction (if enabled) is applied at draw time.
+         */
+        return make_simple<option_menu_entry>(std::move(name),
+                                              config::CONFIG.asset_directory/"icons"/"icon_settings_generic.png",
+                                              loader, std::move(callback), std::move(value), std::move(description));
     }
 
     std::unique_ptr<action_menu_entry> entry_bool(dreamrender::resource_loader& loader, app::shell* xmb,
         std::string name, std::string description, const std::string& /*schema*/, const std::string& key)
     {
-        return entry_base(loader, std::move(name), std::move(description), key, [xmb, key](){
-            // Determine current value for this key
-            unsigned int current = 0;
-            if(key == "vsync") {
-                current = (config::CONFIG.preferredPresentMode == vk::PresentModeKHR::eFifoRelaxed) ? 1u : 0u;
-            } else if(key == "controller-rumble") {
-                current = config::CONFIG.controllerRumble ? 1u : 0u;
-            } else if(key == "controller-analog-stick") {
-                current = config::CONFIG.controllerAnalogStick ? 1u : 0u;
-            } else if(key == "show-fps") {
-                current = config::CONFIG.showFPS ? 1u : 0u;
-            } else if(key == "show-mem") {
-                current = config::CONFIG.showMemory ? 1u : 0u;
-            } else if(key == "icon-glass-refraction") {
-                current = config::CONFIG.iconGlassRefraction ? 1u : 0u;
-            } else if(key == "hide-login1-options") {
-                current = config::CONFIG.hideLogin1Options ? 1u : 0u;
-            } else if(key == "hide-power-options") {
-                current = config::CONFIG.hidePowerOptions ? 1u : 0u;
-            } else if(key == "autostart") {
-                current = config::CONFIG.autostart ? 1u : 0u;
-            }
-
-            xmb->emplace_overlay<app::choice_overlay>(
-                std::vector<std::string>{"Off"_(), "On"_()}, current,
-                [key](unsigned int choice) {
-                    bool on = (choice == 1);
-                    bool changed = false;
-                    if(key == "vsync") {
-                        auto desired = on ? vk::PresentModeKHR::eFifoRelaxed : vk::PresentModeKHR::eMailbox;
-                        changed = (config::CONFIG.preferredPresentMode != desired);
-                        config::CONFIG.setVSync(on);
-                    } else if(key == "controller-rumble") {
-                        changed = (config::CONFIG.controllerRumble != on);
-                        config::CONFIG.setControllerRumble(on);
-                    } else if(key == "controller-analog-stick") {
-                        changed = (config::CONFIG.controllerAnalogStick != on);
-                        config::CONFIG.setControllerAnalogStick(on);
-                    } else if(key == "show-fps") {
-                        changed = (config::CONFIG.showFPS != on);
-                        config::CONFIG.setShowFPS(on);
-                    } else if(key == "show-mem") {
-                        changed = (config::CONFIG.showMemory != on);
-                        config::CONFIG.setShowMemory(on);
-                    } else if(key == "icon-glass-refraction") {
-                        changed = (config::CONFIG.iconGlassRefraction != on);
-                        config::CONFIG.setIconGlassRefraction(on);
-                    } else if(key == "hide-login1-options") {
-                        changed = (config::CONFIG.hideLogin1Options != on);
-                        config::CONFIG.setHideLogin1Options(on);
-                    } else if(key == "hide-power-options") {
-                        changed = (config::CONFIG.hidePowerOptions != on);
-                        config::CONFIG.setHidePowerOptions(on);
-                    } else if(key == "autostart") {
-                        changed = (config::CONFIG.autostart != on);
-                        config::CONFIG.setAutostart(on);
-                    }
-                    if(changed) {
-                        config::CONFIG.save_config();
-                    }
-                }
-            );
-            return result::success;
-        });
+        return entry_base(loader, std::move(name), std::move(description), key,
+            [xmb, key](){
+                xmb->emplace_overlay<app::choice_overlay>(
+                    std::vector<std::string>{"Off"_(), "On"_()}, bool_setting(key) ? 1u : 0u,
+                    [key](unsigned int choice) { set_bool_setting(key, choice == 1); }
+                );
+                return result::success;
+            },
+            [key]{ return bool_setting(key) ? "On"_() : "Off"_(); });
     }
 
     std::unique_ptr<action_menu_entry> entry_int(dreamrender::resource_loader& loader, app::shell* xmb,
@@ -261,29 +384,11 @@ namespace menu {
                 choices.push_back(std::to_string(i));
             }
 
-            unsigned int current_choice = 0;
-            if(key == "sample-count") {
-                int sc = 4;
-                switch(config::CONFIG.sampleCount) {
-                    case vk::SampleCountFlagBits::e1: sc = 1; break;
-                    case vk::SampleCountFlagBits::e2: sc = 2; break;
-                    case vk::SampleCountFlagBits::e4: sc = 4; break;
-                    case vk::SampleCountFlagBits::e8: sc = 8; break;
-                    case vk::SampleCountFlagBits::e16: sc = 16; break;
-                    case vk::SampleCountFlagBits::e32: sc = 32; break;
-                    case vk::SampleCountFlagBits::e64: sc = 64; break;
-                    default: sc = 4; break;
-                }
-                current_choice = static_cast<unsigned int>((sc - min) / step);
-            } else if(key == "max-fps") {
-                int fps = static_cast<int>(std::clamp(config::CONFIG.maxFPS, 0.0, 1000.0));
-                if(fps <= 0) fps = min; // treat unlimited as min for selection
-                current_choice = static_cast<unsigned int>((fps - min) / step);
-            } else if(key == "controller-cursor-speed") {
-                int speed_percent = static_cast<int>(std::round(config::CONFIG.controllerCursorSpeed * 100.0));
-                speed_percent = std::clamp(speed_percent, min, max);
-                current_choice = static_cast<unsigned int>((speed_percent - min) / step);
+            int value = int_setting(key);
+            if(key == "max-fps" && value <= 0) {
+                value = min; // treat unlimited as min for selection
             }
+            auto current_choice = static_cast<unsigned int>((std::clamp(value, min, max) - min) / step);
 
             xmb->emplace_overlay<app::choice_overlay>(
                 choices, current_choice,
@@ -318,19 +423,31 @@ namespace menu {
                 }
             );
             return result::success;
-        });
+        },
+        [key]{ return std::to_string(int_setting(key)); });
     }
     std::unique_ptr<action_menu_entry> entry_int(dreamrender::resource_loader& loader, app::shell* xmb,
         std::string name, std::string description, const std::string& /*schema*/, const std::string& key, std::ranges::range auto values)
         requires std::is_integral_v<std::ranges::range_value_t<decltype(values)>>
     {
         return entry_base(loader, std::move(name), std::move(description), key, [xmb, key, values](){
-            int value = 0;
             std::vector<std::string> choices;
             for(auto v : values) {
                 choices.push_back(std::to_string(v));
             }
+            /* Was hardcoded to 0, so the list always opened on its first option
+             * whatever the setting was actually set to. It has to be right now
+             * that the row shows the value beside it. */
             unsigned int current_choice = 0;
+            const int current = int_setting(key);
+            unsigned int i = 0;
+            for(auto v : values) {
+                if(static_cast<int>(v) == current) {
+                    current_choice = i;
+                    break;
+                }
+                i++;
+            }
             xmb->emplace_overlay<app::choice_overlay>(
                 choices, current_choice,
                 [key, values](unsigned int choice) {
@@ -354,11 +471,23 @@ namespace menu {
                 }
             );
             return result::success;
-        });
+        },
+        [key]{ return std::to_string(int_setting(key)); });
     }
     std::unique_ptr<action_menu_entry> entry_enum(dreamrender::resource_loader& loader, app::shell* xmb,
         std::string name, std::string description, const std::string& /*schema*/, const std::string& key, std::ranges::range auto values)
     {
+        /* The label the row shows and the option the list opens on are the same
+         * lookup: the config's key matched against the list's own keys. */
+        auto current_label = [key, values]() -> std::string {
+            const std::string current = enum_setting(key);
+            for(const auto& [k, n] : values) {
+                if(k == current) {
+                    return std::string{n};
+                }
+            }
+            return {};
+        };
         return entry_base(loader, std::move(name), std::move(description), key, [xmb, key, values](){
             std::vector<std::string> labels;
             std::vector<std::string> keys;
@@ -369,27 +498,8 @@ namespace menu {
                 keys.push_back(k);
             }
 
-            // Determine current selection index from config
             auto current_index = 0u;
-            auto resolve_current = [&]() -> std::string {
-                if(key == "background-type") {
-                    switch(config::CONFIG.backgroundType) {
-                        case config::config::background_type::original: return "original";
-                        case config::config::background_type::wave:     return "wave";
-                        case config::config::background_type::color:    return "color";
-                        case config::config::background_type::image:    return "image";
-                    }
-                } else if(key == "language") {
-                    return (config::CONFIG.language.empty() ? std::string{"auto"} : config::CONFIG.language);
-                } else if(key == "date-time-format") {
-                    return config::CONFIG.dateTimeFormat;
-                } else if(key == "controller-type") {
-                    auto v = config::CONFIG.controllerType;
-                    return v.empty() ? std::string{"auto"} : v;
-                }
-                return std::string{};
-            };
-            const std::string current_value = resolve_current();
+            const std::string current_value = enum_setting(key);
             if(!current_value.empty()) {
                 for(size_t i=0; i<keys.size(); ++i) {
                     if(keys[i] == current_value) { current_index = static_cast<unsigned int>(i); break; }
@@ -416,7 +526,7 @@ namespace menu {
                 }
             );
             return result::success;
-        });
+        }, current_label);
     }
 
     namespace licenses {
@@ -477,76 +587,124 @@ namespace menu {
         #pragma clang diagnostic pop
     }
 
+    namespace {
+        /* "Colour" repaints the Classic wave and nothing else -- Original plays
+         * the console's own recording, which carries its own palette -- so the
+         * entry is hidden unless Classic is the background in use. It is the
+         * last entry, so hiding it is simply a shorter count. */
+        class theme_settings_menu : public simple_menu {
+            public:
+                using simple_menu::simple_menu;
+
+                unsigned int get_submenus_count() const override {
+                    const auto count = simple_menu::get_submenus_count();
+                    return colour_applies() || count == 0 ? count : count - 1;
+                }
+                void on_open() override {
+                    simple_menu::on_open();
+                    if(selected_submenu >= get_submenus_count()) {
+                        selected_submenu = 0;
+                    }
+                }
+            private:
+                static bool colour_applies() {
+                    return config::CONFIG.backgroundType == config::config::background_type::wave;
+                }
+        };
+    }
+
     settings_menu::settings_menu(std::string name, dreamrender::texture&& icon, app::shell* xmb, dreamrender::resource_loader& loader) : simple_menu(std::move(name), std::move(icon)) {
         const std::filesystem::path& asset_dir = config::CONFIG.asset_directory;
-        entries.push_back(make_simple<simple_menu>("Theme Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
+        /* System Update. A placeholder -- pressing it does nothing yet -- but it
+         * is the console's own first Settings row and carries its own icon
+         * (tex_update), so the column reads right meanwhile.
+         *
+         * Order below is Brett's, 2026-08-15: System Update and System
+         * Settings always at the top, Debug Settings always at the bottom. */
+        entries.push_back(make_simple<action_menu_entry>("System Update"_(), asset_dir/"icons/icon_settings_update.png", loader,
+            [](){ return result::unsupported; }, std::function<result(action)>{},
+            "Updates the system software on this system."_()));
+
+        entries.push_back(make_simple<simple_menu>("System Settings"_(), asset_dir/"icons/icon_settings_system.png", loader,
             std::array{
-                // Background render mode
+                entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
+                    std::pair{"auto", "Use system language"_()},
+                    std::pair{"en", "English"_()},
+                    std::pair{"de", "German"_()},
+                    std::pair{"pl", "Polish"_()},
+                    std::pair{"fr", "French"_()},
+                    std::pair{"hi", "Hindi"_()},
+                }),
+                entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
+                    std::pair{"%d/%m %I:%M %p", "%d/%m %I:%M %p"},
+                    std::pair{"%a %d %b %H:%M", "%a %d %b %H:%M"},
+                    std::pair{"%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M"},
+                    std::pair{"%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M %p"},
+                    std::pair{"%H:%M", "%H:%M"},
+                }),
+                entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"),
+                entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"),
+                entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"),
+                            make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader, [xmb](){
+            xmb->emplace_overlay<app::message_overlay>(
+                "Restore Default Settings"_(),
+                "Are you sure you want to restore settings?"_(),
+                std::vector<std::string>{"Yes"_(), "No"_()},
+                [](unsigned int idx) {
+                    if(idx == 0) {
+                        spdlog::info("Restoring default settings");
+                        config::CONFIG.load();
+                        config::CONFIG.save_config();
+                    }
+                },
+                true
+            );
+            return result::success;
+        }),
+            }
+        ));
+
+        entries.push_back(make_simple<theme_settings_menu>("Theme Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
+            std::array{
+                /* The recording we play back is the console's *Classic* theme:
+                 * the same waves as Original but without its sparkle particles.
+                 * It was labelled "Original (PS3)" here, which meant picking
+                 * "Classic" gave the procedural shader instead of the footage.
+                 *
+                 * Original is not offered because we have no Original capture.
+                 * The "wave" background type still exists and still works from
+                 * the config; it is only kept out of this list. Put both back
+                 * when there is Original footage to point at. */
                 entry_enum(loader, xmb, "Background Type"_(), "Type of background to use"_(), "re.jcm.xmbos.shell", "background-type", std::array{
-                    std::pair{"original", "Original (PS3)"_()},
-                    std::pair{"wave", "Classic"_()},
-                    std::pair{"color", "Static Colour"_()},
-                    std::pair{"image", "Static Image"_()},
+                    std::pair{"video", "Classic"_()},
                 }),
                 // XMB colour (PS3 Original or custom palette)
-                make_simple<action_menu_entry>("Colour"_(), asset_dir/"icons/icon_settings_personalization.png", loader, [xmb]() {
-                    // Options list
-                    struct Item { const char* name; glm::vec3 rgb; bool isOriginal; };
-                    std::vector<Item> items = {
-                        {"Original", {}, true},
-                        {"Silver",   {0.75f, 0.75f, 0.80f}, false},
-                        {"Gold",     {0.90f, 0.80f, 0.35f}, false},
-                        {"Green",    {0.30f, 0.65f, 0.25f}, false},
-                        {"Pink",     {0.95f, 0.60f, 0.80f}, false},
-                        {"Dark Green",{0.15f, 0.50f, 0.20f}, false},
-                        {"Cyan",     {0.50f, 0.85f, 0.95f}, false},
-                        {"Blue",     {0.20f, 0.45f, 0.95f}, false},
-                        {"Navy",     {0.18f, 0.18f, 0.45f}, false},
-                        {"Purple",   {0.60f, 0.30f, 0.70f}, false},
-                        {"Orange",   {0.80f, 0.50f, 0.25f}, false},
-                        {"Red",      {0.90f, 0.25f, 0.25f}, false},
-                        {"Lavender", {0.70f, 0.60f, 0.90f}, false},
-                        {"Grey",     {0.60f, 0.60f, 0.65f}, false},
-                    };
-                    std::vector<std::string> labels; labels.reserve(items.size());
-                    std::vector<glm::vec3> swatches; swatches.reserve(items.size());
-                    for (auto& it : items) { labels.emplace_back(it.name); swatches.emplace_back(it.rgb);}                    
-                    unsigned int current = 0u;
-                    if (!config::CONFIG.themeOriginalColour) {
-                        // Find closest colour swatch to current custom colour
-                        auto target = config::CONFIG.themeCustomColour;
-                        float best = std::numeric_limits<float>::max();
-                        for (size_t i = 1; i < swatches.size(); ++i) { // skip index 0 (Original)
-                            auto delta = target - swatches[i];
-                            float d = delta.x*delta.x + delta.y*delta.y + delta.z*delta.z;
-                            if (d < best) { best = d; current = static_cast<unsigned int>(i); }
+                std::unique_ptr<action_menu_entry>{make_simple<option_menu_entry>("Colour"_(), asset_dir/"icons/icon_settings_generic.png", loader,
+                    [xmb]() {
+                        std::vector<std::string> labels; labels.reserve(colour_items.size());
+                        std::vector<glm::vec3> swatches; swatches.reserve(colour_items.size());
+                        for(const auto& it : colour_items) {
+                            labels.emplace_back(it.name);
+                            swatches.emplace_back(it.rgb);
                         }
-                    }
-                    auto* overlay = xmb->emplace_overlay<app::choice_overlay>(labels, current, [items](unsigned int idx) {
-                        const auto& it = items[idx];
-                        if (it.isOriginal) {
-                            config::CONFIG.setThemeOriginalColour(true);
-                        } else {
-                            config::CONFIG.setThemeOriginalColour(false);
-                            config::CONFIG.setThemeCustomColour(it.rgb);
-                        }
-                        config::CONFIG.save_config();
-                    });
-                    // Provide swatches for display
-                    overlay->set_colour_swatches(swatches);
-                    return result::success;
-                }),
+                        auto* overlay = xmb->emplace_overlay<app::choice_overlay>(labels, current_colour(),
+                            [](unsigned int idx) {
+                                const auto& it = colour_items[idx];
+                                config::CONFIG.setThemeOriginalColour(it.original);
+                                if(!it.original) {
+                                    config::CONFIG.setThemeCustomColour(it.rgb);
+                                }
+                                config::CONFIG.save_config();
+                            });
+                        // Provide swatches for display
+                        overlay->set_colour_swatches(swatches);
+                        return result::success;
+                    },
+                    []{ return std::string{colour_items[current_colour()].name}; },
+                    "Sets the colour of the background and options menu."_())},
             }
         ));
-        // Keep Language settings under a simple System Settings group
-        entries.push_back(make_simple<simple_menu>("Display Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
-            std::array{
-                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "re.jcm.xmbos.openxmb.render", "vsync"),
-                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "re.jcm.xmbos.openxmb.render", "sample-count", std::array{1, 2, 4, 8, 16}),
-                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "re.jcm.xmbos.openxmb.render", "max-fps", 15, 200, 5),
-                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to icons"_(), "re.jcm.xmbos.openxmb.render", "icon-glass-refraction"),
-            }
-        ));
+
         entries.push_back(make_simple<simple_menu>("Accessory Settings"_(), asset_dir/"icons/icon_settings_input.png", loader,
             std::array{
                 entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "re.jcm.xmbos.shell", "controller-type", std::array{
@@ -563,41 +721,38 @@ namespace menu {
                 entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "re.jcm.xmbos.shell", "controller-cursor-speed", 25, 200, 25),
             }
         ));
-        entries.push_back(make_simple<simple_menu>("System Settings"_(), asset_dir/"icons/icon_settings_system.png", loader,
+
+        entries.push_back(make_simple<simple_menu>("Display Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
             std::array{
-                entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
-                    std::pair{"auto", "Use system language"_()},
-                    std::pair{"en", "English"_()},
-                    std::pair{"de", "German"_()},
-                    std::pair{"pl", "Polish"_()},
-                    std::pair{"fr", "French"_()},
-                    std::pair{"hi", "Hindi"_()},
-                }),
-                entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
-                    std::pair{"%a %d %b %H:%M", "%a %d %b %H:%M"},
-                    std::pair{"%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M"},
-                    std::pair{"%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M %p"},
-                    std::pair{"%H:%M", "%H:%M"},
-                }),
-                entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"),
-                entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"),
-                entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"),
+                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "re.jcm.xmbos.openxmb.render", "vsync"),
+                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "re.jcm.xmbos.openxmb.render", "sample-count", std::array{1, 2, 4, 8, 16}),
+                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "re.jcm.xmbos.openxmb.render", "max-fps", 15, 200, 5),
+                /* The top row of the crossbar is glass whichever way this is
+                 * set; only the icons under it follow the option (Brett,
+                 * 2026-08-15). */
+                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to the icons below the top row"_(), "re.jcm.xmbos.openxmb.render", "icon-glass-refraction"),
             }
         ));
-        entries.push_back(make_simple<simple_menu>("Debug Settings"_(), asset_dir/"icons/icon_settings_debug.png", loader,
+
+        entries.push_back(make_simple<simple_menu>("Sound Settings"_(), asset_dir/"icons/icon_settings_sound.png", loader,
+            std::array{
+                entry_bool(loader, xmb, "Background Music"_(), "Play the console's background ambience on a loop"_(), "re.jcm.xmbos.shell", "background-music"),
+            }
+        ));
+
+        entries.push_back(make_simple<simple_menu>("Debug Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader,
             std::array{
                 entry_bool(loader, xmb, "Show FPS"_(), "", "re.jcm.xmbos.openxmb.render", "show-fps"),
                 entry_bool(loader, xmb, "Show Memory Usage"_(), "", "re.jcm.xmbos.openxmb.render", "show-mem"),
-                make_simple<action_menu_entry>("Toggle Background Blur"_(), asset_dir/"icons/icon_settings_toggle-background-blur.png", loader, [xmb](){
-                    spdlog::info("Toggling background blur");
-                    xmb->set_blur_background(!xmb->get_blur_background());
-                    return result::success;
-                }),
-                make_simple<action_menu_entry>("Toggle Ingame Mode"_(), asset_dir/"icons/icon_settings-toggle-ingame-mode.png", loader, [xmb](){
-                    spdlog::info("Toggling ingame mode");
-                    xmb->set_ingame_mode(!xmb->get_ingame_mode());
-                    return result::success;
-                }),
+                /* A list like every other two-state setting, not an in-place
+                 * toggle. Note this is only the *ambient* blur: a settings
+                 * submenu blurs whatever this says, and turning it off must
+                 * never take that away (Brett, 2026-08-15). */
+                entry_bool(loader, xmb, "Background Blur"_(), "Blur the background behind the shell"_(), "re.jcm.xmbos.openxmb.render", "background-blur"),
+                /* A list, like every other two-state setting, and persisted --
+                 * it used to be an in-place toggle that forgot itself on
+                 * restart (Brett, 2026-08-15). */
+                entry_bool(loader, xmb, "Ingame Mode"_(), "Draw the shell over a transparent surface"_(), "re.jcm.xmbos.openxmb.render", "ingame-mode"),
             }
         ));
 #if __linux__
@@ -612,21 +767,6 @@ namespace menu {
         /* PS3's Settings column ends with Restore Default Settings. Licences
          * and a bug-report stub are developer-facing chrome the console never
          * had, so they are gone; the licences still ship in LICENSES/. */
-        entries.push_back(make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_reset.png", loader, [xmb](){
-            xmb->emplace_overlay<app::message_overlay>(
-                "Restore Default Settings"_(),
-                "Settings will be returned to their default values. Continue?"_(),
-                std::vector<std::string>{"Yes"_(), "No"_()},
-                [](unsigned int idx) {
-                    if(idx == 0) {
-                        spdlog::info("Restoring default settings");
-                        config::CONFIG.load();
-                        config::CONFIG.save_config();
-                    }
-                },
-                true
-            );
-            return result::success;
-        }));
+        
     }
 }

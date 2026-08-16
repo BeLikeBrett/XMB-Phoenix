@@ -2765,3 +2765,17 @@ screen, and sharpening on top only rings.
 **Note for later:** the live config is `~/.config/openxmb/config.json`. The
 repo's `config.json` is a template and editing it changes nothing at runtime —
 that cost a debugging cycle here. Backup at `config.json.bak-presegments`.
+
+### Background Type: the labels were the wrong way round
+
+`Settings > Theme Settings > Background Type` offered "Original (PS3)" for the
+video background and "Classic" for the procedural shader. That was backwards in
+a way that mattered: the recording we ship is the console's **Classic** theme —
+the same waves as Original, minus its sparkle particles — so picking "Classic"
+handed you the shader while the Classic footage sat behind a label reading
+"Original".
+
+The list is now a single honest entry, `{"video", "Classic"}`. Original is not
+offered because there is no Original capture to point it at. The `wave`
+background type is untouched and still settable from the config; it is only kept
+out of this menu. Restore both entries when Original footage exists.
