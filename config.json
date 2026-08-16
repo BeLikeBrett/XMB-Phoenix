@@ -13,8 +13,11 @@
     "shell": {
         "background-color": "#1e1e1e",
         "wave-color": "#ffffff",
-        "background-type": "wave",
+        "background-type": "video",
         "background-image": "",
+        "background-video": "~/Videos/xmb-day6",
+        "background-video-rect": [0.0, 0.0, 1.0, 1.0],
+        "background-video-sharpness": 0.0,
         "font-path": "default",
         "date-time-format": "%a %d %b %H:%M",
         "date-time-x-offset": 0.0,
@@ -59,6 +62,14 @@
             ["#0a0603", "#0a0603", "#0a0603", "#0a0603", "#140d06", "#1f130a", "#332010", "#472d16", "#5c3a1d", "#7a4d26", "#996030", "#b8733a", "#cc8040", "#c27a3d", "#ad6d36", "#996030", "#7a4d26", "#664020", "#52331a", "#3d2613", "#291a0d", "#180f08", "#100a05", "#0c0804"],
             ["#0c0303", "#0c0303", "#0c0303", "#0c0303", "#170606", "#230a0a", "#3a1010", "#511616", "#681d1d", "#8a2626", "#ad3030", "#cf3a3a", "#e64040", "#db3d3d", "#c43636", "#ad3030", "#8a2626", "#732020", "#5c1a1a", "#451313", "#2e0d0d", "#1c0808", "#120505", "#0e0404"]
         ]
+    },
+    "sound": {
+        "background-music": true
+    },
+    "friends": {
+        "_comment": "Where the Friends column gets its Friends. 'stub' is the built-in fixed cast — no account, no network. 'sidecar' talks to tools/discord-friends, which automates a Discord user account and is therefore opt-in; see docs/DISCORD-CLIENT.md. An empty socket means $XDG_RUNTIME_DIR/openxmb/discord-friends.sock.",
+        "provider": "stub",
+        "socket": ""
     },
     "controller": {
         "rumble": true,
