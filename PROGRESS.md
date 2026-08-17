@@ -2805,3 +2805,26 @@ the sphere's centre. Original kept at `/tmp/icon_category_psn.png.orig`.
 
 The column is labelled "Discord™Network" (`main_menu.cpp`), matching how the
 console sets "PlayStation™Network".
+
+### Icon revision, and a stale-binary trap
+
+The first Discord sphere was too small and soft, and its TM was invisible. Redone
+at **256x256**: the sphere upscales losslessly (it is a smooth gradient) and the
+Discord mark now comes off its 256 px source near-native instead of being crushed
+into 52 px. The mark went from 61% of the sphere's diameter to ~69%, and the TM
+is rendered large enough to actually read. Category icons are drawn at a computed
+`icon_size` rather than at native pixels, and the set already contained a 178x178,
+so the larger asset sharpens without changing layout.
+
+**The trap:** the shell had been left running from a binary built *before* the
+Sign In wiring, so the icon looked like it had not been added at all. Check
+`ps -eo lstart` against the binary's mtime before concluding a change did not
+work. Also note `~/.local/bin/openxmb` is the only reliable way to start it —
+launching `build/dev/XMS.bin` directly resolves assets to `<exe>/../share`, which
+does not exist in the build tree, and every icon silently becomes a transparent
+fallback.
+
+Still to confirm by eye: the TM in the column label. The string is a plain
+literal (no gettext), and both shipped fonts carry U+2122 and render it
+(Play-Regular advance 25.1, SCE-PS3-RD-R-LATIN2 31.6 at 40 px), so the glyph
+should reach the screen.
