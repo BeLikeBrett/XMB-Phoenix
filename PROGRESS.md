@@ -2828,3 +2828,9 @@ Still to confirm by eye: the TM in the column label. The string is a plain
 literal (no gettext), and both shipped fonts carry U+2122 and render it
 (Play-Regular advance 25.1, SCE-PS3-RD-R-LATIN2 31.6 at 40 px), so the glyph
 should reach the screen.
+
+**assets/ps3 is gitignored**, so neither the extracted Sign In art nor the
+Discord sphere can be committed.  regenerates the
+firmware icons and  rebuilds the
+sphere; the latter was checked to reproduce the installed icon byte for byte
+from the pristine console asset. Re-run both after .
