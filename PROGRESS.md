@@ -2834,3 +2834,21 @@ Discord sphere can be committed. `tools/ps3-assets/gim2png.py` regenerates the
 firmware icons and `tools/ps3-assets/make-discord-sphere.py` rebuilds the
 sphere; the latter was checked to reproduce the installed icon byte for byte
 from the pristine console asset. Re-run both after `fetch-ps3-assets.sh`.
+
+### Why the trademark sign was missing from the column label
+
+Not a font problem and not an encoding problem: the string is a plain literal
+and both shipped fonts carry U+2122 and render it. The font atlas is built over
+**0x20..0x1ff** (`font_render->preload(..., 0x20, 0x1ff)` in shell.cpp), and
+`renderText` skips any glyph it cannot find in the atlas -- `if(it ==
+hbGlyphs.end()) { continue; }`, with no tofu box, so the character just is not
+drawn. U+2122 sits far outside that range.
+
+The engine already has `stage_glyphs()` for exactly this and nothing in the
+shell was calling it. It is now called once per frame in the upload phase, which
+is where it belongs: staging is a buffer-to-image copy and cannot happen inside
+a render pass. Repeating it is cheap, since it computes what is missing and
+returns immediately once the atlas holds it.
+
+This affected "PlayStation(TM)Network" too, so the trademark sign had never been
+drawn in this shell.

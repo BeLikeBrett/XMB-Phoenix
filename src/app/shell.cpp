@@ -108,9 +108,9 @@ namespace app
         int size = 20;
     };
 
-    void component::render_controller_buttons(app::shell* xmb, dreamrender::gui_renderer& renderer, float x, float y, std::span<const std::pair<::action, std::string_view>> buttons) const
+    void component::render_controller_buttons(app::shell* xmb, dreamrender::gui_renderer& renderer, std::span<const std::pair<::action, std::string_view>> buttons) const
     {
-        xmb->render_controller_buttons(renderer, x, y, buttons);
+        xmb->render_controller_buttons(renderer, buttons);
     }
 
     shell::shell(window* window) : phase(window)
@@ -225,11 +225,20 @@ namespace app
             backgroundTexture = std::make_unique<texture>(device, allocator);
             loader->loadTexture(backgroundTexture.get(), config::CONFIG.backgroundImage);
         }
+        ensure_video_background();
         config::CONFIG.addCallback("background-type", [this](const std::string&){
             if(config::CONFIG.backgroundType == config::config::background_type::image) {
                 reload_background();
             } else {
                 backgroundTexture.reset();
+            }
+            if(config::CONFIG.backgroundType == config::config::background_type::video) {
+                ensure_video_background();
+            } else if(video_render) {
+                /* Its staging buffers may still be referenced by frames in
+                 * flight, so let the queue drain before they go away. */
+                device.waitIdle();
+                video_render.reset();
             }
         });
         config::CONFIG.addCallback("background-image", [this](const std::string&){
@@ -239,11 +248,40 @@ namespace app
                 backgroundTexture.reset();
             }
         });
+        config::CONFIG.addCallback("background-video-sharpness", [this](const std::string&){
+            if(video_render) {
+                video_render->set_sharpness(config::CONFIG.backgroundVideoSharpness);
+            }
+        });
         config::CONFIG.addCallback("controller-type", [this](const std::string&){
             reload_button_icons();
         });
         config::CONFIG.addCallback("language", [this](const std::string&){
             reload_language();
+        });
+        /* Max FPS took effect only on restart: main.cpp copies it into the
+         * window's config once at construction and nothing updated it after.
+         * The limiter reads that field live every frame, so a callback is all
+         * it needed (Brett, 2026-08-15). */
+        config::CONFIG.addCallback("max-fps", [this](const std::string&){
+            const int limit = static_cast<int>(config::CONFIG.maxFPS);
+            spdlog::info("Max FPS changed to {}", limit);
+            win->config.fpsLimit = limit;
+        });
+        config::CONFIG.addCallback("fullscreen-mode", [this](const std::string& mode){
+            const auto wanted = mode == "on"  ? dreamrender::fullscreen_mode::exclusive
+                              : mode == "off" ? dreamrender::fullscreen_mode::windowed
+                                              : dreamrender::fullscreen_mode::borderless;
+            if(win->set_fullscreen(wanted)) {
+                spdlog::info("Fullscreen mode changed to {}", mode);
+            } else {
+                /* Layer-shell and headless cannot restyle a live surface. Say
+                 * so rather than leaving the user to wonder. */
+                spdlog::info("Fullscreen mode set to {}; applies on restart on this surface", mode);
+            }
+        });
+        config::CONFIG.addCallback("ingame-mode", [this](const std::string&){
+            set_ingame_mode(config::CONFIG.ingameMode);
         });
         config::CONFIG.addCallback("vsync", [this](const std::string&){
             spdlog::info("VSync changed to {}", config::CONFIG.preferredPresentMode == vk::PresentModeKHR::eFifoRelaxed ? "on" : "off");
@@ -265,6 +303,13 @@ namespace app
         menu.preload(device, allocator, *loader);
         news.preload(device, allocator, *loader);
 
+        /* Decided up here because the ambience needs to know: with a splash
+         * coming, the music is the splash's to start. */
+        bool splash = !win->config.headless;
+        if(const char* c = std::getenv("OPENXMB_HEADLESS_SPLASH"); c && std::string_view{c} == "1") {
+            splash = true;
+        }
+
         if(!win->config.headless) {
             ok_sound = sdl::mix::unique_chunk{sdl::mix::LoadWAV((config::CONFIG.asset_directory/"sounds/ok.wav").string().c_str())};
             if(!ok_sound) {
@@ -281,10 +326,37 @@ namespace app
                 slot = sdl::mix::unique_chunk{sdl::mix::LoadWAV(fallback.c_str())};
                 if(!slot) spdlog::debug("Failed to load any sound from list; last error: {}", sdl::mix::GetError());
             };
-            load_sound_multi(question_sound, {"NSE.questionMark.wav", "NSE.questionMark.ogg"});
+            /* The confirmation page's own sound: the console's snd_system_ok
+             * (SE12_System_OK, 301 ms) — the high beep the power button makes.
+             * Brett's mapping, 2026-08-15; §2.6 lists this sound under "system
+             * operation succeeded" and does not say a confirm dialog plays it,
+             * so the *sound* is the console's but the *event* is ours.
+             * interfaceFX's NSE.questionMark is the fallback. */
+            load_sound_multi(question_sound, {"system_ok.wav", "NSE.questionMark.wav", "NSE.questionMark.ogg"});
             load_sound_multi(confirm_sound,  {"NSE.ui.Confirm.wav",   "NSE.ui.Confirm.ogg"});
             load_sound_multi(cancel_sound,   {"NSE.ui.Cancel.wav",    "NSE.ui.Cancel.ogg"});
             load_sound_multi(back_sound,     {"NSE.clicker.Cancel.wav","NSE.clicker.Cancel.ogg"});
+
+            /* The console's background ambience. It is a separate mixer track
+             * from the UI chunks, so navigation sounds play over it rather
+             * than stealing a channel from it. */
+            auto ambience_path = (config::CONFIG.asset_directory/"sounds/background.flac").string();
+            background_music = sdl::mix::unique_music{sdl::mix::LoadMUS(ambience_path.c_str())};
+            if(background_music) {
+                sdl::mix::VolumeMusic(background_music_volume);
+                /* Not yet if the boot splash is up: it brings the ambience in
+                 * under its own dissolve, as the chime goes out. Starting it
+                 * here would have the XMB's music playing over a black screen
+                 * and under the console's chime. */
+                if(!splash) {
+                    apply_background_music();
+                }
+            } else {
+                spdlog::info("No background ambience at {}: {}", ambience_path, sdl::mix::GetError());
+            }
+            config::CONFIG.addCallback("background-music", [this](const std::string&){
+                apply_background_music(std::chrono::milliseconds(800));
+            });
         }
 
         reload_button_icons();
@@ -294,8 +366,19 @@ namespace app
             config::CONFIG.asset_directory/"icons/icon_cursor.png",
             config::CONFIG.asset_directory/"icons/icon_category_settings.png"));
 
-        // Push startup splash overlay (plays jingle, fades text)
-        if(!win->config.headless) {
+        /* No fallback for the clock glyph: without the firmware asset the bar
+         * simply carries the time and no glyph, which is better than standing
+         * an unrelated icon next to it. */
+        clockTexture = std::make_unique<texture>(device, allocator);
+        if(std::filesystem::is_regular_file(config::CONFIG.asset_directory/"icons/icon_clock.png")) {
+            loader->loadTexture(clockTexture.get(), config::CONFIG.asset_directory/"icons/icon_clock.png");
+        }
+
+        /* Push the startup splash. Headless runs skip it, because they exist to
+         * dump frames of the shell and nobody wants ten seconds of black first
+         * — but that also makes the boot screen the one thing the frame dump
+         * cannot check, so OPENXMB_HEADLESS_SPLASH=1 forces it on. */
+        if(splash) {
             emplace_overlay<app::startup_overlay>();
         }
     }
@@ -323,6 +406,9 @@ namespace app
             wave_render->prepare(0);
             original_render->prepare(0);
             spline_render->prepare(0);
+            if(video_render) {
+                video_render->prepare(0);
+            }
             return;
         }
 
@@ -488,6 +574,9 @@ namespace app
         wave_render->prepare(swapchainViews.size());
         original_render->prepare(swapchainViews.size());
         spline_render->prepare(swapchainViews.size());
+        if(video_render) {
+            video_render->prepare(swapchainViews.size());
+        }
     }
 
     void shell::reload_language() {
@@ -540,6 +629,28 @@ namespace app
         auto now = std::chrono::steady_clock::now();
 
         commandBuffer.begin(vk::CommandBufferBeginInfo());
+
+        /*
+         * Glyphs the preloaded range does not cover.
+         *
+         * The font atlas is built over 0x20..0x1ff (see preload above), and
+         * renderText silently skips any glyph that is not in it -- there is no
+         * tofu box, the character simply does not appear. "PlayStation(TM)Network"
+         * and its Discord counterpart need U+2122, which is far outside that
+         * range, so it has to be staged explicitly.
+         *
+         * This has to happen here, outside the render pass: staging is a
+         * buffer-to-image copy. It is cheap to repeat -- stage_glyphs works out
+         * what is missing and returns immediately once the atlas has them.
+         */
+        if(font_render) {
+            font_render->stage_glyphs(commandBuffer, "™");
+        }
+
+        if(video_render) {
+            /* Outside the render pass: this is a transfer. */
+            video_render->upload(commandBuffer, frame);
+        }
         for(auto& overlay : std::views::reverse(overlays)) {
             overlay->prerender(commandBuffer, frame, this);
         }
@@ -566,11 +677,24 @@ namespace app
             commandBuffer.setScissor(0, scissor);
 
             if(!ingame_mode) {
-                if(config::CONFIG.backgroundType == config::config::background_type::original) {
+                auto backgroundType = config::CONFIG.backgroundType;
+                if(backgroundType == config::config::background_type::video &&
+                   !(video_render && video_render->showing()))
+                {
+                    /* Until the first decoded frame arrives -- and for good, if
+                     * the file turns out to be unusable -- the spline stands in,
+                     * so the shell never boots to an empty screen. */
+                    backgroundType = config::config::background_type::spline;
+                }
+
+                if(backgroundType == config::config::background_type::video) {
+                    video_render->render(commandBuffer, backgroundRenderPass.get());
+                }
+                else if(backgroundType == config::config::background_type::original) {
                     float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
                     original_render->render(commandBuffer, frame, backgroundRenderPass.get(), baseThemeColour, brightness, seconds);
                 }
-                else if(config::CONFIG.backgroundType == config::config::background_type::spline) {
+                else if(backgroundType == config::config::background_type::spline) {
                     float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
                     /* The console picks its gradient by month, and swaps to a
                      * darker variant after dark, so this follows local time. */
@@ -578,17 +702,20 @@ namespace app
                     std::tm local{};
                     localtime_r(&now_t, &local);
                     const bool night = local.tm_hour < 6 || local.tm_hour >= 18;
-                    const auto style = config::CONFIG.splineGradientStyle == "original"
-                        ? render::ps3::gradient_style::original
-                        : render::ps3::gradient_style::monthly;
+                    const auto style =
+                        config::CONFIG.splineGradientStyle == "original"
+                            ? render::ps3::gradient_style::original
+                        : config::CONFIG.splineGradientStyle == "monthly"
+                            ? render::ps3::gradient_style::monthly
+                            : render::ps3::gradient_style::classic;
                     spline_render->render(commandBuffer, backgroundRenderPass.get(),
                         local.tm_mon + 1, night, brightness, seconds, style);
                 }
-                else if(config::CONFIG.backgroundType == config::config::background_type::wave) {
+                else if(backgroundType == config::config::background_type::wave) {
                     wave_render->waveColor = baseThemeColour; // PS3 look: wave uses base, brightness on background only
                     wave_render->render(commandBuffer, frame, backgroundRenderPass.get());
                 }
-                else if(config::CONFIG.backgroundType == config::config::background_type::image) {
+                else if(backgroundType == config::config::background_type::image) {
                     if(backgroundTexture) {
                         image_render->renderImageSized(commandBuffer, frame, backgroundRenderPass.get(), *backgroundTexture,
                             0.0f, 0.0f,
@@ -1145,11 +1272,27 @@ namespace app
         graphicsQueue.submit(submit_info, fence);
     }
 
+    float shell::inline_overlay_progress() const {
+        const bool top_inline = !overlays.empty() && overlays.back()->is_inline();
+        const bool old_inline = overlays.empty() && old_overlay && old_overlay->is_inline();
+        if(!top_inline && !old_inline) {
+            return 0.0f;
+        }
+        auto p = static_cast<float>(utils::progress(std::chrono::steady_clock::now(),
+            overlay_fade_time, overlay_fade_length));
+        return top_inline ? p : 1.0f - p;
+    }
+
     void shell::render_gui(gui_renderer& renderer) {
         bool render_menu = true;
         unsigned int overlay_begin = 0;
         bool has_overlay = !overlays.empty();
         bool top_is_message = has_overlay && (dynamic_cast<app::message_overlay*>(overlays.back().get()) != nullptr);
+        /* An inline overlay is drawn *into* the shell rather than over it, so
+         * the shell must not fade out behind one -- see component::is_inline. */
+        bool top_is_inline = has_overlay && overlays.back()->is_inline();
+        bool fading_out_inline = !has_overlay && old_overlay && old_overlay->is_inline();
+        bool inline_overlay = top_is_inline || fading_out_inline;
 
         if(has_overlay) {
             for(int i=static_cast<int>(overlays.size())-1; i >= 0; i--) {
@@ -1163,15 +1306,24 @@ namespace app
 
         auto now = std::chrono::steady_clock::now();
         // TODO: somehow fix this.... god this is gonna be a huge mess
-        double overlay_progress = utils::progress(now, overlay_fade_time, overlay_transition_duration);
+        double overlay_progress = utils::progress(now, overlay_fade_time, overlay_fade_length);
         double dir_progress = overlay_fade_direction == transition_direction::in ? overlay_progress : 1.0 - overlay_progress;
         bool overlay_transition = overlay_progress < 1.0;
         // Consider fade-out of a message overlay (stored as old_overlay) as part of the transition too
         bool fading_out_message = (!has_overlay && overlay_transition && old_overlay && (dynamic_cast<app::message_overlay*>(old_overlay.get()) != nullptr));
         // If a message overlay is appearing/disappearing, still render menu during transition
-        bool allow_menu = render_menu || ((top_is_message || fading_out_message) && overlay_transition);
+        /* An overlay may ask for the shell to be drawn underneath it at a
+         * strength of its own choosing -- the boot splash does, so the crossbar
+         * is already there when its black lifts. */
+        float overlay_visibility = has_overlay ? overlays.back()->shell_visibility() : -1.0f;
+        bool allow_menu = render_menu || overlay_visibility >= 0.0f
+            || ((top_is_message || fading_out_message) && overlay_transition);
+        bool fade_menu = !inline_overlay && (overlay_transition || has_overlay || fading_out_message);
         if(allow_menu){
-            if(overlay_transition || has_overlay || fading_out_message) {
+            if(overlay_visibility >= 0.0f) {
+                renderer.push_color(glm::vec4(overlay_visibility));
+                fade_menu = true;   // so the matching pop still happens below
+            } else if(fade_menu) {
                 // Fade UI to transparency: scale RGB and A together by (1 - progress)
                 float s = 1.0f - static_cast<float>(dir_progress);
                 renderer.push_color(glm::vec4(s, s, s, s));
@@ -1197,15 +1349,118 @@ namespace app
 #else
             auto local_now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
 #endif
-            renderer.draw_text(std::vformat("{:"+config::CONFIG.dateTimeFormat+"}", std::make_format_args(local_now)),
-                static_cast<float>(0.831770833f+config::CONFIG.dateTimeOffset), 0.086111111f, 0.021296296f*2.5f);
+            /*
+             * The clock, on the console's glass bar.
+             *
+             * Re-measured off a cleaner reference (Brett, 2026-08-15, a 623x114
+             * crop) and the numbers corrected the first attempt twice over:
+             *
+             *   - The fill is *almost nothing*. Inside reads 46,57,84 against an
+             *     outside of 50,60,87 — four levels. The bar is a rim with a
+             *     breath of shade behind it, not a dark plate, and drawing it as
+             *     a plate is what made it look painted on.
+             *   - The rim is the same brightness the whole way round,
+             *     ~111,119,138 along the top, the bottom and the left alike. The
+             *     earlier "lit from above" reading came from a smaller, dimmer
+             *     crop and is withdrawn.
+             *   - The corners really are rounded: sampling inward from one, the
+             *     edge ramps 88, 112, 130, 138 before settling at ~131, i.e. a
+             *     radius of about four pixels on a 58-pixel bar, which is where
+             *     the stepped corner below comes from.
+             *
+             * Everything goes through srgb_colour(): the swapchain is sRGB and
+             * the shaders are linear.
+             */
+            const auto clock_text = std::vformat("{:"+config::CONFIG.dateTimeFormat+"}",
+                std::make_format_args(local_now));
+            constexpr float clock_em = 0.021296296f*2.5f;
+            const float aspect = static_cast<float>(renderer.aspect_ratio);
+            const float text_w = renderer.measure_text(clock_text, clock_em).x;
+            const float line_h = clock_em/2.0f;
+
+            constexpr float clock_glyph = 0.0236f;
+            constexpr float clock_right_margin = 0.0104f;
+            /*
+             * The bar is much longer than the thing inside it. On the reference
+             * the content occupies under half the panel and everything sits
+             * hard right, so the left half is simply empty glass — which is why
+             * a bar sized snugly to its text read as cramped and let the glyph
+             * crowd the time.
+             *
+             *   pad_left  panel edge -> the time  (the long empty run)
+             *   text_gap  the time -> the glyph
+             *   pad_right the glyph -> panel edge
+             */
+            constexpr float clock_pad_left = 0.0760f;
+            constexpr float glyph_text_gap = 0.0300f;
+            constexpr float clock_pad_right = 0.0240f;
+            const float plate_h = 1.9f*line_h;
+            const float plate_y = 0.086111111f - (plate_h - line_h)/2.0f;
+            const float plate_r = 1.0f - clock_right_margin/aspect;
+            const float plate_w = (clock_pad_left + glyph_text_gap + clock_glyph + clock_pad_right)/aspect
+                + text_w;
+            const float plate_x = plate_r - plate_w;
+            const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
+            const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
+
+            /* The rounded corners, approximated by stepping the ends of each
+             * edge in by a pixel per row. r is in pixels; the reference's four
+             * on a 58-pixel bar scales with the panel rather than being fixed,
+             * so it stays a radius rather than becoming a notch at 4K. */
+            const int r = std::max(2, static_cast<int>(plate_h/static_cast<float>(py)/14.0f));
+            const auto inset = [&](int row) {
+                const float t = 1.0f - static_cast<float>(row)/static_cast<float>(r);
+                return static_cast<float>(r)*(1.0f - std::sqrt(std::max(0.0f, 1.0f - t*t)));
+            };
+
+            const glm::vec4 rim = srgb_colour(113, 120, 138, 0.92f);
+            const glm::vec4 shade = srgb_colour(30, 42, 66, 0.16f);
+            const glm::vec4 shadow(0.0f, 0.0f, 0.0f, 0.30f);
+
+            /* Body: a whisper of shade, inset at the corners so the rounding
+             * reads through it. */
+            for(int row = 0; row < static_cast<int>(plate_h/py); row++) {
+                const int from_edge = std::min(row, static_cast<int>(plate_h/py) - 1 - row);
+                const float in = from_edge < r ? inset(from_edge)*px : 0.0f;
+                renderer.draw_rect(glm::vec2{plate_x + in, plate_y + static_cast<float>(row)*py},
+                    glm::vec2{plate_w - 2.0f*in, py}, shade);
+            }
+
+            /* Rim: two pixels, even all the way round, following the same
+             * corner curve, with a thin dark line just outside it. */
+            for(int row = 0; row < static_cast<int>(plate_h/py); row++) {
+                const int h = static_cast<int>(plate_h/py);
+                const int from_edge = std::min(row, h - 1 - row);
+                const float in = from_edge < r ? inset(from_edge)*px : 0.0f;
+                const float y = plate_y + static_cast<float>(row)*py;
+                const float x0 = plate_x + in;
+                const float w = plate_w - 2.0f*in;
+                renderer.draw_rect(glm::vec2{x0 - px, y}, glm::vec2{px, py}, shadow);
+                renderer.draw_rect(glm::vec2{x0 + w, y}, glm::vec2{px, py}, shadow);
+                if(from_edge < 2) {
+                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{w, py}, rim);
+                } else {
+                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{2.0f*px, py}, rim);
+                    renderer.draw_rect(glm::vec2{x0 + w - 2.0f*px, y}, glm::vec2{2.0f*px, py}, rim);
+                }
+            }
+
+            const float glyph_x = plate_r - (clock_pad_right + clock_glyph)/aspect;
+            if(clockTexture && clockTexture->loaded) {
+                renderer.draw_image(*clockTexture, glyph_x,
+                    plate_y + (plate_h - clock_glyph)/2.0f, clock_glyph, clock_glyph);
+            }
+            renderer.draw_text(clock_text,
+                glyph_x - glyph_text_gap/aspect - text_w
+                    + static_cast<float>(config::CONFIG.dateTimeOffset),
+                0.086111111f, clock_em);
 
             /* No news ticker. The PS3's XMB carries only the clock up here, and
              * a marquee scrolling through a narrow clip window reads as a
              * rendering fault rather than a feature. The component is kept so
              * it can be reinstated deliberately. */
             if(pushed_zoom) renderer.pop_zoom();
-            if(overlay_transition || has_overlay || fading_out_message) {
+            if(fade_menu) {
                 renderer.pop_color();
             }
 
@@ -1268,6 +1523,56 @@ namespace app
             renderer.draw_text("Video Memory: {:.2f}/{:.2f} MB"_(u, b), 0, debug_y, 0.05f, glm::vec4(0.7f, 0.7f, 0.7f, 1.0f));
             debug_y += 0.025f;
         }
+    }
+
+    /* Starts or stops the looping ambience to match the config. -1 loops
+     * forever, which is what "on repeat" means here: the shell is running for
+     * as long as the desktop is. */
+    void shell::apply_background_music(std::chrono::milliseconds fade) {
+        if(!background_music) {
+            return;
+        }
+        if(config::CONFIG.backgroundMusic) {
+            /* Music that is on its way *out* still counts as playing, so
+             * toggling the setting off and straight back on would return here
+             * and then let the fade finish into silence. Cut it and start
+             * again instead. */
+            if(sdl::mix::FadingMusic() == sdl::mix::fading_out) {
+                sdl::mix::HaltMusic();
+            } else if(sdl::mix::PlayingMusic() != 0) {
+                return;
+            }
+            const int result = fade > std::chrono::milliseconds(0)
+                ? sdl::mix::FadeInMusic(background_music.get(), -1, static_cast<int>(fade.count()))
+                : sdl::mix::PlayMusic(background_music.get(), -1);
+            if(result == -1) {
+                spdlog::warn("sdl::mix::PlayMusic: {}", sdl::mix::GetError());
+            } else {
+                spdlog::debug("Background ambience started with a {} ms fade", fade.count());
+            }
+        } else {
+            /* Faded, not cut: switching the setting off mid-note is a click. */
+            sdl::mix::FadeOutMusic(600);
+        }
+    }
+
+    void shell::ensure_video_background() {
+        if(config::CONFIG.backgroundType != config::config::background_type::video || video_render) {
+            return;
+        }
+        const auto& path = config::CONFIG.backgroundVideo;
+        if(path.empty()) {
+            spdlog::error("background-type is \"video\" but background-video is not set");
+            return;
+        }
+        if(!std::filesystem::exists(path)) {
+            spdlog::error("Background video {} does not exist", path.string());
+            return;
+        }
+        video_render = std::make_unique<render::video_background>(device, allocator, path,
+            config::CONFIG.backgroundVideoRect, config::CONFIG.backgroundVideoSharpness);
+        video_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
+        video_render->prepare(swapchainImages.size());
     }
 
     void shell::reload_background() {
@@ -1360,6 +1665,21 @@ namespace app
     void shell::dispatch(const event& event) {
         if(background_only) {
             return;
+        }
+
+        /*
+         * Meaningful input restarts the button-prompt row's visible window, so
+         * it comes back when you move and hides again when you stop.
+         *
+         * Only events that carry an action count. A connected pad streams
+         * joystick_axis events continuously from stick noise alone — measured
+         * here at tens per second with nothing touching the controller — and
+         * counting those as activity pins the row on screen forever, which is
+         * exactly what it did before this filter. Mouse motion is excluded for
+         * the same reason: neither is a deliberate move to a row.
+         */
+        if(event.action != action::none) {
+            note_activity();
         }
 
         for(int i=static_cast<int>(overlays.size())-1; i >= 0; i--) {
