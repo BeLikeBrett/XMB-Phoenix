@@ -2830,7 +2830,7 @@ literal (no gettext), and both shipped fonts carry U+2122 and render it
 should reach the screen.
 
 **assets/ps3 is gitignored**, so neither the extracted Sign In art nor the
-Discord sphere can be committed.  regenerates the
-firmware icons and  rebuilds the
+Discord sphere can be committed. `tools/ps3-assets/gim2png.py` regenerates the
+firmware icons and `tools/ps3-assets/make-discord-sphere.py` rebuilds the
 sphere; the latter was checked to reproduce the installed icon byte for byte
-from the pristine console asset. Re-run both after .
+from the pristine console asset. Re-run both after `fetch-ps3-assets.sh`.
