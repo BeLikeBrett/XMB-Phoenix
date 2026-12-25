@@ -24,6 +24,11 @@ struct push_constants {
     glm::mat4 matrix;
     glm::vec4 color;
     unsigned int index;
+    // Padding so uvRect lands on a 16-byte boundary, matching the shader's
+    // std430 push-constant layout (vec4 aligns to 16). The default is the full
+    // texture, so any caller that leaves it be samples 0..1 as before.
+    unsigned int _pad0 = 0, _pad1 = 0, _pad2 = 0;
+    glm::vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};
 };
 
 export class image_renderer {
@@ -144,6 +149,28 @@ export class image_renderer {
         }
 
         void prepare(int frameCount) {
+            /*
+             * prepare() runs more than once -- once at preload and again on
+             * every swapchain rebuild, which a present-mode change (VSync) is
+             * enough to trigger. Creating the pools below destroys the previous
+             * ones and with them every set allocated from them, so anything
+             * still holding those handles must be emptied *first* or the next
+             * frame samples freed descriptors and takes the process down.
+             *
+             * This bit me: the glass sets were an assignment, I made them a
+             * push_back loop to give each draw its own set, and the second
+             * prepare() then appended fresh handles behind stale ones. It
+             * segfaults on the first setting change that touches the swapchain.
+             * The compat vectors below have always had the same shape and the
+             * same latent fault; they are cleared here too.
+             */
+            descriptorSetsCompat.clear();
+            descriptorSetIndicesCompat.clear();
+            descriptorSets.clear();
+            imageInfos.clear();
+            glassDescriptorSets.clear();
+            glassDescriptorIndices.clear();
+
             std::array<vk::DescriptorPoolSize, 1> sizes = {
                 vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler, 1*frameCount*max_images)
             };
@@ -165,20 +192,42 @@ export class image_renderer {
                 imageInfos.resize(frameCount);
             }
 
-            // Allocate per-frame glass descriptor sets if glass pipeline is present
+            /*
+             * Glass descriptor sets: max_images of them *per frame*, not one.
+             *
+             * There used to be exactly one set per frame, rewritten by
+             * updateDescriptorSets() on every renderImageGlass() call. Descriptor
+             * writes take effect immediately while the draws they were meant for
+             * are only recorded, so every glass draw in a frame ended up sampling
+             * whichever texture happened to be written last -- the whole crossbar
+             * rendered as copies of one icon. The compat path a few lines below
+             * already had the right shape; this now matches it.
+             */
             if(glassDescriptorLayout && pipelineLayoutGlass) {
                 std::array<vk::DescriptorPoolSize,1> sizes = {
-                    vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler, static_cast<uint32_t>(frameCount))
+                    vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler,
+                        static_cast<uint32_t>(frameCount*max_images))
                 };
-                glassDescriptorPool = device.createDescriptorPoolUnique(vk::DescriptorPoolCreateInfo({}, frameCount, sizes));
-                std::vector<vk::DescriptorSetLayout> glLayouts(frameCount, glassDescriptorLayout.get());
-                glassDescriptorSets = device.allocateDescriptorSets(vk::DescriptorSetAllocateInfo(glassDescriptorPool.get(), glLayouts));
+                glassDescriptorPool = device.createDescriptorPoolUnique(
+                    vk::DescriptorPoolCreateInfo({}, frameCount*max_images, sizes));
+                std::vector<vk::DescriptorSetLayout> glLayouts(max_images, glassDescriptorLayout.get());
+                for(int i = 0; i < frameCount; i++) {
+                    glassDescriptorSets.push_back(device.allocateDescriptorSets(
+                        vk::DescriptorSetAllocateInfo(glassDescriptorPool.get(), glLayouts)));
+                    glassDescriptorIndices.push_back(0);
+                }
             }
         }
 
         void finish(int frame) {
             if(frame < 0) {
                 return;
+            }
+            /* Hand the frame's glass sets back, whichever path is in use --
+             * without this the pool is exhausted after one frame and every
+             * later glass draw is silently skipped. */
+            if(static_cast<std::size_t>(frame) < glassDescriptorIndices.size()) {
+                glassDescriptorIndices[frame] = 0;
             }
             if(compat_mode) {
                 if(static_cast<std::size_t>(frame) >= descriptorSetIndicesCompat.size()) {
@@ -206,12 +255,19 @@ export class image_renderer {
         {
             if(!iconView) return;
             if(frame < 0 || static_cast<std::size_t>(frame) >= glassDescriptorSets.size()) return;
+            auto& sets = glassDescriptorSets[frame];
+            auto& set_index = glassDescriptorIndices[frame];
+            // Out of sets this frame: skip rather than alias one that is already
+            // spoken for, which is the bug this pool exists to avoid.
+            if(static_cast<std::size_t>(set_index) >= sets.size()) return;
+            vk::DescriptorSet descriptorSet = sets[set_index++];
+
             vk::DescriptorImageInfo img(sampler.get(), iconView, vk::ImageLayout::eShaderReadOnlyOptimal);
-            vk::WriteDescriptorSet write(glassDescriptorSets[frame], 0, 0, 1, vk::DescriptorType::eCombinedImageSampler, &img);
+            vk::WriteDescriptorSet write(descriptorSet, 0, 0, 1, vk::DescriptorType::eCombinedImageSampler, &img);
             device.updateDescriptorSets(write, {});
 
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipelinesGlass[renderPass].get());
-            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayoutGlass.get(), 0, glassDescriptorSets[frame], {});
+            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayoutGlass.get(), 0, descriptorSet, {});
 
             glm::vec2 pos = glm::vec2(x, y)*2.0f - glm::vec2(1.0f);
             push_constants push{};
@@ -224,7 +280,7 @@ export class image_renderer {
             cmd.draw(4, 1, 0, 0);
         }
 
-        void renderImage(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, vk::ImageView view, float x, float y, float scaleX, float scaleY, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0)) {
+        void renderImage(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, vk::ImageView view, float x, float y, float scaleX, float scaleY, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0), glm::vec4 uvRect = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) {
             if(!view)
                 return;
             vk::DescriptorImageInfo image_info(sampler.get(), view, vk::ImageLayout::eShaderReadOnlyOptimal);
@@ -266,6 +322,7 @@ export class image_renderer {
             push.matrix = glm::scale(push.matrix, glm::vec3(scaleX / aspectRatio, scaleY, 1.0f));
             push.index = index;
             push.color = color;
+            push.uvRect = uvRect;
 
             cmd.pushConstants<push_constants>(pipelineLayout.get(),
                 vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, push);
@@ -352,7 +409,8 @@ export class image_renderer {
         vk::UniquePipelineLayout pipelineLayoutGlass;
         UniquePipelineMap pipelinesGlass;
         vk::UniqueDescriptorPool glassDescriptorPool;
-        std::vector<vk::DescriptorSet> glassDescriptorSets;
+        std::vector<std::vector<vk::DescriptorSet>> glassDescriptorSets;
+        std::vector<unsigned int> glassDescriptorIndices;
 
         std::vector<
             std::vector<vk::DescriptorImageInfo>

@@ -14,6 +14,7 @@ module;
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstdint>
 #include <chrono>
@@ -127,7 +128,7 @@ export struct window_config {
     unsigned int y = -1;
     unsigned int width = -1;
     unsigned int height = -1;
-    bool fullscreen = true;
+    fullscreen_mode fullscreen = fullscreen_mode::borderless;
     std::map<std::string, std::string> sdl_hints{};
 
     bool headless = false;
@@ -149,6 +150,11 @@ export struct window_config {
     vk::SampleCountFlagBits sampleCount = vk::SampleCountFlagBits::e1;
     bool profileFrames = false;
     uint64_t profileFrameInterval = 120;
+
+    /* What the window is filled with the instant it appears, before the phase
+     * has rendered anything. Opaque black by default; an overlay that wants to
+     * start invisible sets the alpha to zero. */
+    std::array<float, 4> initialColor{0.0f, 0.0f, 0.0f, 1.0f};
 
     bool workaround_no_swapchain = false;
 };
@@ -263,6 +269,17 @@ export class window
          * OpenXMB substitutes a wlr-layer-shell provider so the shell can draw
          * itself over a running game.
          */
+        /* Switch fullscreen mode on a window that is already up. Returns false
+         * if the provider cannot do it live, in which case the caller should
+         * say the change applies on restart rather than pretend it worked. */
+        bool set_fullscreen(fullscreen_mode mode) {
+            config.fullscreen = mode;
+            if(!surface_source) {
+                return false;
+            }
+            return surface_source->set_fullscreen(mode);
+        }
+
         void set_surface_provider(std::unique_ptr<surface_provider> provider) {
             surface_source = std::move(provider);
         }
@@ -345,16 +362,70 @@ export class window
             if(!config.headless) {
                 spdlog::debug("Initializing SDL window");
                 initWindow();
-                spdlog::debug("Initializing SDL_mixer audio");
-                initAudio();
-                spdlog::debug("Initializing SDL input");
-                initInput();
             }
             spdlog::debug("Initializing Vulkan");
             initVulkan();
+            /* Everything up to here is on the critical path to the first pixel,
+             * and everything after it is not. Show the window before the slow
+             * half of SDL runs, so the screen is ours from the start rather
+             * than a second later. */
+            /*
+             * Headless normally skips audio along with the window, which is right
+             * for a frame dump. `DREAMRENDER_HEADLESS_AUDIO=1` keeps it, so a
+             * headless run can be *recorded* with sound — the frames give the video
+             * and the audio device gives the track. Without it there is no way to
+             * capture what the UI sounds like except by taking over a display.
+             */
+            bool headless_audio = false;
+            if(const char* c = std::getenv("DREAMRENDER_HEADLESS_AUDIO")) {
+                headless_audio = std::string_view{c} == "1";
+            }
+            if(!config.headless || headless_audio) {
+                if(!config.headless) {
+                    presentInitialFrame();
+                }
+                spdlog::debug("Initializing SDL input and audio subsystems");
+                sdl::init_input_audio();
+                spdlog::debug("Initializing SDL_mixer audio");
+                initAudio();
+                if(!config.headless) {
+                    spdlog::debug("Initializing SDL input");
+                    initInput();
+                }
+            }
             spdlog::debug("Window initialization complete");
         }
         void loop() {
+            /* Whatever was pressed or clicked while the phase was loading was
+             * not aimed at the phase — the screen was blank — so it is dropped
+             * here instead of being delivered all at once the moment the first
+             * real frame appears. Device-added and window events are kept:
+             * those are state, not input. */
+            if(!config.headless) {
+                sdl::PumpEvents();
+                constexpr std::array ranges{
+                    std::pair{sdl::EventType::SDL_KEYDOWN, sdl::EventType::SDL_KEYMAPCHANGED},
+                    std::pair{sdl::EventType::SDL_MOUSEMOTION, sdl::EventType::SDL_MOUSEWHEEL},
+                    std::pair{sdl::EventType::SDL_JOYAXISMOTION, sdl::EventType::SDL_JOYBUTTONUP},
+                    std::pair{sdl::EventType::SDL_CONTROLLERAXISMOTION, sdl::EventType::SDL_CONTROLLERBUTTONUP},
+                };
+                int dropped = 0;
+                for(auto [first, last] : ranges) {
+                    std::array<sdl::Event, 64> buffer{};
+                    for(;;) {
+                        int n = sdl::PeepEvents(buffer.data(), static_cast<int>(buffer.size()),
+                            sdl::getevent, first, last);
+                        if(n <= 0) {
+                            break;
+                        }
+                        dropped += n;
+                    }
+                }
+                if(dropped > 0) {
+                    spdlog::debug("Dropped {} input event(s) queued while the phase was loading", dropped);
+                }
+            }
+
             startTime = std::chrono::steady_clock::now();
             lastFrame = startTime;
             lastFPS = startTime;
@@ -734,6 +805,8 @@ export class window
         const int MAX_FRAMES_IN_FLIGHT = 2;
         std::vector<vk::UniqueSemaphore> imageAvailableSemaphores;
         std::vector<vk::UniqueSemaphore> renderFinishedSemaphores;
+        vk::UniqueSemaphore initialAcquireSemaphore;
+        vk::UniqueSemaphore initialRenderSemaphore;
         std::vector<vk::UniqueFence> fences;
 
         std::vector<vk::Fence> imagesInFlight;
@@ -814,6 +887,76 @@ export class window
             window_width = geometry.width;
             window_height = geometry.height;
             refreshRate = geometry.refresh_rate;
+        }
+        /*
+         * Put one filled frame on screen the moment the swapchain exists.
+         *
+         * A surface with no committed buffer is not mapped, so until the phase
+         * presents its first frame there is simply a hole where the window is
+         * meant to be: whatever is behind it stays visible *and clickable*, for
+         * as long as the rest of startup takes. Clearing an image and
+         * presenting it maps the window immediately, and the compositor holds
+         * that buffer until the phase's own first frame replaces it.
+         *
+         * The semaphores outlive the call because the presentation engine is
+         * still waiting on one when it returns.
+         */
+        void presentInitialFrame() {
+            if(config.headless || config.workaround_no_swapchain || swapchainImages.empty()) {
+                return;
+            }
+
+            initialAcquireSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
+            initialRenderSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
+
+            auto [r, imageIndex] = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX,
+                initialAcquireSemaphore.get());
+            if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
+                spdlog::debug("Skipping the initial frame: acquire failed with {}", vk::to_string(r));
+                return;
+            }
+
+            auto pool = device->createCommandPoolUnique(vk::CommandPoolCreateInfo(
+                vk::CommandPoolCreateFlagBits::eTransient, queueFamilyIndices.graphicsFamily.value()));
+            auto buffers = device->allocateCommandBuffersUnique(vk::CommandBufferAllocateInfo(
+                pool.get(), vk::CommandBufferLevel::ePrimary, 1));
+            auto fence = device->createFenceUnique(vk::FenceCreateInfo());
+
+            vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+            vk::CommandBuffer commandBuffer = buffers[0].get();
+            commandBuffer.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+            commandBuffer.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe,
+                vk::PipelineStageFlagBits::eTransfer, {}, {}, {},
+                vk::ImageMemoryBarrier({}, vk::AccessFlagBits::eTransferWrite,
+                    vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal,
+                    VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                    swapchainImages[imageIndex], range));
+            commandBuffer.clearColorImage(swapchainImages[imageIndex],
+                vk::ImageLayout::eTransferDstOptimal,
+                vk::ClearColorValue(config.initialColor), range);
+            commandBuffer.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {},
+                vk::ImageMemoryBarrier(vk::AccessFlagBits::eTransferWrite, {},
+                    vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::ePresentSrcKHR,
+                    VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                    swapchainImages[imageIndex], range));
+            commandBuffer.end();
+
+            vk::PipelineStageFlags waitStage = vk::PipelineStageFlagBits::eTransfer;
+            graphicsQueue.submit(vk::SubmitInfo(initialAcquireSemaphore.get(), waitStage,
+                commandBuffer, initialRenderSemaphore.get()), fence.get());
+
+            vk::PresentInfoKHR present_info(initialRenderSemaphore.get(), swapchain.get(), imageIndex);
+            r = presentQueue.presentKHR(present_info);
+            if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
+                spdlog::debug("Initial frame present returned {}", vk::to_string(r));
+            }
+
+            /* The pool goes out of scope here, so the clear has to have run. */
+            r = device->waitForFences(fence.get(), true, UINT64_MAX);
+            if(r != vk::Result::eSuccess) {
+                spdlog::error("Waiting for the initial frame failed with result {}", vk::to_string(r));
+            }
         }
         void initInput() {
             sdl::GameControllerEventState(sdl::enable);
@@ -1352,8 +1495,24 @@ export class window
             }
         }
 
+        /*
+         * True when there is a line to read, from *either* source.
+         *
+         * `input_available` selects on the raw fd, but `std::cin` has its own
+         * buffer: one read pulls everything available off the fd, so a second line
+         * already sitting in that buffer is invisible to select() and does not get
+         * processed until the *next* write arrives. For a key sent as a
+         * down/up pair that delays the release by however long the driver sleeps
+         * between keys — typically 300 ms, which is exactly the auto-repeat
+         * threshold, so a single press turned into two or three moves and any
+         * scripted navigation drifted. Check the stream buffer too.
+         */
+        static bool headless_line_ready() {
+            return std::cin.rdbuf()->in_avail() > 0 || input_available(STDIN_FILENO);
+        }
+
         void handle_headless_commands(bool& should_exit) {
-            while(input_available(STDIN_FILENO) && !std::cin.eof()) {
+            while(headless_line_ready() && !std::cin.eof()) {
                 std::string line;
                 std::getline(std::cin, line);
 
@@ -1381,6 +1540,27 @@ export class window
                             keyboard_handler->key_up(keysym);
                         }
                     }
+                } else if(cmd == "axis") {
+                    /*
+                     * `axis <n> <value>` — drive one game-controller axis, so
+                     * analog-stick behaviour can be tested headless. Without this
+                     * the harness can only press keys, which leaves anything the
+                     * sticks do (a draggable window, a scroll) untestable, and
+                     * "compiles" is not "works".
+                     *
+                     * `n` is SDL's own axis number (LEFTX 0, LEFTY 1, RIGHTX 2,
+                     * RIGHTY 3) and `value` its raw -32768..32767. The controller
+                     * pointer is null because there is no device: handlers use it
+                     * only as an identity token, never dereference it.
+                     */
+                    int axis_index = 0;
+                    int value = 0;
+                    iss >> axis_index >> value;
+                    if(controller_handler) {
+                        controller_handler->axis_motion(nullptr,
+                            static_cast<sdl::GameControllerAxis>(axis_index),
+                            static_cast<int16_t>(std::clamp(value, -32768, 32767)));
+                    }
                 }
             }
         }
@@ -1397,7 +1577,7 @@ export class window
             using sdl::Scancode;
             using sdl::KeyCode;
             using sdl::Keymod;
-            while(input_available(STDIN_FILENO) && !std::cin.eof()) {
+            while(headless_line_ready() && !std::cin.eof()) {
                 int c = std::cin.get();
                 if(c == '\e') {
                     c = std::cin.get();

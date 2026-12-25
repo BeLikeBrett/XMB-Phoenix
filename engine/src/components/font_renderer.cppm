@@ -275,6 +275,28 @@ export class font_renderer {
                 for(uint32_t cp = 32; cp <= 126; ++cp) insert_cp(cp);
                 // Latin-1 supplement
                 for(uint32_t cp = 160; cp <= 255; ++cp) insert_cp(cp);
+                // Common UI symbols and punctuation beyond Latin-1. renderText
+                // skips (with no advance) any glyph absent from this baseline
+                // atlas, and stage_glyphs is not wired into the frame, so a
+                // codepoint that is not pre-populated here is dropped entirely --
+                // which is why "Discord(TM)Network" rendered without its trademark
+                // sign. These are the marks a label realistically uses.
+                for(uint32_t cp : {
+                        0x2122u, // (TM) trademark sign
+                        0x2120u, // (SM) service mark
+                        0x2013u, 0x2014u, // en / em dash
+                        0x2018u, 0x2019u, // curly single quotes
+                        0x201Cu, 0x201Du, // curly double quotes
+                        0x2026u, // horizontal ellipsis
+                        0x20ACu, // euro sign
+                        0x2022u, // bullet
+                        // Latin Extended-A, the two the PS3's accent keyboard
+                        // needs: its ABCA table carries oe, which is U+0153 and
+                        // so falls outside the Latin-1 block above. Without this
+                        // the key rendered blank -- the same silent drop the
+                        // trademark sign hit.
+                        0x0152u, 0x0153u, // OE / oe ligature
+                    }) insert_cp(cp);
             });
 #else
             unsigned int columns = std::ceil(std::sqrt(static_cast<double>(endChar - startChar + 1)));
@@ -679,6 +701,22 @@ export class font_renderer {
             vertexOffsets[frame] += total_chars;
             uniformOffsets[frame]++;
         }
+        /*
+         * Text bounds in the same units renderText takes for x and y, i.e.
+         * fractions of the frame, 0..1.
+         *
+         * The halving is the whole point. renderText positions a run at
+         * `vec2(x,y)*2 - 1`, so its coordinates are normalised 0..1, but it
+         * then scales the glyph geometry by `scale` in clip space, which spans
+         * 2 across the frame. One line height therefore covers `scale/2` of
+         * the frame, not `scale`. Returning the clip-space figure made every
+         * caller wrong by exactly 2x in the same direction: centred text was
+         * pushed left by its full width instead of half of it, and stacked
+         * lines were spaced at twice their line height.
+         */
+        glm::vec2 text_bounds(float width, float scale) const {
+            return glm::vec2{width*scale/aspectRatio, scale} * 0.5f;
+        }
         glm::vec2 measureText(std::string_view text, float scale = 1.0f) {
             float width = 0;
 #ifdef DREAMRENDER_USE_HARFBUZZ
@@ -696,8 +734,7 @@ export class font_renderer {
                 for(unsigned int i=0; i<gn; ++i) {
                     width += pos[i].x_advance/64.0f/lineHeight;
                 }
-                // Return full text bounds in normalized units
-                return glm::vec2{width*scale/aspectRatio, scale};
+                return text_bounds(width, scale);
             }
 #endif
             for(char i : text)
@@ -708,7 +745,7 @@ export class font_renderer {
                 const GlyphMetrics& m = (*it).second;
                 width += static_cast<float>(m.advance)/lineHeight;
             }
-            return glm::vec2{width*scale/aspectRatio, scale};
+            return text_bounds(width, scale);
         }
 
 

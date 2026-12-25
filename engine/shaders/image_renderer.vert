@@ -12,6 +12,11 @@ layout(push_constant) uniform ImageParams
     mat4 matrix;
     vec4 color;
     uint index;
+    // Sub-region of the texture to sample: (uMin, vMin, uMax, vMax). The default
+    // (set by every existing caller) is the full 0..1 quad, so behaviour is
+    // unchanged; a nine-/three-slice draw sets a corner or edge sub-rect here so
+    // one quad can show just part of the texture without stretching the rest.
+    vec4 uvRect;
 } params;
 
 void main()
@@ -31,5 +36,6 @@ void main()
     );
     vec4 pos = vec4(positions[gl_VertexIndex], 0.0f, 1.0f);
     gl_Position = params.matrix * pos;
-    texCoord = texCoords[gl_VertexIndex];
+    // Map the unit quad's corner into the requested sub-rectangle.
+    texCoord = mix(params.uvRect.xy, params.uvRect.zw, texCoords[gl_VertexIndex]);
 }

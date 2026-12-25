@@ -45,6 +45,21 @@ export namespace dreamrender {
  * business knowing about frame pacing, sample counts or physical device
  * selection. -1 means "let the platform decide".
  */
+/*
+ * How the surface covers the screen.
+ *
+ * `borderless` is what a plain `fullscreen = true` always meant here: SDL's
+ * FULLSCREEN_DESKTOP, a borderless window at the desktop's own resolution. It
+ * is kept as the default because it is what every caller already got.
+ * `exclusive` is real mode-setting fullscreen (SDL_WINDOW_FULLSCREEN), which
+ * can change the display mode and is the one that upsets compositors.
+ */
+enum class fullscreen_mode {
+    windowed,
+    borderless,
+    exclusive,
+};
+
 struct surface_config {
     std::string title;
     unsigned int display_index = 0;
@@ -52,7 +67,7 @@ struct surface_config {
     unsigned int y = -1;
     unsigned int width = -1;
     unsigned int height = -1;
-    bool fullscreen = true;
+    fullscreen_mode fullscreen = fullscreen_mode::borderless;
     std::map<std::string, std::string> sdl_hints{};
 
     /* False for the software-present workaround, which wants a plain window
@@ -82,8 +97,21 @@ struct surface_geometry {
  * events; a layer-shell overlay takes its input from evdev instead (see
  * OpenXMB PLAN.md §2), so there is nothing to abstract here yet.
  */
+constexpr std::uint32_t sdl_fullscreen_flag(fullscreen_mode mode) {
+    switch(mode) {
+        case fullscreen_mode::borderless: return SDL_WINDOW_FULLSCREEN_DESKTOP;
+        case fullscreen_mode::exclusive:  return SDL_WINDOW_FULLSCREEN;
+        default:                          return 0;
+    }
+}
+
 struct surface_provider {
     virtual ~surface_provider() = default;
+
+    /* Change the fullscreen mode of a surface that already exists. Providers
+     * that cannot (layer-shell, headless) leave this alone and return false, so
+     * a caller can tell "done" from "restart to apply". */
+    virtual bool set_fullscreen(fullscreen_mode) { return false; }
 
     /* Creates the platform surface. Called before Vulkan initialisation. */
     virtual surface_geometry create(const surface_config& config) = 0;
@@ -145,7 +173,7 @@ class sdl_surface_provider final : public surface_provider {
             win = sdl::unique_window(
                 sdl::CreateWindow(config.title.c_str(), rect.x, rect.y, rect.w, rect.h,
                     SDL_WINDOW_SHOWN
-                    | (config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0)
+                    | sdl_fullscreen_flag(config.fullscreen)
                     | (config.vulkan ? SDL_WINDOW_VULKAN : 0))
             );
             if(!win) {
@@ -234,6 +262,17 @@ class sdl_surface_provider final : public surface_provider {
         }
 
     private:
+        bool set_fullscreen(fullscreen_mode mode) override {
+            if(!win) {
+                return false;
+            }
+            if(sdl::SetWindowFullscreen(win.get(), sdl_fullscreen_flag(mode)) != 0) {
+                spdlog::warn("SDL_SetWindowFullscreen failed: {}", sdl::GetError());
+                return false;
+            }
+            return true;
+        }
+
         sdl::unique_window win;
 };
 

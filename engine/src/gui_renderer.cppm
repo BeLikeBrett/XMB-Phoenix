@@ -9,6 +9,7 @@ module;
 #include <string_view>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 
 export module dreamrender:gui_renderer;
 
@@ -60,9 +61,28 @@ export class gui_renderer {
         }
 
         void set_clip(float x, float y, float width, float height) {
+            /*
+             * Clamp to the framebuffer. A Vulkan scissor's offset must be >= 0 and
+             * its extent must not run past the attachment; a *negative* offset or a
+             * negative width/height cast to uint32_t (which wraps to a huge extent)
+             * is invalid, and drivers respond by ignoring the scissor entirely — so
+             * a caller that clips near a screen edge (a row scrolling off the top,
+             * say) would get NO clipping and any "clip one band of a shape" trick
+             * would draw the whole shape instead. That is what filled the avatar
+             * frames into solid boxes over the picture at the top of the Friends
+             * column (Brett, 2026-08-16). Clamp both corners into range and the band
+             * simply shrinks to the visible part.
+             */
+            const float fw = static_cast<float>(frame_size.width);
+            const float fh = static_cast<float>(frame_size.height);
+            const int32_t x0 = static_cast<int32_t>(std::clamp(std::floor(x*fw), 0.0f, fw));
+            const int32_t y0 = static_cast<int32_t>(std::clamp(std::floor(y*fh), 0.0f, fh));
+            const int32_t x1 = static_cast<int32_t>(std::clamp(std::ceil((x+width)*fw), 0.0f, fw));
+            const int32_t y1 = static_cast<int32_t>(std::clamp(std::ceil((y+height)*fh), 0.0f, fh));
             vk::Rect2D scissor{
-                vk::Offset2D{static_cast<int32_t>(x*frame_size.width), static_cast<int32_t>(y*frame_size.height)},
-                vk::Extent2D{static_cast<uint32_t>(width*frame_size.width), static_cast<uint32_t>(height*frame_size.height)}
+                vk::Offset2D{x0, y0},
+                vk::Extent2D{static_cast<uint32_t>(std::max(0, x1-x0)),
+                             static_cast<uint32_t>(std::max(0, y1-y0))}
             };
             commandBuffer.setScissor(0, scissor);
         }
@@ -142,6 +162,52 @@ export class gui_renderer {
         {
             apply_view();
             image_renderer->renderImage(commandBuffer, frame, renderPass, texture, x, y, scaleX, scaleY, color*this->color);
+        }
+        /*
+         * Draw one texture sub-rectangle into one screen rectangle. `x,y,w,h` are
+         * plain screen fractions (top-left and size), and `uvRect` is the source
+         * region as (uMin,vMin,uMax,vMax). This is the primitive the nine-slice
+         * helpers below are built from; on its own it also crops a texture.
+         *
+         * The renderer divides scaleX by the aspect ratio internally, so to cover
+         * a screen-x width of `w` we hand it `w*aspect`.
+         */
+        void draw_image_uv(const texture& texture, float x, float y, float w, float h,
+            glm::vec4 uvRect, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0))
+        {
+            if(!texture.loaded) return;
+            apply_view();
+            image_renderer->renderImage(commandBuffer, frame, renderPass, texture.imageView.get(),
+                x, y, w*static_cast<float>(aspect_ratio), h, color*this->color, uvRect);
+        }
+        /*
+         * A horizontal **three-slice**: fixed-width left and right caps with a
+         * stretched middle, so a rounded-rectangle button (the PS3 dialog plate)
+         * keeps crisp rounded ends at any width instead of smearing when scaled.
+         * `x,y,w,h` are the screen-fraction target rect; `cap_uv` is the fraction
+         * of the texture width each cap occupies (its rounded corner). The caps
+         * are drawn at their natural aspect so they are never distorted; only the
+         * flat middle stretches. A full nine-slice is not needed here — the plate's
+         * top and bottom edges are straight, so slicing the height buys nothing.
+         */
+        void draw_image_hslice(const texture& texture, float x, float y, float w, float h,
+            float cap_uv, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0))
+        {
+            if(!texture.loaded) return;
+            // On-screen cap width that preserves the cap's source aspect: the cap
+            // source is (cap_uv * tw) wide by th tall, drawn at height h.
+            const float src_aspect = static_cast<float>(texture.width) / static_cast<float>(texture.height);
+            float cap_w = h * cap_uv * src_aspect / static_cast<float>(aspect_ratio);
+            // Never let the two caps exceed the button; fall back to a plain split.
+            if(cap_w*2.0f > w) {
+                cap_w = w*0.5f;
+            }
+            const float mid_w = w - 2.0f*cap_w;
+            draw_image_uv(texture, x,             y, cap_w, h, glm::vec4(0.0f,       0.0f, cap_uv,       1.0f), color);
+            if(mid_w > 0.0f) {
+                draw_image_uv(texture, x+cap_w,   y, mid_w, h, glm::vec4(cap_uv,     0.0f, 1.0f-cap_uv,  1.0f), color);
+            }
+            draw_image_uv(texture, x+w-cap_w,     y, cap_w, h, glm::vec4(1.0f-cap_uv, 0.0f, 1.0f,        1.0f), color);
         }
         void draw_image_a(const texture& texture, float x, float y, float scaleX = 1.0f, float scaleY = 1.0f,
             glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0), bool center = true)

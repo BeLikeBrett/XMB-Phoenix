@@ -46,6 +46,7 @@ export namespace sdl {
     ALIAS_FUNCTION(GetKeyboardFocus, SDL_GetKeyboardFocus);
     ALIAS_FUNCTION(GetKeyboardState, SDL_GetKeyboardState);
     ALIAS_FUNCTION(GetTicks, SDL_GetTicks);
+    ALIAS_FUNCTION(SetWindowFullscreen, SDL_SetWindowFullscreen);
     ALIAS_FUNCTION(GetWindowDisplayMode, SDL_GetWindowDisplayMode);
     ALIAS_FUNCTION(GetWindowSurface, SDL_GetWindowSurface);
     ALIAS_FUNCTION(HapticClose, SDL_HapticClose);
@@ -59,7 +60,10 @@ export namespace sdl {
     ALIAS_FUNCTION(JoystickInstanceID, SDL_JoystickInstanceID);
     ALIAS_FUNCTION(NumHaptics, SDL_NumHaptics);
     ALIAS_FUNCTION(NumJoysticks, SDL_NumJoysticks);
+    ALIAS_FUNCTION(FlushEvents, SDL_FlushEvents);
+    ALIAS_FUNCTION(PeepEvents, SDL_PeepEvents);
     ALIAS_FUNCTION(PollEvent, SDL_PollEvent);
+    ALIAS_FUNCTION(PumpEvents, SDL_PumpEvents);
     ALIAS_FUNCTION(PushEvent, SDL_PushEvent);
     ALIAS_FUNCTION(Quit, SDL_Quit);
     ALIAS_FUNCTION(QuitSubSystem, SDL_QuitSubSystem);
@@ -147,6 +151,7 @@ export namespace sdl {
     }
 
     constexpr auto enable = SDL_ENABLE;
+    constexpr auto getevent = SDL_GETEVENT;
     constexpr auto disable = SDL_DISABLE;
 
     namespace image {
@@ -249,6 +254,9 @@ export namespace sdl {
         using Music = Mix_Music;
         using MusicType = Mix_MusicType;
         using Fadeing = Mix_Fading;
+        constexpr auto no_fading = MIX_NO_FADING;
+        constexpr auto fading_out = MIX_FADING_OUT;
+        constexpr auto fading_in = MIX_FADING_IN;
         using EffectFunc = Mix_EffectFunc_t;
         using EffectDone = Mix_EffectDone_t;
     }
@@ -262,11 +270,16 @@ export namespace sdl {
 
 export namespace sdl {
 
+    /*
+     * Video and events only, because nothing can appear on screen until this
+     * returns and the rest is slow: on a machine with two controllers attached,
+     * SDL_INIT_JOYSTICK costs ~370 ms and SDL_INIT_HAPTIC another ~300 ms,
+     * against 18 ms for video. Those are brought up by init_input_audio() once
+     * the window is on screen.
+     */
     struct initializer {
         initializer() {
-            if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS |
-                SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC | SDL_INIT_JOYSTICK |
-                SDL_INIT_AUDIO) < 0)
+            if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) < 0)
             {
                 throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
             }
@@ -275,6 +288,14 @@ export namespace sdl {
             SDL_Quit();
         }
     };
+
+    inline void init_input_audio() {
+        if(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC |
+            SDL_INIT_JOYSTICK | SDL_INIT_AUDIO) < 0)
+        {
+            throw std::runtime_error(std::string("SDL_InitSubSystem failed: ") + SDL_GetError());
+        }
+    }
 
     struct window_deleter {
         void operator()(SDL_Window* ptr) const {
