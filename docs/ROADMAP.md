@@ -7,6 +7,8 @@ Linux only, the way SteamOS is.
 ## Works
 
 - The XMB itself, moving on curves measured from the console
+- The console's own background, drawn live: ribbon, sparkles, a colour for every month
+  and the light of the hour ([how close it is](WAVE.md))
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
 - Starting a game through black, and the XMB as an overlay over it
 - Photo viewer, music and film playback, internet browser
@@ -22,16 +24,13 @@ Linux only, the way SteamOS is.
 Much of this exists in [OpenXMB](https://github.com/phenom64/OpenXMB), the
 project this one grew out of. Each part is ported by hand, with credit.
 
-1. **The live wave.** The console's own background, drawn rather than played
-   back: the silk ribbon, the sparkles, and colours that follow the month and
-   the time of day.
-2. **Settings that do something.** Wi-Fi, Bluetooth, sound devices, date and
+1. **Settings that do something.** Wi-Fi, Bluetooth, sound devices, date and
    time, system update.
-3. **Emulators in the Game column.** PS1, PS2, PS3 and PSP games with their own
+2. **Emulators in the Game column.** PS1, PS2, PS3 and PSP games with their own
    artwork and boot logos.
-4. **Trophies**, from RPCS3 and RetroAchievements.
-5. **Music visualisers.**
-6. **A session of its own.** Boot straight into XMB Phoenix without a desktop
+3. **Trophies**, from RPCS3 and RetroAchievements.
+4. **Music visualisers.**
+5. **A session of its own.** Boot straight into XMB Phoenix without a desktop
    behind it.
 
 ## Decided

@@ -900,6 +900,11 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         ? glm::mix(glm::vec4(0.7f, 0.7f, 0.7f, 1.0f), glm::vec4(1.0f), t)
         : glm::vec4(1.0f, 1.0f, 1.0f, glm::mix(row_label_alpha, 1.0f, t));
 
+    /* A long title ends where the options panel begins, rather than running on
+     * underneath its labels. */
+    if(list > 0.0f) {
+        renderer.set_clip(0.0f, 0.0f, glm::mix(1.0f, option_panel_x, list), 1.0f);
+    }
     if(label_alpha > 0.0f) {
         /* White type has to hold up over a title's own backdrop. The console does
          * that with a shadow under the type and, on the selected row, light. */
@@ -964,6 +969,9 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
                     subtitle_y + cap_height*row_subtitle_size/2.0f);
             }
         }
+    }
+    if(list > 0.0f) {
+        renderer.reset_clip();
     }
 
     /* Last, so it sits over the card it hangs on. A Friend with no comment gets
@@ -1606,7 +1614,7 @@ void main_menu::render_backdrop(dreamrender::gui_renderer& renderer, time_point)
 
     const float step = dt/backdrop_fade_seconds;
     const bool covered = ready && wanted->alpha + step >= 1.0f;
-    float bright = 0.0f;
+    float bright = 0.0f, shown = 0.0f;
     const float screen = static_cast<float>(renderer.aspect_ratio);
     for(auto& b : backdrops) {
         if(b.get() == wanted && ready) {
@@ -1631,18 +1639,22 @@ void main_menu::render_backdrop(dreamrender::gui_renderer& renderer, time_point)
             w*screen, h, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
         bright = glm::mix(bright, smoothstep01(std::clamp(
             (b->light - backdrop_light_none)/(backdrop_light_full - backdrop_light_none), 0.0f, 1.0f)), alpha);
+        shown = glm::mix(shown, 1.0f, alpha);
     }
 
     /* Darkens bright art from the left, where the type is, to the right, where
      * there is none. One quad with a colour per corner: strips show their edges. */
-    if(bright > 0.0f) {
+    /* The options panel puts type on the right as well, over any art. */
+    const float panel = xmb->inline_overlay_progress()*shown;
+    if(bright > 0.0f || panel > 0.0f) {
         using vertex = dreamrender::simple_renderer::vertex_data;
-        const auto black = [&](float a) { return glm::vec4(0.0f, 0.0f, 0.0f, a*bright); };
+        const glm::vec4 left(0.0f, 0.0f, 0.0f, backdrop_scrim*bright);
+        const glm::vec4 right(0.0f, 0.0f, 0.0f, glm::mix(backdrop_scrim_right*bright, backdrop_scrim_panel, panel));
         const std::array ramp{
-            vertex{{0.0f, 0.0f}, black(backdrop_scrim),       {0.0f, 0.0f}},
-            vertex{{1.0f, 0.0f}, black(backdrop_scrim_right), {1.0f, 0.0f}},
-            vertex{{0.0f, 1.0f}, black(backdrop_scrim),       {0.0f, 1.0f}},
-            vertex{{1.0f, 1.0f}, black(backdrop_scrim_right), {1.0f, 1.0f}},
+            vertex{{0.0f, 0.0f}, left,  {0.0f, 0.0f}},
+            vertex{{1.0f, 0.0f}, right, {1.0f, 0.0f}},
+            vertex{{0.0f, 1.0f}, left,  {0.0f, 1.0f}},
+            vertex{{1.0f, 1.0f}, right, {1.0f, 1.0f}},
         };
         renderer.draw_quad(ramp);
     }

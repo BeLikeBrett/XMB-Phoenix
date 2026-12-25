@@ -53,6 +53,14 @@ should be because it only makes sense.
 </tr>
 </table>
 
+![The background](docs/images/wave.jpg)
+
+**The real wave, not a video of it.** The ribbon is the console's own simulated
+cloth, the sky has a palette for every month and follows the clock from dawn to
+midnight. Checked against the PS3's own system software recorded over a whole day, the sky is
+within 1% on average. Pick **Original** with the sparkles or **Classic** without.
+[How it works](docs/WAVE.md).
+
 Also in there: a photo viewer with zoom, slideshow and wallpaper; a music and film
 player; and an overlay that takes the controller while it is open and hands it
 back to the game when you close it.

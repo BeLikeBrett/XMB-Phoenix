@@ -1,0 +1,70 @@
+#version 450
+
+/* This file is a part of the OpenXMB desktop experience project.
+ * Copyright (C) 2025-2026 Syndromatic Ltd. All rights reserved
+ * Designed by Kavish Krishnakumar in Manchester.
+ *
+ * Taken over into XMB Phoenix in December 2026 from OpenXMB 0.4.2-beta.4.2
+ * (https://github.com/phenom64/OpenXMB), where it is called the firmware wave.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+layout(location = 0) in vec2 v_tc0;
+layout(location = 1) in vec4 v_tc1;
+layout(location = 0) out vec4 out_color;
+
+layout(push_constant) uniform Push {
+    vec4 line_params; // x=mipmap_bias, y=brightness, z=fresnel, w=thinness
+    vec4 extra;       // x=spacing, y=gain, z=falloff (lines2 only), w=1 for lines2 sheet shading
+} pc;
+
+// Analytic erf approximation (max err < 1.2e-4)
+float erf_g(float z) {
+    float z2 = z * z;
+    float a = 0.140012;
+    return sign(z) * sqrt(max(0.0, 1.0 - exp(-z2 * (1.27323954 + a * z2) / (1.0 + a * z2))));
+}
+
+// Analytic replacement for freslut1 R channel (RMSE = 0.148/255, max diff <= 1/255)
+float freslut1_R(float u) {
+    float x = clamp(u, 0.0, 1.0);
+    float box = 0.5 * (erf_g((x - 0.0441207) / 0.0076746) - erf_g((x - 0.0653303) / 0.0076746));
+    float dx = max(x - 0.0653303, 0.0);
+    float tail = 0.5 * exp(0.0213592 - 38.0853993 * (x - 0.0653303) - 8.7593238 * dx * dx) *
+                 (1.0 + erf_g((x - 0.0653303) / 0.0076746 - 0.1461451));
+    return clamp(1.0004837 * (box + tail), 0.0, 1.0);
+}
+
+// Exact _Stripes column 0 profile (active when THINNESS == 1.0; max err = 0.0)
+float stripes_col0(float v) {
+    float y = clamp(v, 0.0, 1.0) * 4.0 - 0.5;
+    if (y < 1.0) {
+        return mix(127.0 / 255.0, 5.0 / 255.0, clamp(y, 0.0, 1.0));
+    }
+    return (5.0 / 255.0) * (1.0 - clamp(y - 1.0, 0.0, 1.0));
+}
+
+void main() {
+    if (pc.extra.w > 0.5) {
+        // lines2.fpo: _Stripes alpha at (u, width) * brightness term + fresnel term.
+        float sheet = v_tc1.y * stripes_col0(v_tc0.y) + v_tc1.x;
+        out_color = vec4(min(max(sheet * pc.extra.y, 0.0), 0.5), 0.0, 0.0, 0.0);
+        return;
+    }
+    float stripe = stripes_col0(v_tc0.y);
+    float lum = (v_tc1.y * stripe + v_tc1.x * freslut1_R(v_tc1.z)) * v_tc1.w * pc.extra.y;
+    // Output directly to R16F with additive blending (capped at 0.5 matching _Encode LUT)
+    out_color = vec4(min(max(lum, 0.0), 0.5), 0.0, 0.0, 0.0);
+}

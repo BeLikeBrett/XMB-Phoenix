@@ -6,6 +6,25 @@ happened.
 
 ---
 
+## 2026-12-25 — the live wave
+
+The background is drawn now, not played back. OpenXMB's model of the console's wave
+(`src/render/wave`, `shaders/console_*`), with a renderer rewritten for our engine.
+Themes are Original (sparkles) and Classic (none); the custom colour works with both.
+Old settings `spline` and `wave` still load.
+
+**Improved:** the time of day. Fitted to the recording of a whole console day, the sky
+went from 20.7 to 2.1 of 255 away on average. Sparkles are smooth above 60 fps. Numbers
+and method in `WAVE.md`.
+
+**The options panel** over a game: a long title now stops at its edge, and the art behind
+it is dimmed so the options can be read.
+
+**Gone:** the two older waves and their shaders, `wave-color`, `spline-gradient-style`.
+
+**Checked:** `tests/wave-test.py` (new) passes, and fails when given the wrong month.
+Not checked: the sparkles against a real console.
+
 ## 2026-12-24, night — XMB Phoenix
 
 The project has its own name and is one repository: the engine moved into `engine/`,

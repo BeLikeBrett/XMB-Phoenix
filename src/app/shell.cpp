@@ -42,7 +42,9 @@ module;
 
 // gettext
 #include <libintl.h>
+#include <cstdlib>
 #include <ctime>
+#include <sstream>
 #include <SDL2/SDL_mouse.h>
 
 #include <glm/vec2.hpp>
@@ -134,8 +136,7 @@ namespace app
         font_render = std::make_unique<font_renderer>(config::CONFIG.fontPath.string(), 32, device, allocator, win->swapchainExtent, win->gpuFeatures);
         image_render = std::make_unique<image_renderer>(device, win->swapchainExtent, win->gpuFeatures);
         simple_render = std::make_unique<simple_renderer>(device, allocator, win->swapchainExtent, win->gpuFeatures);
-        wave_render = std::make_unique<render::wave_renderer>(device, allocator, win->swapchainExtent);
-        spline_render = std::make_unique<render::spline_renderer>(device, allocator, win->swapchainExtent);
+        wave_render = std::make_unique<render::console_wave_renderer>(device, allocator);
 
         {
             std::array<vk::AttachmentDescription, 2> attachments = {
@@ -222,8 +223,7 @@ namespace app
         add_task(font_render->preload(loader, {shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get(), nullptr, 0x20, 0x1ff));
         image_render->preload({backgroundRenderPass.get(), shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         simple_render->preload({shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
-        wave_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
-        spline_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
+        wave_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->swapchainFormat.format, win->pipelineCache.get());
 
         if(config::CONFIG.backgroundType == config::config::background_type::image) {
             backgroundTexture = std::make_unique<texture>(device, allocator);
@@ -653,8 +653,7 @@ namespace app
             font_render->prepare(0);
             image_render->prepare(0);
             simple_render->prepare(0);
-            wave_render->prepare(0);
-            spline_render->prepare(0);
+            wave_render->prepare(0, {});
             if(video_render) {
                 video_render->prepare(0);
             }
@@ -820,8 +819,7 @@ namespace app
         font_render->prepare(swapchainViews.size());
         image_render->prepare(swapchainViews.size());
         simple_render->prepare(swapchainViews.size());
-        wave_render->prepare(swapchainViews.size());
-        spline_render->prepare(swapchainViews.size());
+        wave_render->prepare(swapchainViews.size(), win->swapchainExtent);
         if(video_render) {
             video_render->prepare(swapchainViews.size());
         }
@@ -864,6 +862,38 @@ namespace app
         }
     }
 
+    /* What the wave should look like now. The console follows the calendar and
+     * the clock: a palette a month, and the light of the hour. */
+    render::console_wave_input shell::wave_moment() const
+    {
+        render::console_wave_input in;
+        const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+        std::tm local{};
+        localtime_r(&now, &local);
+        in.month = local.tm_mon + 1;
+        in.day = local.tm_mday;
+        in.hour = static_cast<float>(local.tm_hour) + static_cast<float>(local.tm_min)/60.0f + static_cast<float>(local.tm_sec)/3600.0f;
+        in.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - shader_time_zero).count();
+        /* "month day hour [seconds the wave has run]", for tests and for
+         * comparing with a recording. */
+        if(static const char* fixed = std::getenv("PHOENIX_WAVE_TIME"); fixed) {
+            double already = 0.0;
+            std::istringstream(fixed) >> in.month >> in.day >> in.hour >> already;
+            in.month = std::clamp(in.month, 1, 12);
+            in.day = std::clamp(in.day, 1, 31);
+            in.hour = std::clamp(in.hour, 0.0f, 23.999f);
+            in.seconds += already;
+            if(static bool run = false; !run) {
+                run = true;
+                wave_render->run_ahead(in, already);
+            }
+        }
+        in.sparkles = config::CONFIG.backgroundType == config::config::background_type::original;
+        in.custom_colour = !config::CONFIG.themeOriginalColour;
+        in.colour = config::CONFIG.themeCustomColour;
+        return in;
+    }
+
     void shell::render(int frame, vk::Semaphore imageAvailable, vk::Semaphore renderFinished, vk::Fence fence)
     {
         tick();
@@ -897,6 +927,16 @@ namespace app
             /* Outside the render pass: this is a transfer. */
             video_render->upload(commandBuffer, frame);
         }
+        const auto backgroundType = config::CONFIG.backgroundType;
+        /* The wave also stands in for a recording until its first frame arrives,
+         * and for good if the file turns out to be unusable. */
+        const bool draw_wave = !ingame_mode && !background_hidden && (
+            backgroundType == config::config::background_type::original ||
+            backgroundType == config::config::background_type::classic ||
+            (backgroundType == config::config::background_type::video && !(video_render && video_render->showing())));
+        if(draw_wave) {
+            wave_render->prerender(commandBuffer, frame, wave_moment());
+        }
         for(auto& overlay : std::views::reverse(overlays)) {
             overlay->prerender(commandBuffer, frame, this);
         }
@@ -923,39 +963,11 @@ namespace app
             commandBuffer.setScissor(0, scissor);
 
             if(!ingame_mode && !background_hidden) {
-                auto backgroundType = config::CONFIG.backgroundType;
-                if(backgroundType == config::config::background_type::video &&
-                   !(video_render && video_render->showing()))
-                {
-                    /* Until the first decoded frame arrives -- and for good, if
-                     * the file turns out to be unusable -- the spline stands in,
-                     * so the shell never boots to an empty screen. */
-                    backgroundType = config::config::background_type::spline;
+                if(draw_wave) {
+                    wave_render->render(commandBuffer, backgroundRenderPass.get());
                 }
-
-                if(backgroundType == config::config::background_type::video) {
+                else if(backgroundType == config::config::background_type::video) {
                     video_render->render(commandBuffer, backgroundRenderPass.get());
-                }
-                else if(backgroundType == config::config::background_type::spline) {
-                    float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
-                    /* The console picks its gradient by month, and swaps to a
-                     * darker variant after dark, so this follows local time. */
-                    const auto now_t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-                    std::tm local{};
-                    localtime_r(&now_t, &local);
-                    const bool night = local.tm_hour < 6 || local.tm_hour >= 18;
-                    const auto style =
-                        config::CONFIG.splineGradientStyle == "original"
-                            ? render::ps3::gradient_style::original
-                        : config::CONFIG.splineGradientStyle == "monthly"
-                            ? render::ps3::gradient_style::monthly
-                            : render::ps3::gradient_style::classic;
-                    spline_render->render(commandBuffer, backgroundRenderPass.get(),
-                        local.tm_mon + 1, night, brightness, seconds, style);
-                }
-                else if(backgroundType == config::config::background_type::wave) {
-                    wave_render->waveColor = baseThemeColour; // PS3 look: wave uses base, brightness on background only
-                    wave_render->render(commandBuffer, frame, backgroundRenderPass.get());
                 }
                 else if(backgroundType == config::config::background_type::image) {
                     if(backgroundTexture) {
@@ -2393,6 +2405,13 @@ namespace app
          */
         if(event.action != action::none) {
             note_activity();
+            switch(event.action) {
+                case action::left:  wave_render->stir(-1.0f, 0.0f); break;
+                case action::right: wave_render->stir(1.0f, 0.0f); break;
+                case action::up:    wave_render->stir(0.0f, 1.0f); break;
+                case action::down:  wave_render->stir(0.0f, -1.0f); break;
+                default: break;
+            }
         }
 
         for(int i=static_cast<int>(overlays.size())-1; i >= 0; i--) {

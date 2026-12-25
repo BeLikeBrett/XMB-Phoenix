@@ -18,9 +18,12 @@ KEYS = {"left": "80 1073741904", "right": "79 1073741903", "down": "81 107374190
         "ok": "40 13", "back": "41 27", "options": "43 9"}
 # The columns in order, starting on the first
 SETTINGS, NETWORK, GAME, FRIENDS = 1, 6, 5, 8
+# "month day hour seconds" for the background, where it is not the usual one
+WAVE = {"friends": "7 10 13 200", "keyboard": "6 20 12 120", "message": "11 20 11 60"}
 # name: (arguments, steps); a number waits that many seconds
 SHOTS = {
     "game": ([], ["right"] * GAME + [2, "down", 0.6, "down", 4]),
+    "wave": (["--background-only"], [2]),
     "game-first": ([], ["right"] * GAME + [4]),
     "game-options": ([], ["right"] * GAME + [2, "down", 0.6, "down", 3, "options", 2]),
     "settings": ([], ["right"] * SETTINGS + [1, "down", "down", "down", 2]),
@@ -63,7 +66,7 @@ def shoot(name, args, steps, build, out, box):
         "PATH": f"{home / 'bin'}:/usr/bin:/bin", "HOME": str(home), "XDG_CONFIG_HOME": str(home / "cfg"),
         "XDG_CACHE_HOME": str(home / "cache"), "XDG_DATA_HOME": str(home / "data"),
         "PHOENIX_ASSET_DIR": str(share), "PHOENIX_LOCALE_DIR": str(build / "locales"),
-        "PHOENIX_NO_ART_DOWNLOAD": "1", "SDL_AUDIODRIVER": "dummy", "DREAMRENDER_HEADLESS": "1",
+        "PHOENIX_NO_ART_DOWNLOAD": "1", "PHOENIX_WAVE_TIME": WAVE.get(name, "8 15 16.5 90"), "SDL_AUDIODRIVER": "dummy", "DREAMRENDER_HEADLESS": "1",
         "DREAMRENDER_HEADLESS_OUTPUT_DIR": str(home / "frames"), "DREAMRENDER_HEADLESS_OUTPUT_QUALITY": "95"}
     with open(home / "log", "wb") as log:
         p = subprocess.Popen([str(build / "xmb-phoenix.bin"), "--width", "1920", "--height", "1080", *args], cwd=build,

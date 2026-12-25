@@ -216,10 +216,10 @@ namespace menu {
         std::string enum_setting(const std::string& key) {
             if(key == "background-type") {
                 switch(config::CONFIG.backgroundType) {
-                    case config::config::background_type::wave:     return "wave";
+                    case config::config::background_type::original: return "original";
+                    case config::config::background_type::classic:  return "classic";
                     case config::config::background_type::color:    return "color";
                     case config::config::background_type::image:    return "image";
-                    case config::config::background_type::spline:   return "spline";
                     case config::config::background_type::video:    return "video";
                 }
             } else if(key == "language") {
@@ -448,10 +448,9 @@ namespace menu {
     }
 
     namespace {
-        /* "Colour" repaints the Classic wave and nothing else -- Original plays
-         * the console's own recording, which carries its own palette -- so the
-         * entry is hidden unless Classic is the background in use. It is the
-         * last entry, so hiding it is simply a shorter count. */
+        /* "Colour" repaints the wave, so it is hidden when a picture or a
+         * recording is the background. It is the last entry, so hiding it is
+         * simply a shorter count. */
         class theme_settings_menu : public simple_menu {
             public:
                 using simple_menu::simple_menu;
@@ -468,7 +467,8 @@ namespace menu {
                 }
             private:
                 static bool colour_applies() {
-                    return config::CONFIG.backgroundType == config::config::background_type::wave;
+                    using type = config::config::background_type;
+                    return config::CONFIG.backgroundType == type::original || config::CONFIG.backgroundType == type::classic;
                 }
         };
     }
@@ -561,17 +561,9 @@ namespace menu {
 
         entries.push_back(make_simple<theme_settings_menu>("Theme Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
             std::array{
-                /* The recording we play back is the console's *Classic* theme:
-                 * the same waves as Original but without its sparkle particles.
-                 * It was labelled "Original (PS3)" here, which meant picking
-                 * "Classic" gave the procedural shader instead of the footage.
-                 *
-                 * Original is not offered because we have no Original capture.
-                 * The "wave" background type still exists and still works from
-                 * the config; it is only kept out of this list. Put both back
-                 * when there is Original footage to point at. */
-                entry_enum(loader, xmb, "Background Type"_(), "Type of background to use"_(), "background-type", std::array{
-                    std::pair{"video", "Classic"_()},
+                entry_enum(loader, xmb, "Theme"_(), "Original has sparkles drifting over the wave, Classic does not."_(), "background-type", std::array{
+                    std::pair{"original", "Original"_()},
+                    std::pair{"classic", "Classic"_()},
                 }),
                 // XMB colour (PS3 Original or custom palette)
                 std::unique_ptr<action_menu_entry>{make_simple<option_menu_entry>("Colour"_(), asset_dir/"icons/icon_settings_generic.png", loader,

@@ -107,6 +107,7 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `tests/layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
 | `tests/overlay-test.py` | The in-game overlay, end to end, in a private headless sway with a made-up pad: opens, takes the pad, gives it back, quits a pretend game. About 35 s, never touches the live desktop. **Run this after touching `src/overlay.cpp`, `src/session.cpp` or the surface code.** Set `PHOENIX_TEST_OUT_DIR` to keep the log and pictures. |
 | `tests/media-columns-test.py` | Photo, Music and Video on files it makes with known colours: play, end, broken file, folders, huge photo, empty folder. **Run this after touching `src/programs/` or `files_menu.cpp`.** |
+| `tests/wave-test.py` | The background against colours recorded from a real console at eight hours of the day, sparkles on and off, and that it moves. **Run this after touching anything in `src/render`.** |
 | `tests/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
 | `tests/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
 | `tests/game-boot-test.py` | Starting a game: black, the game, and back. |
@@ -273,9 +274,9 @@ afternoon; `tests/osk-layout-test.py` has them both handled.
 
 2. **Do not drive the UI on the video background.** Decoding the 4K day-cycle
    puts the headless shell at **~2 FPS**, so even correct input lands frames apart
-   and the repeat fires anyway. On the spline background it renders at **~245 FPS**.
+   and the repeat fires anyway. On the old spline background it renders at **~245 FPS**.
    Point `PHOENIX_CONFIG` at a copy of `config.json` with
-   `"background-type": "spline"`.
+   `"background-type": "original"`.
 
 Also: `stdbuf -o0` the driver script. A script piped into the shell has a
 **fully buffered** stdout, so without it every keypress flushes in one burst when

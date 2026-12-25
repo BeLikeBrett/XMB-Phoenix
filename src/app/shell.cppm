@@ -101,6 +101,7 @@ namespace app
             /* Brings up the video background if the config asks for one and it
              * is not running yet. Cheap and idempotent. */
             void ensure_video_background();
+            [[nodiscard]] render::console_wave_input wave_moment() const;
             /* Starts or stops the looping background ambience to match the
              * config. Safe to call when there is no ambience file. `fade` eases
              * it in rather than dropping it in at volume — the boot splash
@@ -757,8 +758,7 @@ namespace app
             std::unique_ptr<font_renderer> font_render;
             std::unique_ptr<image_renderer> image_render;
             std::unique_ptr<simple_renderer> simple_render;
-            std::unique_ptr<render::wave_renderer> wave_render;
-            std::unique_ptr<render::spline_renderer> spline_render;
+            std::unique_ptr<render::console_wave_renderer> wave_render;
             std::unique_ptr<render::video_background> video_render;
 
             vk::UniqueRenderPass backgroundRenderPass, shellRenderPass;

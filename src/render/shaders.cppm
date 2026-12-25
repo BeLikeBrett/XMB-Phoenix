@@ -36,31 +36,55 @@ namespace upsample {
     vk::UniqueShaderModule comp(vk::Device device);
 }
 
-namespace wave_renderer {
-    vk::UniqueShaderModule vert(vk::Device device);
-    vk::UniqueShaderModule frag(vk::Device device);
-}
-
 /* One triangle that covers the screen, shared by every background. */
 namespace fullscreen {
     vk::UniqueShaderModule vert(vk::Device device);
-}
-
-namespace spline_bg {
-    vk::UniqueShaderModule frag(vk::Device device);
 }
 
 namespace video_bg {
     vk::UniqueShaderModule frag(vk::Device device);
 }
 
-namespace spline_wave {
+/* The console's own background, pass by pass; see console_wave_renderer.cppm. */
+namespace console_fullscreen {
+    vk::UniqueShaderModule vert(vk::Device device);
+}
+
+namespace console_bg {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_ribbon {
     vk::UniqueShaderModule vert(vk::Device device);
     vk::UniqueShaderModule frag(vk::Device device);
 }
 
-namespace spline_particles {
+namespace console_composite {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_glare_pre {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_glare_blur {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_glare_acc {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_present {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_particles {
     vk::UniqueShaderModule vert(vk::Device device);
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
+namespace console_out {
     vk::UniqueShaderModule frag(vk::Device device);
 }
 

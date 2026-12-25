@@ -32,10 +32,11 @@ def run(tmp, name, layout, script, plain=False):
     (out/"layout.json").write_text(json.dumps(layout))
     # Never the real friends helper: connecting signs in to a real account.
     config = {"friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "render": {"background-blur": False}}
+    config["shell"] = {"background-type": "classic"}
     if plain:
         config["shell"] = {"background-type": "color", "background-color": "#202840"}
     (out/"cfg/xmb-phoenix/config.json").write_text(json.dumps(config))
-    env = dict(os.environ, XDG_CONFIG_HOME=str(out/"cfg"), PHOENIX_LAYOUT=str(out/"layout.json"),
+    env = dict(os.environ, XDG_CONFIG_HOME=str(out/"cfg"), PHOENIX_LAYOUT=str(out/"layout.json"), PHOENIX_WAVE_TIME="8 15 12 60",
         PHOENIX_ASSET_DIR=str(BUILD/"share/xmb-phoenix"), PHOENIX_LOCALE_DIR=str(BUILD/"locales"),
         DREAMRENDER_HEADLESS="1", DREAMRENDER_HEADLESS_OUTPUT_DIR=str(out/"frames"))
     with open(out/"log", "w") as log:
@@ -86,7 +87,7 @@ def near(frames, when):
 
 def sharpness(path):
     """How hard the wave's edges are, away from anything drawn over it."""
-    band = grey(path)[330:560, 700:840]
+    band = grey(path)[280:560, 860:1270]
     return float(np.percentile(np.abs(np.diff(band, axis=0)), 99))
 
 

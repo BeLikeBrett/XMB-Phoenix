@@ -20,8 +20,6 @@ module;
 
 export module phoenix.render;
 
-export import :wave_renderer;
-export import :ps3_spline;
-export import :spline_renderer;
+export import :console_wave_renderer;
 export import :video_background;
 export import :shaders;

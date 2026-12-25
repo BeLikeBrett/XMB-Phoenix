@@ -103,6 +103,7 @@ class main_menu : public action_receiver {
          */
         static constexpr float backdrop_scrim = 0.42f;
         static constexpr float backdrop_scrim_right = 0.16f;
+        static constexpr float backdrop_scrim_panel = 0.72f;
         static constexpr float backdrop_light_none = 0.22f;
         static constexpr float backdrop_light_full = 0.45f;
         void render_submenu(dreamrender::gui_renderer& renderer, time_point now);

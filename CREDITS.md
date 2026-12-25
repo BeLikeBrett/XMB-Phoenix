@@ -18,9 +18,8 @@ Their full history is kept in this repository's git log.
 
 | Project | Licence | Used for |
 | --- | --- | --- |
-| [PlayStation-3-XMB](https://github.com/linkev/PlayStation-3-XMB) by Mart | MIT | The spline wave and the monthly colours |
-| [XMB shader on Shadertoy](https://www.shadertoy.com/view/7slcWj), by way of [Doprez's version](https://gist.github.com/Doprez/a216881a4db49e2e327258b531e706d2) | see links | The ribbon's falloff |
-| [RetroArch](https://github.com/libretro/RetroArch) | GPL-3.0 | `shaders/wave.vert` and `shaders/wave.frag`, from its ribbon pipeline |
+| [OpenXMB 0.4.2](https://github.com/phenom64/OpenXMB) by Kavish Krishnakumar, Syndromatic Ltd | GPL-3.0 | The background: `src/render/wave`, `shaders/console_*` and the passes in `console_wave_renderer.cppm`. A remarkable piece of work on the console's own maths. What we changed is in `docs/WAVE.md` |
+| [PlayStation-3-XMB](https://github.com/linkev/PlayStation-3-XMB) by Mart | MIT | The monthly colours |
 | [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols) | MIT-style | The layer-shell protocol file |
 
 ## Libraries

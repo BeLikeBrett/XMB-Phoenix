@@ -1,7 +1,11 @@
+#version 450
+
 /* This file is a part of the OpenXMB desktop experience project.
  * Copyright (C) 2025-2026 Syndromatic Ltd. All rights reserved
+ * Designed by Kavish Krishnakumar in Manchester.
  *
- * Sparkle particles, ported from linkev/PlayStation-3-XMB (MIT).
+ * Taken over into XMB Phoenix in December 2026 from OpenXMB 0.4.2-beta.4.2
+ * (https://github.com/phenom64/OpenXMB), where it is called the firmware wave.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,28 +21,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#version 450
+layout(location = 0) in vec2 in_uv;
+layout(location = 0) out vec4 out_color;
+
+layout(set = 0, binding = 0) uniform sampler2D u_Mip;
 
 layout(push_constant) uniform Push {
-  vec4 params;   // time, flowSpeed, ratio, opacity
-  vec4 params2;  // sizeBase, sizeVar, pad, pad
+    vec4 params; // x=weight, y=0, z=0, w=0
 } pc;
 
-layout(location = 0) in float vAlpha;
-layout(location = 0) out vec4 FragColor;
-
 void main() {
-  float particleOpacity = pc.params.w;
-
-  /* Round the square point sprite off into a soft dot. */
-  vec2 c = gl_PointCoord * 2.0 - 1.0;
-  float d = dot(c, c);
-  if(d > 1.0) discard;
-
-  float sparkle = (1.0 - d) * (1.0 - d);
-  float a = vAlpha * particleOpacity * sparkle;
-
-  /* Additive: the blend is ONE/ONE, so the colour carries the intensity and
-   * alpha is unused. */
-  FragColor = vec4(vec3(clamp(a, 0.0, 1.0)), 1.0);
+    out_color = vec4(texture(u_Mip, in_uv).rgb * pc.params.x, 0.0);
 }

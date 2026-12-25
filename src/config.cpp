@@ -372,9 +372,6 @@ void config::load_from_json() {
                 setBackgroundColor(shell["background-color"].get<std::string>());
             }
             
-            if (shell.contains("wave-color")) {
-                setWaveColor(shell["wave-color"].get<std::string>());
-            }
             
             if (shell.contains("background-type")) {
                 setBackgroundType(shell["background-type"].get<std::string>());
@@ -436,13 +433,6 @@ void config::load_from_json() {
             if (shell.contains("theme-colour-mode")) {
                 std::string m = shell["theme-colour-mode"].get<std::string>();
                 setThemeOriginalColour(m == "original");
-            }
-            if (shell.contains("spline-gradient-style")) {
-                std::string g = shell["spline-gradient-style"].get<std::string>();
-                /* Classic is the only look the fork ships now (by request,
-                 * 2026-08-12); the others are kept parseable so an old config
-                 * still loads rather than being rejected. */
-                splineGradientStyle = (g == "monthly" || g == "original") ? g : "classic";
             }
             if (shell.contains("theme-custom-colour")) {
                 setThemeCustomColour(shell["theme-custom-colour"].get<std::string>());
@@ -627,13 +617,11 @@ void config::save_to_json() {
         // Shell settings
         config["shell"]["background-color"] = colour_to_hex(backgroundColor);
         
-        config["shell"]["wave-color"] = colour_to_hex(waveColor);
-        
         switch (backgroundType) {
-            case background_type::wave: config["shell"]["background-type"] = "wave"; break;
+            case background_type::original: config["shell"]["background-type"] = "original"; break;
+            case background_type::classic: config["shell"]["background-type"] = "classic"; break;
             case background_type::color: config["shell"]["background-type"] = "color"; break;
             case background_type::image: config["shell"]["background-type"] = "image"; break;
-            case background_type::spline: config["shell"]["background-type"] = "spline"; break;
             case background_type::video: config["shell"]["background-type"] = "video"; break;
         }
         
@@ -662,7 +650,6 @@ void config::save_to_json() {
         
         // Theme/colour scheme
         config["shell"]["theme-colour-mode"] = themeOriginalColour ? "original" : "custom";
-        config["shell"]["spline-gradient-style"] = splineGradientStyle;
         config["shell"]["theme-custom-colour"] = colour_to_hex(themeCustomColour);
         config["shell"]["theme-month-colours"] = themeMonthColourStrings;
         config["shell"]["theme-month-time-colours"] = themeMonthTimeColourStrings;
@@ -819,31 +806,32 @@ void config::setBackgroundType(background_type type) {
         return;
     }
     backgroundType = type;
-    std::string value = "wave";
+    std::string value;
     switch(backgroundType) {
-        case background_type::wave: value = "wave"; break;
+        case background_type::original: value = "original"; break;
+        case background_type::classic: value = "classic"; break;
         case background_type::color: value = "color"; break;
         case background_type::image: value = "image"; break;
-        case background_type::spline: value = "spline"; break;
         case background_type::video: value = "video"; break;
     }
     notifyCallbacks("background-type", value);
 }
 
 void config::setBackgroundType(std::string_view type) {
-    if(type == "wave") {
-        setBackgroundType(background_type::wave);
+    /* "spline" and "wave" are what these were called before the live wave. */
+    if(type == "original" || type == "spline") {
+        setBackgroundType(background_type::original);
+    } else if(type == "classic" || type == "wave") {
+        setBackgroundType(background_type::classic);
     } else if(type == "color") {
         setBackgroundType(background_type::color);
     } else if(type == "image") {
         setBackgroundType(background_type::image);
-    } else if(type == "spline") {
-        setBackgroundType(background_type::spline);
     } else if(type == "video") {
         setBackgroundType(background_type::video);
     } else {
         spdlog::error("Ignoring invalid background-type: {}", type);
-        setBackgroundType(background_type::spline);
+        setBackgroundType(background_type::original);
     }
 }
 
@@ -896,27 +884,6 @@ void config::setBackgroundColor(std::string_view hex) {
 
 void config::setBackgroundColor(const std::string& hex) {
     setBackgroundColor(std::string_view(hex));
-}
-
-void config::setWaveColor(glm::vec3 color) {
-    if(colour_equal(waveColor, color)) {
-        return;
-    }
-    waveColor = color;
-    notifyCallbacks("wave-color", colour_to_hex(waveColor));
-}
-
-void config::setWaveColor(std::string_view hex) {
-    auto color = parse_hex_colour(hex);
-    if(!color) {
-        spdlog::error("Invalid hex color: {}", hex);
-        return;
-    }
-    setWaveColor(*color);
-}
-
-void config::setWaveColor(const std::string& hex) {
-    setWaveColor(std::string_view(hex));
 }
 
 void config::setThemeOriginalColour(bool original) {

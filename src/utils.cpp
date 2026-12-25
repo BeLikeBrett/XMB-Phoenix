@@ -373,10 +373,7 @@ namespace utils {
         float minute_frac = std::clamp(static_cast<float>(lt.tm_min) / 60.0f, 0.0f, 1.0f);
         float fallback_brightness = xmb_hour_brightness(lt.tm_hour, minute_frac);
 
-        /* The custom palette belongs to Classic. Original plays back the
-         * console's own background, which carries the colour of the hour in
-         * the recording itself, so a custom colour there would fight it and
-         * the Colour setting is hidden. */
+        /* A recording carries its own colours, so a custom one would fight it. */
         const bool custom_colour = !config::CONFIG.themeOriginalColour &&
             config::CONFIG.backgroundType != config::config::background_type::video;
 

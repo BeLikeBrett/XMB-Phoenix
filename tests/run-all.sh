@@ -18,6 +18,7 @@ jobs=(
     "game-boot python3 tests/game-boot-test.py"
     "media-columns python3 tests/media-columns-test.py"
     "overlay python3 tests/overlay-test.py"
+    "wave python3 tests/wave-test.py $PHOENIX_BUILD_DIR"
     "browser python3 tests/browser-test.py $PHOENIX_BUILD_DIR"
     "transition python3 tests/transition-test.py $PHOENIX_BUILD_DIR"
     "files-shrink bash tests/files-menu-shrink-test.sh"

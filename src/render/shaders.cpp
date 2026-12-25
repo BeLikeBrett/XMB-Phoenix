@@ -78,28 +78,6 @@ namespace upsample {
     }
 }
 
-namespace wave_renderer {
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wc23-extensions"
-    constexpr char vert_array[] = {
-    #embed "shaders/wave.vert.spv"
-    };
-    constexpr char frag_array[] = {
-    #embed "shaders/wave.frag.spv"
-    };
-    #pragma clang diagnostic pop
-
-    constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
-    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
-
-    vk::UniqueShaderModule vert(vk::Device device) {
-        return dreamrender::createShader(device, vert_shader);
-    }
-    vk::UniqueShaderModule frag(vk::Device device) {
-        return dreamrender::createShader(device, frag_shader);
-    }
-}
-
 namespace fullscreen {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wc23-extensions"
@@ -111,19 +89,6 @@ namespace fullscreen {
     constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
 
     vk::UniqueShaderModule vert(vk::Device device) { return dreamrender::createShader(device, vert_shader); }
-}
-
-namespace spline_bg {
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wc23-extensions"
-    constexpr char frag_array[] = {
-    #embed "shaders/spline_bg.frag.spv"
-    };
-    #pragma clang diagnostic pop
-
-    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
-
-    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
 }
 
 namespace video_bg {
@@ -139,40 +104,168 @@ namespace video_bg {
     vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
 }
 
-namespace spline_wave {
+namespace console_fullscreen {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wc23-extensions"
     constexpr char vert_array[] = {
-    #embed "shaders/spline_wave.vert.spv"
-    };
-    constexpr char frag_array[] = {
-    #embed "shaders/spline_wave.frag.spv"
+    #embed "shaders/console_fullscreen.vert.spv"
     };
     #pragma clang diagnostic pop
 
     constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
-    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
 
-    vk::UniqueShaderModule vert(vk::Device device) { return dreamrender::createShader(device, vert_shader); }
-    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
+    vk::UniqueShaderModule vert(vk::Device device) {
+        return dreamrender::createShader(device, vert_shader);
+    }
 }
 
-namespace spline_particles {
+namespace console_bg {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_bg.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_ribbon {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wc23-extensions"
     constexpr char vert_array[] = {
-    #embed "shaders/spline_particles.vert.spv"
+    #embed "shaders/console_ribbon.vert.spv"
     };
     constexpr char frag_array[] = {
-    #embed "shaders/spline_particles.frag.spv"
+    #embed "shaders/console_ribbon.frag.spv"
     };
     #pragma clang diagnostic pop
 
     constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
     constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
 
-    vk::UniqueShaderModule vert(vk::Device device) { return dreamrender::createShader(device, vert_shader); }
-    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
+    vk::UniqueShaderModule vert(vk::Device device) {
+        return dreamrender::createShader(device, vert_shader);
+    }
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_composite {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_composite.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_glare_pre {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_glare_pre.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_glare_blur {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_glare_blur.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_glare_acc {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_glare_acc.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_present {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_present.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_particles {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char vert_array[] = {
+    #embed "shaders/console_particles.vert.spv"
+    };
+    constexpr char frag_array[] = {
+    #embed "shaders/console_particles.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule vert(vk::Device device) {
+        return dreamrender::createShader(device, vert_shader);
+    }
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
+}
+
+namespace console_out {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/console_out.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) {
+        return dreamrender::createShader(device, frag_shader);
+    }
 }
 
 }

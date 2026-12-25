@@ -53,13 +53,13 @@ export namespace config
             config();
 
             enum class background_type {
-                wave, color, image,
-                /* The PS3's own background: per-month gradient plus the spline
-                 * wave. See src/render/ps3_spline.cppm. */
-                spline,
-                /* The console's background played back from a recording of it.
-                 * See src/render/components/video_background.cppm. */
-                video
+                /* The console's two looks: the live wave with its sparkles, and
+                 * the same wave without. See docs/WAVE.md. */
+                original,
+                classic,
+                color,
+                image,
+                video,      // a recording; see src/render/components/video_background.cppm
             };
 
             std::filesystem::path exe_directory = std::filesystem::canonical("/proc/self/exe").parent_path();
@@ -110,10 +110,7 @@ export namespace config
             bool iconGlassRefraction = true;
 
             std::filesystem::path   fontPath;
-            background_type			backgroundType = background_type::spline;
-            /* "monthly" follows current firmware, whose gradient changes with
-             * the month; "original" is the dark launch-era background. */
-            std::string             splineGradientStyle = "classic";
+            background_type			backgroundType = background_type::original;
             glm::vec3               backgroundColor{};
             std::filesystem::path   backgroundImage;
             /* Read once at startup, when background-type is "video". */
@@ -129,7 +126,6 @@ export namespace config
              * anything soft is soft in the file; sharpening here costs no
              * encode generation and can be retuned live. */
             float                   backgroundVideoSharpness = 0.0f;
-            glm::vec3               waveColor{};
             std::string             dateTimeFormat = constants::fallback_datetime_format;
             double                  dateTimeOffset = 0.0;
             std::string             language;
@@ -232,9 +228,6 @@ export namespace config
             void setBackgroundColor(glm::vec3 color);
             void setBackgroundColor(std::string_view hex);
             void setBackgroundColor(const std::string& hex);
-            void setWaveColor(glm::vec3 color);
-            void setWaveColor(std::string_view hex);
-            void setWaveColor(const std::string& hex);
             void setThemeOriginalColour(bool original);
             void setThemeCustomColour(glm::vec3 color);
             void setThemeCustomColour(std::string_view hex);

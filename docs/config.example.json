@@ -1,8 +1,7 @@
 {
   "shell": {
     "background-color": "#1e1e1e",
-    "wave-color": "#ffffff",
-    "background-type": "spline",
+    "background-type": "original",
     "background-image": "",
     "background-video": "",
     "background-video-rect": [
