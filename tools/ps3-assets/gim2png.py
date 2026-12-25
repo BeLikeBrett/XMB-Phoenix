@@ -160,8 +160,24 @@ def decode(path):
         # Compressed textures are stored as whole 4x4 blocks, so the stored
         # image is rounded up and cropped back to the real size.
         blocks = ((width + 3) // 4) * ((height + 3) // 4)
-        payload = data[image["pixels_at"]:
-                       image["pixels_at"] + blocks * DXT_BLOCK_BYTES[fmt]]
+        need = blocks * DXT_BLOCK_BYTES[fmt]
+        start = image["pixels_at"]
+
+        # **The header's own offset points one block early.** Across all 388
+        # DXT5 textures in the explore_category_* dumps, the file is exactly one
+        # block longer than `pixels_at` plus the blocks the image needs -- never
+        # zero, never two -- and reading from `pixels_at` rolls every image one
+        # block (4 px) to the right, wrapping the last column of each row round
+        # to the front. That wrap is visible: it is the sliver that made a status
+        # badge look like two badges crammed together. Anchoring the payload to
+        # the *end* of the data instead of its stated start fixes it without
+        # having to guess which field is lying, and it is a no-op for a file that
+        # has no slack.
+        slack = len(data) - start - need
+        if 0 < slack <= DXT_BLOCK_BYTES[fmt]:
+            start += slack
+
+        payload = data[start:start + need]
         out = decode_dxt(payload, fmt, (width + 3) // 4 * 4, (height + 3) // 4 * 4)
         return out.crop((0, 0, width, height)), FORMAT_NAMES[fmt], False
 
@@ -172,7 +188,23 @@ def decode(path):
     row_pixels = ((width * bpp // 8 + align - 1) // align) * align * 8 // bpp
     row_bytes = row_pixels * bpp // 8
 
-    raw = data[image["pixels_at"]:image["pixels_at"] + row_bytes * height]
+    # **The header's stated offset is early here too**, exactly as it is for the
+    # DXT textures above, and by the same one-alignment-unit amount. Every
+    # uncompressed GIM in the OSK dumps is 16 bytes longer than `pixels_at` plus
+    # the rows it needs, and reading from `pixels_at` rolls each row left by
+    # 16/bytes-per-pixel columns, wrapping what falls off round to the far side.
+    #
+    # It is visible on the small textures and was mistaken for bad art twice:
+    # `MODE_GUIDE_ALPHABET` is 29 px wide on a 32 px pitch, so 16 bytes is a
+    # *half-row* shift and its "a" came out as two fragments at opposite edges
+    # (§7.5i blamed the extraction, correctly, but stopped at "broken").
+    # `EN_LABEL_MODE` is 140 on a 144 pitch and lost its final "e" the same way.
+    # Anchoring to the end of the data recovers both.
+    start = image["pixels_at"]
+    slack = len(data) - start - row_bytes * height
+    if 0 < slack <= align:
+        start += slack
+    raw = data[start:start + row_bytes * height]
     if len(raw) < row_bytes * height:
         raw = raw + bytes(row_bytes * height - len(raw))
     if image["swizzled"]:
@@ -189,6 +221,17 @@ def decode(path):
             for x in range(width):
                 value, = struct.unpack_from(code, raw, base + x * step)
                 pixels[x, y] = unpack_pixel(fmt, value)
+    elif fmt == INDEX8 and palette is None:
+        # The OSK panels store their key legends as INDEX8 with **no palette
+        # chunk at all**, and the pixel data runs exactly to EOF. These are not
+        # broken: they are 8-bit alpha masks for white ink, which is how every
+        # key label, pad-button legend and mode indicator on the on-screen
+        # keyboard is stored. The plugin tints them at draw time, which is why
+        # the same LABEL_* texture can appear in any colour.
+        for y in range(height):
+            base = y * row_bytes
+            for x in range(width):
+                pixels[x, y] = (255, 255, 255, raw[base + x])
     elif fmt in (INDEX4, INDEX8):
         if palette is None:
             raise ValueError("indexed image with no palette")

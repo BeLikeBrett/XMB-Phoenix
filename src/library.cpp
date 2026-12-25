@@ -350,14 +350,70 @@ void resolve_steam_art(const std::filesystem::path& root, std::uint64_t appid, g
         return std::filesystem::exists(candidate, ec) ? candidate : std::filesystem::path{};
     };
 
+    /*
+     * Steam has moved this twice. The oldest layout is a flat
+     * `librarycache/<appid>_header.jpg`; then it became
+     * `librarycache/<appid>/header.jpg`; and the current client nests art one
+     * level deeper still, under a per-asset hash:
+     *
+     *     librarycache/<appid>/<40-hex-hash>/library_header.jpg
+     *
+     * Only the first two were being checked, so on this machine every title
+     * Steam had re-cached came back with no banner at all and fell through to
+     * portrait art. Rather than keep bolting on paths, look one level down for
+     * a known filename -- the directories are one per asset and tiny.
+     */
+    const auto find_nested = [&](std::string_view name) -> std::filesystem::path {
+        if(!std::filesystem::is_directory(dir, ec)) {
+            return {};
+        }
+        for(const auto& sub : std::filesystem::directory_iterator(dir, ec)) {
+            if(!sub.is_directory()) {
+                continue;
+            }
+            auto candidate = sub.path() / name;
+            if(std::filesystem::exists(candidate, ec)) {
+                return candidate;
+            }
+        }
+        return {};
+    };
+
     g.cover = pick(dir / "library_600x900.jpg");
     if(g.cover.empty()) {
         g.cover = pick(cache / (std::to_string(appid) + "_library_600x900.jpg"));
     }
+    if(g.cover.empty()) {
+        g.cover = find_nested("library_capsule.jpg");
+    }
 
-    g.banner = pick(dir / "header.jpg");
+    /*
+     * **The backdrop, kept separate from the tile.** `library_hero.jpg` is the
+     * PS3's `PIC1.PNG` in all but name — the image the console throws behind the
+     * whole screen while a title is highlighted. It used to be reachable only as
+     * a last-resort *tile*, which is the wrong job for a 1920x620 image; now it
+     * has its own field and the tile fallback is below.
+     */
+    g.hero = find_nested("library_hero.jpg");
+    if(g.hero.empty()) {
+        g.hero = pick(dir / "library_hero.jpg");
+    }
+    if(g.hero.empty()) {
+        g.hero = pick(cache / (std::to_string(appid) + "_library_hero.jpg"));
+    }
+
+    /* library_header.jpg is 460x215 -- the closest thing a Steam title has to a
+     * PS3 ICON0, which is 320x176. library_hero is 1920x620 and far too wide to
+     * read as a game tile, so it stays the last resort it always was. */
+    g.banner = find_nested("library_header.jpg");
+    if(g.banner.empty()) {
+        g.banner = pick(dir / "header.jpg");
+    }
     if(g.banner.empty()) {
         g.banner = pick(cache / (std::to_string(appid) + "_header.jpg"));
+    }
+    if(g.banner.empty()) {
+        g.banner = find_nested("header.jpg");
     }
     if(g.banner.empty()) {
         g.banner = pick(dir / "library_hero.jpg");
@@ -571,6 +627,15 @@ std::vector<game> scan() {
         }
     }
 
+    /*
+     * **Yours last, so yours wins.** A dropped-in `PIC1` beats the scanner's
+     * hero art and the album comes from your own file, not from anything a
+     * launcher knows (see `game_config_dir`).
+     */
+    for(auto& g : games) {
+        apply_user_overrides(g);
+    }
+
     std::ranges::sort(games, [](const game& a, const game& b) {
         return to_lower(a.title) < to_lower(b.title);
     });
@@ -585,6 +650,87 @@ std::filesystem::path cache_path() {
         base = home_dir() / ".cache";
     }
     return base / "openxmb" / "library.json";
+}
+
+std::filesystem::path game_config_dir(const std::string& id) {
+    auto base = env_path("XDG_CONFIG_HOME");
+    if(base.empty()) {
+        base = home_dir() / ".config";
+    }
+    /* "steam:1782210" -> "steam_1782210": a colon is legal in the id and
+     * awkward in a path. */
+    std::string safe = id;
+    std::ranges::replace(safe, ':', '_');
+    return base / "openxmb" / "games" / safe;
+}
+
+void apply_user_overrides(game& g) {
+    std::error_code ec;
+    const auto dir = game_config_dir(g.id);
+    if(!std::filesystem::is_directory(dir, ec) || ec) {
+        return;
+    }
+
+    /*
+     * A backdrop you dropped in wins over anything the scanner found. Named
+     * PIC1 after the console's own asset; any of the usual extensions.
+     */
+    for(const char* ext : {".png", ".jpg", ".jpeg", ".PNG", ".JPG"}) {
+        auto candidate = dir / (std::string("PIC1") + ext);
+        ec.clear();
+        if(std::filesystem::is_regular_file(candidate, ec) && !ec) {
+            g.hero = candidate;
+            break;
+        }
+    }
+
+    /* The album, which is the console's folder mechanism (§4). */
+    auto info = dir / "info.json";
+    ec.clear();
+    if(!std::filesystem::is_regular_file(info, ec) || ec) {
+        return;
+    }
+    try {
+        std::ifstream in(info);
+        nlohmann::json j;
+        in >> j;
+        if(j.contains("album") && j["album"].is_string()) {
+            g.album = j["album"].get<std::string>();
+            spdlog::debug("Library: {} filed under album \"{}\"", g.title, g.album);
+        }
+    } catch(const std::exception& e) {
+        spdlog::warn("Library: could not read {}: {}", info.string(), e.what());
+    }
+}
+
+/* Writes just the album back, leaving anything else in the file alone — the
+ * folder is the user's and may hold notes we know nothing about. */
+void set_album(const game& g, const std::string& album) {
+    std::error_code ec;
+    const auto dir = game_config_dir(g.id);
+    std::filesystem::create_directories(dir, ec);
+
+    nlohmann::json j;
+    auto info = dir / "info.json";
+    if(std::filesystem::is_regular_file(info, ec) && !ec) {
+        try {
+            std::ifstream in(info);
+            in >> j;
+        } catch(const std::exception&) {
+            j = nlohmann::json::object();
+        }
+    }
+    if(album.empty()) {
+        j.erase("album");
+    } else {
+        j["album"] = album;
+    }
+    try {
+        std::ofstream out(info);
+        out << j.dump(2) << "\n";
+    } catch(const std::exception& e) {
+        spdlog::warn("Library: could not write {}: {}", info.string(), e.what());
+    }
 }
 
 std::vector<game> load_cache() {

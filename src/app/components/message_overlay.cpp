@@ -27,11 +27,13 @@ module;
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include <chrono>
 #include <cmath>
 
 module openxmb.app;
 import :message_overlay;
+import :main_menu; // text_scale / cap_height, so type here matches the crossbar's
 
 import dreamrender;
 import glm;
@@ -52,6 +54,33 @@ namespace app {
     {
     }
 
+    /*
+     * The console's confirmation screen, measured off a real one
+     * (docs/notes, Brett's capture of Restore Default Settings, 2026-08-15;
+     * 1915x1075, i.e. 16:9). It is not a floating box — it is a *page*: two
+     * full-width rules with the question and the answers in the band between
+     * them, the row's own icon and title above the top rule, and the button
+     * prompts below the bottom one.
+     *
+     *   top rule              0.1851 H        bottom rule       0.8177 H
+     *   title left edge       0.0888 W        title cap height  0.0298 H
+     *   title cap top         0.1563 H        icon left edge    0.0574 W
+     *   question cap top      0.4586 H        cap height        0.0214 H, centred
+     *   answers cap top       0.5265 H        cap height        0.0177 H
+     *   answer centres        0.4603 W and 0.5431 W
+     *   prompt row cap top    0.8344 H        label cap height  0.0149 H
+     *   prompt glyph          0.0167-0.0186 H, 0.009 W to its label
+     *   prompt group centres  0.4021 W and 0.6251 W
+     *
+     * Cap heights are converted to ems through Rodin's 0.780 (§5.1) and drawn
+     * with main_menu's text_scale(), so the type here is on the same footing as
+     * the crossbar's.
+     *
+     * Note the prompt row is *centred* here and carries no plate, where the
+     * shell's own corner row is right-aligned on a grey plate. Both are
+     * measured; they are simply different rows, which is why this draws its own
+     * rather than calling shell::render_controller_buttons.
+     */
     void message_overlay::render(dreamrender::gui_renderer& renderer, shell* xmb) {
         if(choices.empty()) {
             selected = 0;
@@ -60,147 +89,118 @@ namespace app {
         }
 
         using clock = std::chrono::steady_clock;
-        float age = std::chrono::duration<float>(clock::now() - start_time).count();
-        float settle = smooth01(age / 0.28f);
-        float lift = (1.0f - settle) * 0.018f;
+        const float age = std::chrono::duration<float>(clock::now() - start_time).count();
+        const float settle = smooth01(age / 0.28f);
         renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, settle));
 
-        auto draw_shadowed_text = [&](std::string_view text, float x, float y, float size,
-                                      glm::vec4 color = glm::vec4(1.0f),
-                                      bool centerH = false, bool centerV = false) {
-            const float px = 1.2f / static_cast<float>(renderer.frame_size.width);
-            const float py = 1.2f / static_cast<float>(renderer.frame_size.height);
-            renderer.draw_text(text, x + px, y + py, size, glm::vec4(0.0f, 0.0f, 0.0f, color.a * 0.40f), centerH, centerV);
-            renderer.draw_text(text, x, y, size, color, centerH, centerV);
-        };
+        const float aspect = static_cast<float>(renderer.aspect_ratio);
+        const float rule_h = std::max(1.0f, static_cast<float>(renderer.frame_size.height)/720.0f)
+            / static_cast<float>(renderer.frame_size.height);
 
-        // PS3-style modal treatment: dim scrim, soft middle band, and crisp rules.
-        renderer.draw_rect(glm::vec2(0.0f, 0.0f), glm::vec2(1.0f, 1.0f), glm::vec4(0.0f, 0.0f, 0.0f, 0.16f));
-        renderer.draw_rect(glm::vec2(0.0f, 0.15f), glm::vec2(1.0f, 0.70f), glm::vec4(0.0f, 0.0f, 0.0f, 0.08f));
-        const float rule_h = std::max(1.0f, static_cast<float>(renderer.frame_size.height) / 720.0f) / static_cast<float>(renderer.frame_size.height);
-        renderer.draw_rect(glm::vec2(0.0f, 0.15f), glm::vec2(1.0f, rule_h), glm::vec4(1.0f, 1.0f, 1.0f, 0.52f));
-        renderer.draw_rect(glm::vec2(0.0f, 0.85f - rule_h), glm::vec2(1.0f, rule_h), glm::vec4(1.0f, 1.0f, 1.0f, 0.42f));
+        constexpr float top_rule = 0.1851f;
+        constexpr float bottom_rule = 0.8177f;
 
-        // Centered title and message
-        float title_size = 0.05f;
-        glm::vec2 tsize = renderer.measure_text(title, title_size);
-        if(tsize.x > 0.82f) {
-            title_size *= 0.82f / tsize.x;
-            tsize = renderer.measure_text(title, title_size);
+        /* The band between the rules is washed a little darker so the question
+         * reads over whatever the shell left behind; the bands outside it are
+         * darker still. The rules themselves are near-white hairlines. */
+        renderer.draw_rect(glm::vec2(0.0f, 0.0f), glm::vec2(1.0f, top_rule),
+            glm::vec4(0.0f, 0.0f, 0.0f, 0.42f));
+        renderer.draw_rect(glm::vec2(0.0f, bottom_rule), glm::vec2(1.0f, 1.0f - bottom_rule),
+            glm::vec4(0.0f, 0.0f, 0.0f, 0.42f));
+        renderer.draw_rect(glm::vec2(0.0f, top_rule), glm::vec2(1.0f, bottom_rule - top_rule),
+            glm::vec4(0.0f, 0.0f, 0.0f, 0.22f));
+        renderer.draw_rect(glm::vec2(0.0f, top_rule), glm::vec2(1.0f, rule_h),
+            glm::vec4(1.0f, 1.0f, 1.0f, 0.80f));
+        renderer.draw_rect(glm::vec2(0.0f, bottom_rule), glm::vec2(1.0f, rule_h),
+            glm::vec4(1.0f, 1.0f, 1.0f, 0.80f));
+
+        /*
+         * Title, above the top rule and left-aligned — not centred.
+         *
+         * Placed by its *descender* rather than its cap top: a cap top of
+         * 0.1563 H puts the ink bottom of a word like "Settings" at
+         * 0.1563 + 0.0298 + 0.193x0.0382 = 0.1935, i.e. straight through the
+         * rule at 0.1851. Rodin's descender is 193/1000 em (§5.1), so the line
+         * is lifted to clear the rule by a comfortable margin instead.
+         */
+        if(!title.empty()) {
+            constexpr float title_em = 0.0298f/cap_height;
+            constexpr float descender = 0.193f*title_em;
+            constexpr float title_gap = 0.008f;
+            renderer.draw_text(title, 0.0888f,
+                top_rule - title_gap - descender - 0.0298f,
+                text_scale(title_em), glm::vec4(1.0f));
         }
-        draw_shadowed_text(title, 0.5f - tsize.x/2.0f, 0.34f - tsize.y + lift, title_size);
 
-        float total_height = 0.0f;
-        float max_width = 0.0f;
-        float msg_size = 0.05f;
-        unsigned int line_count = 0;
+        /* The question. Multi-line messages stack upward from the measured
+         * line so the first line keeps its place. */
+        const float msg_scale = text_scale(0.0214f/cap_height);
+        std::vector<std::string_view> lines;
         for(const auto line : std::views::split(message, '\n')) {
-            glm::vec2 s = renderer.measure_text(std::string_view(line), msg_size);
-            total_height += s.y;
-            max_width = std::max(max_width, s.x);
-            line_count++;
+            lines.emplace_back(line);
         }
-        if(max_width > 0.78f) {
-            msg_size *= 0.78f / max_width;
-            total_height = 0.0f;
-            max_width = 0.0f;
-            line_count = 0;
-            for(const auto line : std::views::split(message, '\n')) {
-                glm::vec2 s = renderer.measure_text(std::string_view(line), msg_size);
-                total_height += s.y;
-                max_width = std::max(max_width, s.x);
-                line_count++;
-            }
-        }
-        const float line_gap = msg_size * 0.22f;
-        if(line_count > 1) {
-            total_height += line_gap * static_cast<float>(line_count - 1);
-        }
-        float y = 0.50f - total_height * 0.50f + lift;
-        for(const auto line : std::views::split(message, '\n')) {
-            std::string_view sv(line);
-            glm::vec2 s = renderer.measure_text(sv, msg_size);
-            draw_shadowed_text(sv, 0.5f - s.x/2.0f, y, msg_size, glm::vec4(1.0f));
-            y += s.y + line_gap;
+        const float line_gap = 0.0214f*1.6f;
+        float y = 0.4586f;
+        for(const auto& line : lines) {
+            const float w = renderer.measure_text(line, msg_scale).x;
+            renderer.draw_text(line, 0.5005f - w/2.0f, y, msg_scale, glm::vec4(1.0f));
+            y += line_gap;
         }
 
-        // Choices (centered) with a soft, pill-shaped pulsing glow under the selected text
-        constexpr float gap = 0.025f;
-        float choice_size = 0.05f;
-        float total_width = 0;
-        for(const auto& choice : choices) {
-            glm::vec2 size = renderer.measure_text(choice, choice_size);
-            total_width += size.x + gap;
-        }
-        total_width = std::max(0.0f, total_width - gap);
-        if(total_width > 0.84f && total_width > 0.0f) {
-            choice_size *= 0.84f / total_width;
-            total_width = 0.0f;
-            for(const auto& choice : choices) {
-                glm::vec2 size = renderer.measure_text(choice, choice_size);
-                total_width += size.x + gap;
-            }
-            total_width = std::max(0.0f, total_width - gap);
-        }
-        float x = 0.5f - total_width/2.0f;
-        // Pulse for glow
-        float pulse = 0.5f + 0.5f*std::sin(age*3.6f); // ~0.57Hz
-        for(unsigned int i=0; i<choices.size(); i++) {
+        /*
+         * The answers. The selected one is simply brighter — peak 255 against
+         * 229 on the console, with a soft glyph-shaped halo around it (its
+         * local background reads 70 against 44) and *no* outline, box or
+         * underline. The glow does not pulse; the console's is static.
+         */
+        const float choice_scale = text_scale(0.0177f/cap_height);
+        constexpr float first_centre = 0.4603f;
+        constexpr float centre_pitch = 0.5431f - 0.4603f;
+        const float choice_y = 0.5265f + (static_cast<float>(lines.size()) - 1)*line_gap;
+        for(unsigned int i = 0; i < choices.size(); i++) {
             const auto& choice = choices[i];
-            glm::vec2 size = renderer.measure_text(choice, choice_size);
+            const float w = renderer.measure_text(choice, choice_scale).x;
+            const float x = first_centre + centre_pitch*static_cast<float>(i) - w/2.0f;
             if(i == selected) {
-                // Glyph-shaped glow: render offset copies in a small ring around the text baseline
-                float px = 1.5f / static_cast<float>(renderer.frame_size.width);  // ~1.5 pixels
-                float py = 1.5f / static_cast<float>(renderer.frame_size.height);
-                // Slightly brighter core; smooth fade via multiple rings
-                glm::vec4 glow1 = glm::vec4(1.0f, 1.0f, 1.0f, 0.11f * (0.6f + 0.4f*pulse));
-                glm::vec4 glow2 = glm::vec4(1.0f, 1.0f, 1.0f, 0.07f * (0.6f + 0.4f*pulse));
-                glm::vec4 glow3 = glm::vec4(1.0f, 1.0f, 1.0f, 0.04f * (0.6f + 0.4f*pulse));
-                // Center of the text at base size
-                float cx = x + size.x * 0.5f;
-                float baseY = 0.62f;
-                // Eight-directional offsets (diamond + corners)
-                const glm::vec2 offs[12] = {
-                    { px,  0}, {-px,  0}, {0,  py}, { 0, -py},
-                    { px, py}, {-px, py}, {px, -py}, {-px, -py},
-                    {2*px, 0}, {-2*px, 0}, {0, 2*py}, {0, -2*py}
-                };
-                for(const auto& o : offs) {
-                    renderer.draw_text(choice, cx - size.x*0.5f + o.x, baseY + o.y, choice_size, glow1, false, true);
+                const float px = 1.3f/static_cast<float>(renderer.frame_size.width);
+                const float py = 1.3f/static_cast<float>(renderer.frame_size.height);
+                for(int ring = 1; ring <= 3; ring++) {
+                    const glm::vec4 glow(1.0f, 1.0f, 1.0f, 0.10f/static_cast<float>(ring));
+                    const float ox = px*static_cast<float>(ring);
+                    const float oy = py*static_cast<float>(ring);
+                    for(auto o : {glm::vec2{ox,0}, {-ox,0}, {0,oy}, {0,-oy},
+                                  {ox,oy}, {-ox,oy}, {ox,-oy}, {-ox,-oy}}) {
+                        renderer.draw_text(choice, x+o.x, choice_y+o.y, choice_scale, glow);
+                    }
                 }
-                // Larger radius, lower alpha
-                const glm::vec2 offs2[8] = {
-                    { 2*px,  0}, {-2*px,  0}, {0,  2*py}, { 0, -2*py},
-                    { 2*px, 2*py}, {-2*px, 2*py}, {2*px, -2*py}, {-2*px, -2*py}
-                };
-                for(const auto& o : offs2) {
-                    renderer.draw_text(choice, cx - size.x*0.5f + o.x, baseY + o.y, choice_size, glow2, false, true);
-                }
-                const glm::vec2 offs3[8] = {
-                    { 3*px,  0}, {-3*px,  0}, {0,  3*py}, { 0, -3*py},
-                    { 3*px, 3*py}, {-3*px, 3*py}, {3*px, -3*py}, {-3*px, -3*py}
-                };
-                for(const auto& o : offs3) {
-                    renderer.draw_text(choice, cx - size.x*0.5f + o.x, baseY + o.y, choice_size, glow3, false, true);
-                }
-                dreamrender::simple_renderer::params soft_line{
-                    std::array{glm::vec2{0.0f, 0.0f}, glm::vec2{0.0f, 0.0f}, glm::vec2{0.0f, 0.5f}, glm::vec2{0.0f, 0.5f}},
-                    {0.5f, 0.5f, 0.5f, 0.5f}
-                };
-                renderer.draw_rect(glm::vec2(x - 0.012f, 0.62f + size.y * 0.62f),
-                                   glm::vec2(size.x + 0.024f, std::max(1.0f / renderer.frame_size.height, choice_size * 0.035f)),
-                                   glm::vec4(1.0f, 1.0f, 1.0f, 0.13f * (0.65f + 0.35f*pulse)),
-                                   soft_line);
             }
-            draw_shadowed_text(choice, x, 0.62f, choice_size, glm::vec4(1.0f), false, true);
-            x += size.x + gap;
+            renderer.draw_text(choice, x, choice_y, choice_scale,
+                i == selected ? glm::vec4(1.0f) : glm::vec4(0.72f, 0.72f, 0.72f, 1.0f));
         }
 
-        // Buttons row
-        xmb->render_controller_buttons(renderer, 0.5f, 0.9f, std::array{
-            std::pair{action::ok, "Enter"},
-            std::pair{cancelable ? action::cancel : action::none, "Back"}
-        });
+        /* The prompt row, below the bottom rule: centred pairs, white glyphs,
+         * no plate. */
+        const float prompt_scale = text_scale(0.0149f/cap_height);
+        constexpr float prompt_y = 0.8344f;
+        constexpr float glyph_h = 0.0177f;
+        const float glyph_w_x = glyph_h/aspect;
+        constexpr float glyph_gap = 0.0091f;
+        const std::array<std::pair<::action, std::string_view>, 2> prompts{{
+            {action::ok, "Enter"},
+            {cancelable ? action::cancel : action::none, "Back"},
+        }};
+        constexpr std::array<float, 2> prompt_centres{0.4021f, 0.6251f};
+        for(std::size_t i = 0; i < prompts.size(); i++) {
+            const auto& [a, label] = prompts[i];
+            if(a == action::none) {
+                continue;
+            }
+            const float label_w = renderer.measure_text(label, prompt_scale).x;
+            const float total = glyph_w_x + glyph_gap + label_w;
+            float x = prompt_centres[i] - total/2.0f;
+            xmb->draw_button_glyph(renderer, a, x, prompt_y - (glyph_h - 0.0149f)/2.0f, glyph_h, false);
+            renderer.draw_text(label, x + glyph_w_x + glyph_gap, prompt_y, prompt_scale);
+        }
         renderer.pop_color();
     }
 

@@ -146,6 +146,19 @@ namespace spline_bg {
     vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
 }
 
+namespace video_bg {
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wc23-extensions"
+    constexpr char frag_array[] = {
+    #embed "shaders/video_bg.frag.spv"
+    };
+    #pragma clang diagnostic pop
+
+    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
+
+    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
+}
+
 namespace spline_wave {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wc23-extensions"

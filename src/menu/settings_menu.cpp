@@ -199,6 +199,9 @@ namespace menu {
             if(key == "background-music")        return config::CONFIG.backgroundMusic;
             if(key == "background-blur")         return config::CONFIG.backgroundBlur;
             if(key == "ingame-mode")             return config::CONFIG.ingameMode;
+            if(key == "notify-friend-online")    return config::CONFIG.notifyFriendOnline;
+            if(key == "notify-friend-offline")   return config::CONFIG.notifyFriendOffline;
+            if(key == "notify-message")          return config::CONFIG.notifyMessage;
             return false;
         }
 
@@ -253,6 +256,15 @@ namespace menu {
             } else if(key == "ingame-mode") {
                 changed = (config::CONFIG.ingameMode != on);
                 config::CONFIG.setIngameMode(on);
+            } else if(key == "notify-friend-online") {
+                changed = (config::CONFIG.notifyFriendOnline != on);
+                config::CONFIG.setNotifyFriendOnline(on);
+            } else if(key == "notify-friend-offline") {
+                changed = (config::CONFIG.notifyFriendOffline != on);
+                config::CONFIG.setNotifyFriendOffline(on);
+            } else if(key == "notify-message") {
+                changed = (config::CONFIG.notifyMessage != on);
+                config::CONFIG.setNotifyMessage(on);
             }
             if(changed) {
                 config::CONFIG.save_config();
@@ -373,6 +385,29 @@ namespace menu {
                 return result::success;
             },
             [key]{ return bool_setting(key) ? "On"_() : "Off"_(); });
+    }
+
+    /*
+     * A two-state row worded the console's way for a *notification*:
+     * **`Do Not Display | Display`**, verbatim from Sony's own Notification
+     * Messages setting (docs/FRIENDS.md §1.8) — not `Off | On`.
+     *
+     * Negative first, which is the house style throughout the console's Settings
+     * (§7.3b) and the same order `entry_bool` uses.
+     */
+    std::unique_ptr<action_menu_entry> entry_display(dreamrender::resource_loader& loader, app::shell* xmb,
+        std::string name, std::string description, const std::string& key)
+    {
+        return entry_base(loader, std::move(name), std::move(description), key,
+            [xmb, key](){
+                xmb->emplace_overlay<app::choice_overlay>(
+                    std::vector<std::string>{"Do Not Display"_(), "Display"_()},
+                    bool_setting(key) ? 1u : 0u,
+                    [key](unsigned int choice) { set_bool_setting(key, choice == 1); }
+                );
+                return result::success;
+            },
+            [key]{ return bool_setting(key) ? "Display"_() : "Do Not Display"_(); });
     }
 
     std::unique_ptr<action_menu_entry> entry_int(dreamrender::resource_loader& loader, app::shell* xmb,
@@ -625,27 +660,60 @@ namespace menu {
             [](){ return result::unsupported; }, std::function<result(action)>{},
             "Updates the system software on this system."_()));
 
-        entries.push_back(make_simple<simple_menu>("System Settings"_(), asset_dir/"icons/icon_settings_system.png", loader,
-            std::array{
-                entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
+        /*
+         * Built as a vector of the common base rather than a `std::array`,
+         * because this list is no longer all one type: **Notification Messages**
+         * is a submenu among leaf rows, and `std::array` deduction needs them
+         * identical.
+         */
+        std::vector<std::unique_ptr<menu_entry>> system_rows;
+        system_rows.push_back(entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
                     std::pair{"auto", "Use system language"_()},
                     std::pair{"en", "English"_()},
                     std::pair{"de", "German"_()},
                     std::pair{"pl", "Polish"_()},
                     std::pair{"fr", "French"_()},
                     std::pair{"hi", "Hindi"_()},
-                }),
-                entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
+                }));
+        system_rows.push_back(entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
                     std::pair{"%d/%m %I:%M %p", "%d/%m %I:%M %p"},
                     std::pair{"%a %d %b %H:%M", "%a %d %b %H:%M"},
                     std::pair{"%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M"},
                     std::pair{"%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M %p"},
                     std::pair{"%H:%M", "%H:%M"},
-                }),
-                entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"),
-                entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"),
-                entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"),
-                            make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader, [xmb](){
+                }));
+        /*
+         * **Notification Messages** — the console's own row name
+         * (`sysconf_plugin/msg_notification_message`) and its own description,
+         * verbatim.
+         *
+         * On the PS3 this is a single leaf row switching both triggers at once.
+         * Here it opens a submenu with one row per trigger, because Brett asked
+         * to switch them separately (2026-08-20) — the one deliberate divergence
+         * on this screen. Everything else is the console's: the name, the
+         * explanation, the `Do Not Display | Display` pair, and negative-first
+         * ordering.
+         *
+         * A composite wrench icon marks a row that *opens* a submenu, which is
+         * the rule §7.3b sets and why this one does not use
+         * `icon_settings_generic`.
+         */
+        {
+            std::vector<std::unique_ptr<menu_entry>> notify_rows;
+            notify_rows.push_back(entry_display(loader, xmb, "Friend Signs In"_(),
+                "Notify when a Friend comes online"_(), "notify-friend-online"));
+            notify_rows.push_back(entry_display(loader, xmb, "Friend Signs Out"_(),
+                "Notify when a Friend goes offline"_(), "notify-friend-offline"));
+            notify_rows.push_back(entry_display(loader, xmb, "Message Received"_(),
+                "Notify when a message has been received from a Friend"_(), "notify-message"));
+            system_rows.push_back(make_simple<simple_menu>("Notification Messages"_(),
+                asset_dir/"icons/icon_settings_system.png", loader, std::move(notify_rows),
+                "Sets whether or not to notify when Friends are online or when a message has been received from a Friend."_()));
+        }
+        system_rows.push_back(entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"));
+        system_rows.push_back(entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"));
+        system_rows.push_back(entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"));
+        system_rows.push_back(make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader, [xmb](){
             xmb->emplace_overlay<app::message_overlay>(
                 "Restore Default Settings"_(),
                 "Are you sure you want to restore settings?"_(),
@@ -660,9 +728,10 @@ namespace menu {
                 true
             );
             return result::success;
-        }),
-            }
-        ));
+        }));
+
+        entries.push_back(make_simple<simple_menu>("System Settings"_(),
+            asset_dir/"icons/icon_settings_system.png", loader, std::move(system_rows)));
 
         entries.push_back(make_simple<theme_settings_menu>("Theme Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
             std::array{

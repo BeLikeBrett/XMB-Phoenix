@@ -39,6 +39,8 @@ export namespace constants
     constexpr auto fallback_font = "../share/shell/Play-Regular.ttf";
 #endif
 
-    constexpr auto fallback_datetime_format = "%m/%d %H:%M";
+    /* The console's own clock reads "15/8 4:35 AM" -- day/month, 12-hour, with
+     * the meridiem (Brett's capture, 2026-08-15). */
+    constexpr auto fallback_datetime_format = "%d/%m %I:%M %p";
     constexpr auto pipeline_cache_file = "pipeline_cache.bin";
 }

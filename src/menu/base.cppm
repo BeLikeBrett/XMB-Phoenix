@@ -42,6 +42,64 @@ class menu_entry {
         virtual std::string_view get_name() const = 0;
         virtual std::string_view get_description() const = 0;
         virtual const dreamrender::texture& get_icon() const = 0;
+        /*
+         * The setting's current value, drawn in the row's right-hand column
+         * (docs/PS3-XMB-REFERENCE.md §7.3c). Empty for a row that is not a
+         * setting -- a folder, an action -- and such a row draws no second
+         * column at all.
+         */
+        virtual std::string get_value() const {
+            return {};
+        }
+        /*
+         * Aspect to draw this row's icon at, width over height.
+         *
+         * 0 means "letterbox the art into a square quad", which is what every
+         * row that carries a glyph wants. A game returns the console's own game
+         * icon aspect instead, because a PS3 game is a *landscape* tile: the
+         * firmware's default is 232x128 (1.8125), and the ICON0.PNG every
+         * digital title ships is 320x176 (1.818) -- the same ratio. Letterboxing
+         * one of those into a square draws it at 55% of the height of the rows
+         * around it and it stops reading as a game at all.
+         */
+        virtual float get_icon_aspect() const {
+            return 0.0f;
+        }
+        /*
+         * A **full-screen backdrop** for this row, or null for the vast majority
+         * that have none.
+         *
+         * This is the console's `PIC1.PNG`: a PS3 digital title ships a
+         * 1920x1080 image and the XMB puts it behind everything while that title
+         * is highlighted — Sony's manual says so in as many words ("An image is
+         * displayed when the icon is selected"), and a retail package confirms
+         * the size exactly (docs/DIGITAL-GAMES.md §1a).
+         *
+         * Only the *selected* row of the *active* column is ever asked, so a
+         * column of a hundred games costs one lookup a frame.
+         */
+        virtual const dreamrender::texture* get_backdrop() const {
+            return nullptr;
+        }
+        /*
+         * A short word set on a plate at the right of the subtitle line — the
+         * content's *format*. The console puts `PS3` there on a digital title
+         * (docs/DIGITAL-GAMES.md §8); ours carries the launcher a game came
+         * from, which is the same question asked of a machine with no formats.
+         * Empty for everything that is not a game.
+         */
+        virtual std::string_view get_format_badge() const {
+            return {};
+        }
+        /*
+         * For a folder row: the first contained title's art, which the renderer
+         * insets into the folder frame. The console composites these two — the
+         * frame alone would read as a filing cabinet rather than a folder of
+         * games (docs/DIGITAL-GAMES.md §14).
+         */
+        virtual const dreamrender::texture* get_folder_art() const {
+            return nullptr;
+        }
         virtual result activate(action action) {
             return result::unsupported;
         }
@@ -156,8 +214,85 @@ class action_menu_entry_generic : public Base {
         std::function<result()> on_activate;
         std::function<result(action)> on_action;
 };
+/* An action row whose art is drawn at a fixed aspect rather than letterboxed --
+ * see menu_entry::get_icon_aspect. */
+template<typename Base>
+class wide_action_menu_entry_generic : public action_menu_entry_generic<Base> {
+    public:
+        wide_action_menu_entry_generic(
+            std::string name, Base::icon_type&& icon, float aspect,
+            std::function<result()> on_activate, std::function<result(action)> on_action = {},
+            std::string description = ""
+        ) :
+            action_menu_entry_generic<Base>(std::move(name), std::move(icon), std::move(on_activate),
+                std::move(on_action), std::move(description)),
+            aspect(aspect) {}
+
+        float get_icon_aspect() const override { return aspect; }
+
+        /*
+         * The row's `PIC1` backdrop, owned here so it lives exactly as long as
+         * the row does. Loaded by whoever builds the entry; absent is normal.
+         */
+        void set_backdrop(std::unique_ptr<dreamrender::texture>&& tex) {
+            backdrop = std::move(tex);
+        }
+        void set_format_badge(std::string text) {
+            badge = std::move(text);
+        }
+        void set_folder_art(std::unique_ptr<dreamrender::texture>&& tex) {
+            folder_art = std::move(tex);
+        }
+        const dreamrender::texture* get_folder_art() const override {
+            return folder_art && folder_art->loaded ? folder_art.get() : nullptr;
+        }
+        std::string_view get_format_badge() const override {
+            return badge;
+        }
+        [[nodiscard]] dreamrender::texture* backdrop_texture() { return backdrop.get(); }
+        const dreamrender::texture* get_backdrop() const override {
+            return (backdrop && backdrop->loaded) ? backdrop.get() : nullptr;
+        }
+    private:
+        float aspect;
+        std::unique_ptr<dreamrender::texture> backdrop;
+        std::unique_ptr<dreamrender::texture> folder_art;
+        std::string badge;
+};
+
 using action_menu_entry = action_menu_entry_generic<simple_menu_entry>;
+using wide_action_menu_entry = wide_action_menu_entry_generic<simple_menu_entry>;
 using action_menu_entry_shared = action_menu_entry_generic<simple_menu_entry_shared>;
+
+/*
+ * A settings row: an action row that also reports the setting's current value
+ * for the right-hand column.
+ *
+ * The value is a callback rather than a stored string because nothing tells a
+ * row when its setting changed -- Restore Default Settings rewrites every one
+ * of them at once -- so it is read at draw time from the same config the option
+ * list writes. Cheap: it is one branch and a short string per visible row.
+ */
+template<typename Base>
+class option_menu_entry_generic : public action_menu_entry_generic<Base> {
+    public:
+        option_menu_entry_generic(
+            std::string name, Base::icon_type&& icon,
+            std::function<result()> on_activate, std::function<std::string()> value,
+            std::string description = ""
+        ) :
+            action_menu_entry_generic<Base>(std::move(name), std::move(icon), std::move(on_activate),
+                std::function<result(action)>{}, std::move(description)),
+            value(std::move(value)) {}
+        ~option_menu_entry_generic() override = default;
+
+        std::string get_value() const override {
+            return value ? value() : std::string{};
+        }
+    private:
+        std::function<std::string()> value;
+};
+using option_menu_entry = option_menu_entry_generic<simple_menu_entry>;
 
 template<typename Base>
 class simple_menu_generic : public Base {

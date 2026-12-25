@@ -108,11 +108,14 @@ spec builtin_default() {
         column("photo",       "files", "$pictures"),
         column("music",       "files", "$music"),
         column("video",       "files", "$videos"),
-        column("tv",          "placeholder"),
         column("game",        "applications", {}, "Game"),
-        column("application", "applications"),
         column("network",     "placeholder"),
-        column("friends",     "placeholder"),
+        /* The console's own order, observed end to end on firmware 4.93
+         * (docs/PS3-XMB-REFERENCE.md §7.3). There is no TV column — TV is
+         * conditional and this console does not show it. */
+        column("psn",         "psn"),
+        column("friends",     "friends"),
+        column("messages",    "messages"),
     };
     return s;
 }

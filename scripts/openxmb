@@ -1,0 +1,82 @@
+#!/bin/sh
+# Launcher for the OpenXMB shell.
+#
+# Exists so the shell can be started from a desktop entry, a terminal or a
+# hotkey without remembering where the build tree is or which environment
+# variables it needs. Installed to ~/.local/bin/openxmb by
+# scripts/install-desktop-entry.sh.
+#
+# Usage:
+#   openxmb                  windowed (the default)
+#   openxmb --fullscreen     take over the display
+#   openxmb <anything else>  passed straight through to the binary
+#
+# Windowed is the default deliberately. A capture rig has been living on DP-2
+# through this fork's development, and a shell that grabs the whole display the
+# moment it is clicked is hard to get back out of if anything goes wrong. The
+# desktop entry carries a "Fullscreen" action for when that is what you want.
+set -eu
+
+# Where the checkout is, worked out from *this script's own location* rather
+# than hardcoded (Brett, 2026-08-16, when the tree moved to /satassd).
+#
+# ~/.local/bin/openxmb is a symlink to this file inside the repo, so resolving
+# the link and walking up one directory finds the checkout wherever it happens
+# to be. The old default was "$HOME/Projects/OpenXMB", which meant moving the
+# tree silently broke the desktop entry while leaving the launcher on $PATH —
+# it would report "no built shell found" at the *old* path.
+#
+# OPENXMB_ROOT still wins, for running one checkout's launcher against another.
+if [ -n "${OPENXMB_ROOT:-}" ]; then
+    ROOT_DIR=$OPENXMB_ROOT
+else
+    self=$0
+    # readlink -f is coreutils and resolves the whole chain; fall back to a
+    # manual walk for the rare shell environment without it.
+    if command -v readlink >/dev/null 2>&1 && readlink -f "$self" >/dev/null 2>&1; then
+        self=$(readlink -f "$self")
+    fi
+    ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd)
+fi
+
+# Prefer the release build if one exists, fall back to the dev build, since the
+# dev tree is the one that actually gets built day to day.
+for candidate in "$ROOT_DIR/build/default" "$ROOT_DIR/build/dev"; do
+    if [ -x "$candidate/XMS.bin" ]; then
+        BUILD_DIR=$candidate
+        break
+    fi
+done
+
+if [ -z "${BUILD_DIR:-}" ]; then
+    echo "openxmb: no built shell found under $ROOT_DIR/build" >&2
+    echo "  build one with:  cmake --preset dev && cmake --build --preset dev" >&2
+    # A desktop entry gives no terminal to read that in, so say it on screen too.
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -u critical "OpenXMB" "No built shell found under $ROOT_DIR/build"
+    fi
+    exit 1
+fi
+
+# The shell resolves its own assets and locales through these; without them it
+# falls back to whatever is installed system-wide, which on this machine is
+# nothing.
+export XMB_ASSET_DIR="${XMB_ASSET_DIR:-$BUILD_DIR/share/shell}"
+export XMB_LOCALE_DIR="${XMB_LOCALE_DIR:-$BUILD_DIR/locales}"
+
+fullscreen=0
+args=""
+for arg in "$@"; do
+    case "$arg" in
+        --fullscreen) fullscreen=1 ;;
+        *) args="$args $arg" ;;
+    esac
+done
+
+cd "$BUILD_DIR"
+if [ "$fullscreen" -eq 1 ]; then
+    # shellcheck disable=SC2086
+    exec ./XMS.bin $args
+fi
+# shellcheck disable=SC2086
+exec ./XMS.bin --no-fullscreen $args

@@ -38,6 +38,7 @@ void main() {
   float ratio = pc.params.z;
   float ptSizeBase = pc.params2.x;
   float ptSizeVar = pc.params2.y;
+  float offsetY = pc.params2.z;
 
   gl_PointSize = aSeed.z * ptSizeVar + ptSizeBase;
 
@@ -52,6 +53,8 @@ void main() {
     y * 0.5 + 0.5) * aSeed.x + aSeed.y;
   vAlpha = opVar * opVar * (1.0 - fract(aSeed.x + time * 0.00285));
 
-  /* Vulkan's y axis is inverted relative to GL's. */
-  gl_Position = vec4(x, -y, 0.0, 1.0);
+  /* Vulkan's y axis is inverted relative to GL's. The offset raises the whole
+   * field: the console centres its sparkles above the middle of the screen,
+   * not on it. */
+  gl_Position = vec4(x, -y + offsetY, 0.0, 1.0);
 }

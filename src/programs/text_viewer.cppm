@@ -234,7 +234,9 @@ export class text_viewer : public component, public action_receiver, public even
             const double offset_x = 0.01;
             const double offset_y = 0.01 * renderer.aspect_ratio;
 
-            render_controller_buttons(xmb, renderer, 0.5f, 0.95f, std::array{
+            // Left-aligned at y ~= 0.833 H (docs/PS3-XMB-REFERENCE.md §7.3a);
+            // see main_menu.cpp's render() for the x-margin citation.
+            render_controller_buttons(xmb, renderer, std::array{
                 std::pair{action::ok, std::string_view{"Open Link"}},
                 std::pair{action::up, std::string_view{"Scroll Up"}},
                 std::pair{action::down, std::string_view{"Scroll Down"}},

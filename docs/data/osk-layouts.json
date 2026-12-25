@@ -1,0 +1,476 @@
+{
+  "source": "PS3 firmware 4.93, decrypted plugin binaries",
+  "tier": "T1 — the console's own code",
+  "grid": {
+    "columns": 10,
+    "rows": 4,
+    "shift_states": 2
+  },
+  "caveat": "The row strings are verbatim data. The block names and their boundaries are this script's segmentation of one contiguous table, inferred from the scripts the rows are written in — so a row near a boundary may belong to its neighbour. Only the ASCII block at 0x403c0 is confirmed to be the clean 4+4 shape.",
+  "full_keyboard": {
+    "latin_fullwidth": {
+      "label": "Full-width Latin, the ABC/123 mode",
+      "start": "0x402e8",
+      "rows": [
+        {
+          "offset": "0x402e8",
+          "keys": "１２３４５６７８９０"
+        },
+        {
+          "offset": "0x40300",
+          "keys": "ｑｗｅｒｔｙｕｉｏｐ"
+        },
+        {
+          "offset": "0x40318",
+          "keys": "ａｓｄｆｇｈｊｋｌ’"
+        },
+        {
+          "offset": "0x40330",
+          "keys": "ｚｘｃｖｂｎｍ，．？"
+        },
+        {
+          "offset": "0x40360",
+          "keys": "！＠＃＄％＾＆＊（）"
+        },
+        {
+          "offset": "0x40378",
+          "keys": "ＱＷＥＲＴＹＵＩＯＰ"
+        },
+        {
+          "offset": "0x40390",
+          "keys": "ＡＳＤＦＧＨＪＫＬ”"
+        }
+      ]
+    },
+    "ascii": {
+      "label": "ASCII / English",
+      "start": "0x403c0",
+      "rows": [
+        {
+          "offset": "0x403c0",
+          "keys": "1234567890"
+        },
+        {
+          "offset": "0x403d8",
+          "keys": "qwertyuiop"
+        },
+        {
+          "offset": "0x403f0",
+          "keys": "asdfghjkl'"
+        },
+        {
+          "offset": "0x40408",
+          "keys": "zxcvbnm,.?"
+        },
+        {
+          "offset": "0x40420",
+          "keys": "!@#$%^&*()"
+        },
+        {
+          "offset": "0x40438",
+          "keys": "QWERTYUIOP"
+        },
+        {
+          "offset": "0x40450",
+          "keys": "ASDFGHJKL\""
+        },
+        {
+          "offset": "0x40468",
+          "keys": "ZXCVBNM-_/"
+        }
+      ]
+    },
+    "latin_variant": {
+      "label": "Second Latin variant",
+      "start": "0x40540",
+      "rows": [
+        {
+          "offset": "0x40540",
+          "keys": "asdfghjkl-"
+        },
+        {
+          "offset": "0x40558",
+          "keys": "zxcvbnm/._"
+        },
+        {
+          "offset": "0x40570",
+          "keys": "!@#$%~&*;+"
+        },
+        {
+          "offset": "0x40588",
+          "keys": "ASDFGHJKL="
+        },
+        {
+          "offset": "0x405a0",
+          "keys": "ZXCVBNM:,?"
+        }
+      ]
+    },
+    "japanese_hiragana": {
+      "label": "Japanese hiragana",
+      "start": "0x405b8",
+      "rows": [
+        {
+          "offset": "0x405b8",
+          "keys": "あかさたなはまやらわ"
+        },
+        {
+          "offset": "0x405d0",
+          "keys": "いきしちにひみゆりを"
+        },
+        {
+          "offset": "0x405e8",
+          "keys": "うくすつぬふむよるん"
+        },
+        {
+          "offset": "0x40600",
+          "keys": "えけせてねへめ゛れー"
+        },
+        {
+          "offset": "0x40618",
+          "keys": "おこそとのほも゜ろ。"
+        },
+        {
+          "offset": "0x40630",
+          "keys": "ぁがざだ"
+        },
+        {
+          "offset": "0x40648",
+          "keys": "ぃぎじぢ"
+        },
+        {
+          "offset": "0x40660",
+          "keys": "ぅぐずづっぶぷょー～"
+        }
+      ]
+    },
+    "japanese_katakana": {
+      "label": "Japanese katakana",
+      "start": "0x406a8",
+      "rows": [
+        {
+          "offset": "0x406a8",
+          "keys": "アカサタナハマヤラワ"
+        },
+        {
+          "offset": "0x406c0",
+          "keys": "イキシチニヒミユリヲ"
+        },
+        {
+          "offset": "0x406d8",
+          "keys": "ウクスツヌフムヨルン"
+        },
+        {
+          "offset": "0x406f0",
+          "keys": "エケセテネヘメ゛レー"
+        },
+        {
+          "offset": "0x40708",
+          "keys": "オコソトノホモ゜ロ。"
+        },
+        {
+          "offset": "0x40720",
+          "keys": "ァガザダ"
+        },
+        {
+          "offset": "0x40738",
+          "keys": "ィギジヂヴビピュ「」"
+        },
+        {
+          "offset": "0x40750",
+          "keys": "ゥグズヅッブプョー～"
+        }
+      ]
+    },
+    "russian": {
+      "label": "Russian, YTsUKEN",
+      "start": "0x40798",
+      "rows": [
+        {
+          "offset": "0x40798",
+          "keys": "ё',.?!-=хъ"
+        },
+        {
+          "offset": "0x407b0",
+          "keys": "йцукенгшщз"
+        },
+        {
+          "offset": "0x407c8",
+          "keys": "фывапролдж"
+        },
+        {
+          "offset": "0x407e0",
+          "keys": "ячсмитьбюэ"
+        },
+        {
+          "offset": "0x407f8",
+          "keys": "!\"#;%:?*()"
+        },
+        {
+          "offset": "0x40810",
+          "keys": "Ё@$^&/_+ХЪ"
+        },
+        {
+          "offset": "0x40828",
+          "keys": "ЙЦУКЕНГШЩЗ"
+        },
+        {
+          "offset": "0x40840",
+          "keys": "ФЫВАПРОЛДЖ"
+        }
+      ]
+    },
+    "bopomofo": {
+      "label": "Bopomofo / Zhuyin",
+      "start": "0x408a0",
+      "rows": [
+        {
+          "offset": "0x408a0",
+          "keys": "ㄅㄉˇˋㄓˊ˙ㄚㄞㄢ"
+        },
+        {
+          "offset": "0x408b8",
+          "keys": "ㄆㄊㄍㄐㄔㄗㄧㄛㄟㄣ"
+        },
+        {
+          "offset": "0x408d0",
+          "keys": "ㄇㄋㄎㄑㄕㄘㄨㄜㄠㄤ"
+        },
+        {
+          "offset": "0x408e8",
+          "keys": "ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ"
+        },
+        {
+          "offset": "0x40900",
+          "keys": "（）：；！？、，。ㄦ"
+        }
+      ]
+    },
+    "cangjie": {
+      "label": "Cangjie",
+      "start": "0x40918",
+      "rows": [
+        {
+          "offset": "0x40918",
+          "keys": "手田水口廿卜山戈人心"
+        },
+        {
+          "offset": "0x40930",
+          "keys": "日尸木火土竹十大中、"
+        }
+      ]
+    },
+    "korean_jamo": {
+      "label": "Korean jamo",
+      "start": "0x40960",
+      "rows": [
+        {
+          "offset": "0x40960",
+          "keys": "ᄈᄍᄄᄁᄊ^*-ᅤᅨ"
+        },
+        {
+          "offset": "0x40978",
+          "keys": "ᄇᄌᄃᄀ쇼ᅧᅣᅢᅦ"
+        },
+        {
+          "offset": "0x40990",
+          "keys": "ᄆᄂᄋᄅ호ᅥᅡᅵ;"
+        },
+        {
+          "offset": "0x409a8",
+          "keys": "ᄏᄐᄎ퓨ᅮᅳ,.?"
+        }
+      ]
+    },
+    "latin_accented": {
+      "label": "Latin accented, the ABC-grave mode",
+      "start": "0x409c0",
+      "rows": [
+        {
+          "offset": "0x409c0",
+          "keys": "àáâãäåæç[]"
+        },
+        {
+          "offset": "0x409d8",
+          "keys": "èéêëìíîï;:"
+        },
+        {
+          "offset": "0x409f0",
+          "keys": "ñòóôõöøœ`¡"
+        },
+        {
+          "offset": "0x40a08",
+          "keys": "ßùúûüýÿ,.¿"
+        },
+        {
+          "offset": "0x40a20",
+          "keys": "ÀÁÂÃÄÅÆÇ<>"
+        },
+        {
+          "offset": "0x40a38",
+          "keys": "ÈÉÊËÌÍÎÏ=+"
+        },
+        {
+          "offset": "0x40a50",
+          "keys": "ÑÒÓÔÕÖØŒ~\""
+        },
+        {
+          "offset": "0x40a68",
+          "keys": "ßÙÚÛÜÝŸ-_/"
+        }
+      ]
+    },
+    "polish": {
+      "label": "Polish",
+      "start": "0x40a80",
+      "rows": [
+        {
+          "offset": "0x40a80",
+          "keys": "qwęrty€ióp"
+        },
+        {
+          "offset": "0x40a98",
+          "keys": "ąśdfghjkł'"
+        },
+        {
+          "offset": "0x40ab0",
+          "keys": "żźćvbńm,.?"
+        },
+        {
+          "offset": "0x40ac8",
+          "keys": "QWĘRTY€IÓP"
+        },
+        {
+          "offset": "0x40ae0",
+          "keys": "ĄŚDFGHJKŁ\""
+        },
+        {
+          "offset": "0x40af8",
+          "keys": "ŻŹĆVBŃM-_/"
+        }
+      ]
+    },
+    "turkish": {
+      "label": "Turkish",
+      "start": "0x40b10",
+      "rows": [
+        {
+          "offset": "0x40b10",
+          "keys": "qwertyuıop"
+        },
+        {
+          "offset": "0x40b28",
+          "keys": "qw€rtyüiöp"
+        },
+        {
+          "offset": "0x40b40",
+          "keys": "aşdfğhjkl'"
+        },
+        {
+          "offset": "0x40b58",
+          "keys": "zxçvbnm,.?"
+        },
+        {
+          "offset": "0x40b70",
+          "keys": "QW€RTYÜİÖP"
+        },
+        {
+          "offset": "0x40b88",
+          "keys": "AŞDFĞHJKL\""
+        },
+        {
+          "offset": "0x40ba0",
+          "keys": "ZXÇVBNM-_/"
+        }
+      ]
+    },
+    "korean_jamo_2": {
+      "label": "Korean jamo, second block",
+      "start": "0x40bb8",
+      "rows": [
+        {
+          "offset": "0x40bb8",
+          "keys": "ㅃㅉㄸㄲㅆ^*-ㅒㅖ"
+        },
+        {
+          "offset": "0x40bd0",
+          "keys": "ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ"
+        },
+        {
+          "offset": "0x40be8",
+          "keys": "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ;"
+        },
+        {
+          "offset": "0x40c00",
+          "keys": "ㅋㅌㅊㅍㅠㅜㅡ,.?"
+        },
+        {
+          "offset": "0x40c18",
+          "keys": "ㄆㄊㄍㄐㄔㄗーㄛㄟㄣ"
+        },
+        {
+          "offset": "0x40c48",
+          "keys": "+,-./:;<=>?@[\\]^_`{|}~"
+        },
+        {
+          "offset": "0x40c60",
+          "keys": "[\\]^_`{|}~"
+        }
+      ]
+    }
+  },
+  "multitap": [
+    {
+      "offset": "0x36240",
+      "cycle": "ｗｘｙｚＷＸＹＺ９"
+    },
+    {
+      "offset": "0x36258",
+      "cycle": "／－～＝＿＊＋＃＄％＆￥＼＾｜０"
+    },
+    {
+      "offset": "0x36280",
+      "cycle": ".,!?@\"'`:;()<>[]{}1"
+    },
+    {
+      "offset": "0x362b0",
+      "cycle": "abcABC2"
+    },
+    {
+      "offset": "0x362c8",
+      "cycle": "defDEF3"
+    },
+    {
+      "offset": "0x362e0",
+      "cycle": "ghiGHI4"
+    },
+    {
+      "offset": "0x362f8",
+      "cycle": "jklJKL5"
+    },
+    {
+      "offset": "0x36310",
+      "cycle": "mnoMNO6"
+    },
+    {
+      "offset": "0x36328",
+      "cycle": "pqrsPQRS7"
+    },
+    {
+      "offset": "0x36340",
+      "cycle": "tuvTUV8"
+    },
+    {
+      "offset": "0x36358",
+      "cycle": "wxyzWXYZ9"
+    },
+    {
+      "offset": "0x36370",
+      "cycle": "/-~=_*+#$%&\\^|0"
+    },
+    {
+      "offset": "0x36398",
+      "cycle": "１"
+    }
+  ]
+}

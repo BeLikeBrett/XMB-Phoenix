@@ -59,6 +59,10 @@ namespace spline_bg {
     vk::UniqueShaderModule frag(vk::Device device);
 }
 
+namespace video_bg {
+    vk::UniqueShaderModule frag(vk::Device device);
+}
+
 namespace spline_wave {
     vk::UniqueShaderModule vert(vk::Device device);
     vk::UniqueShaderModule frag(vk::Device device);

@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "OpenXMB crossbar layout. Edit and save while the shell is running — it",
+    "OpenXMB crossbar layout. Edit and save while the shell is running \u2014 it",
     "reloads within a second, no rebuild and no restart.",
     "",
     "Resolution order: $OPENXMB_LAYOUT, then ~/.config/openxmb/layout.json,",
@@ -11,7 +11,7 @@
     "  id        required, stable identity. Also picks the translated default",
     "            name and the default icon icons/icon_category_<id>.png.",
     "  type      required, one of: users, settings, files, applications,",
-    "            placeholder.",
+    "            games, psn, friends, placeholder.",
     "  name      optional, overrides the translated default (verbatim).",
     "  icon      optional, relative to the asset dir unless absolute.",
     "  path      files only. $pictures / $music / $videos, ~/... or a literal.",
@@ -22,18 +22,68 @@
     "",
     "type \"games\" is the unified library (Steam + Lutris) with cover art.",
     "Its \"category\" field selects the sort: \"alphabetical\", or omit for",
-    "recently-played-first."
+    "recently-played-first.",
+    "",
+    "The order below is the console's own, observed end to end on firmware",
+    "4.93 (docs/PS3-XMB-REFERENCE.md 7.3): Users, Settings, Photo, Music,",
+    "Video, Game, Network, PlayStation Network, Friends. There is no TV column",
+    "-- TV is conditional on the console and this one does not show it -- so it",
+    "is kept here but hidden. The \"psn\" column is drawn in full colour rather",
+    "than translucent silver, which the renderer keys off its id.",
+    "",
+    "type \"psn\" is sign-in and nothing else yet: one row, Sign In or Sign Out.",
+    "type \"friends\" is the Friends list, and it is blank while signed out --",
+    "sign-in lives in the PlayStation Network column, as it does on the console."
   ],
   "columns": [
-    { "id": "users",       "type": "users" },
-    { "id": "settings",    "type": "settings" },
-    { "id": "photo",       "type": "files", "path": "$pictures" },
-    { "id": "music",       "type": "files", "path": "$music" },
-    { "id": "video",       "type": "files", "path": "$videos" },
-    { "id": "tv",          "type": "placeholder" },
-    { "id": "game",        "type": "games" },
-    { "id": "application", "type": "applications", "hidden": true },
-    { "id": "network",     "type": "placeholder" },
-    { "id": "friends",     "type": "placeholder" }
+    {
+      "id": "users",
+      "type": "users"
+    },
+    {
+      "id": "settings",
+      "type": "settings"
+    },
+    {
+      "id": "photo",
+      "type": "files",
+      "path": "$pictures"
+    },
+    {
+      "id": "music",
+      "type": "files",
+      "path": "$music"
+    },
+    {
+      "id": "video",
+      "type": "files",
+      "path": "$videos"
+    },
+    {
+      "id": "game",
+      "type": "games"
+    },
+    {
+      "id": "network",
+      "type": "placeholder"
+    },
+    {
+      "id": "psn",
+      "type": "psn"
+    },
+    {
+      "id": "friends",
+      "type": "friends"
+    },
+    {
+      "id": "tv",
+      "type": "placeholder",
+      "hidden": true
+    },
+    {
+      "id": "application",
+      "type": "applications",
+      "hidden": true
+    }
   ]
 }

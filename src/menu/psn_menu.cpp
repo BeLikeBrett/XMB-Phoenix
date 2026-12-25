@@ -24,6 +24,7 @@ module;
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 module openxmb.app;
 
@@ -33,13 +34,15 @@ import openxmb.config;
 import openxmb.friends;
 import openxmb.utils;
 import :menu_base;
+import :menu_utils;
+import :choice_overlay;
 import :psn_menu;
 
 namespace menu {
 
 psn_menu::psn_menu(std::string name, dreamrender::texture&& icon,
-    dreamrender::resource_loader& loader)
-    : simple_menu(std::move(name), std::move(icon)), loader(loader)
+    app::shell* xmb, dreamrender::resource_loader& loader)
+    : simple_menu(std::move(name), std::move(icon)), xmb(xmb), loader(loader)
 {
     rebuild_entries();
 }
@@ -58,40 +61,123 @@ void psn_menu::rebuild_entries() {
 
     /*
      * The console's own Sign In art, decoded out of the firmware's
-     * explore_category_psn RCO (tex_Sign_In) rather than drawn by hand. It is
-     * the dark disc carrying the four face-button glyphs. Signing out keeps it:
-     * the firmware has no separate Sign Out disc, and reusing this one reads
-     * better than the blank the row used to have.
+     * explore_category_psn RCO (tex_Sign_In) rather than drawn by hand — the dark
+     * disc carrying the four face-button glyphs. Signing out keeps it: the
+     * firmware has no separate Sign Out disc, and reusing this one reads better
+     * than a blank.
+     *
+     * **Loaded through make_simple, not into a local texture** (Brett,
+     * 2026-08-16): the resource loader fills the icon asynchronously, so it must
+     * write into the entry's *own* texture, which lives on the heap for the
+     * entry's lifetime. The previous code loaded into a stack texture and then
+     * *moved* it into the entry, so the async write landed in the moved-from husk
+     * and the disc never appeared. make_simple loads into `entry->get_icon()`,
+     * exactly as the Message Box rows do.
      */
-    dreamrender::texture signin_icon(loader.getDevice(), loader.getAllocator());
-    {
-        const auto path = config::CONFIG.asset_directory / "icons" / "icon_psn_signin.png";
-        std::error_code ec;
-        if(std::filesystem::is_regular_file(path, ec) && !ec) {
-            try {
-                loader.loadTexture(&signin_icon, path);
-            } catch(const std::exception& e) {
-                spdlog::debug("PSN: could not load {}: {}", path.string(), e.what());
-            }
-        }
-    }
-
-    auto row = std::make_unique<action_menu_entry>(
-        in ? std::string{"Sign Out"} : std::string{"Sign In"},
-        std::move(signin_icon),
-        [in]() {
-            auto& p = ::friends::current();
-            const bool ok = in ? p.sign_out() : p.sign_in();
-            if(!ok) {
-                spdlog::warn("PSN: the provider refused to sign {}", in ? "out" : "in");
-                return result::failure;
-            }
-            return result::success;
-        });
+    /*
+     * Signed **out**: the console's Sign In disc + "Sign In", which signs in.
+     * Signed **in**: it becomes **Account Management** (Brett, 2026-08-16),
+     * wearing the firmware's own account icon (explore_category_psn's
+     * item_tex_account — a face card with a magnifier).
+     *
+     * Its options live behind **△**, not behind ✕ (Brett, 2026-08-16). The
+     * account *screen* is still not built, so ✕ has nothing to open; the two
+     * things you actually want from this row — signing out, and whether the
+     * account comes up by itself next time — are exactly what the console's
+     * option list is for, and putting them there costs no screen that does not
+     * exist yet. See open_options.
+     */
+    auto row = in
+        ? make_simple<action_menu_entry>(
+            std::string{"Account Management"},
+            config::CONFIG.asset_directory / "icons/icon_psn_account.png",
+            loader,
+            []() {
+                spdlog::info("PSN: Account Management is not wired up yet");
+                return result::unsupported;
+            },
+            [this](action a) -> result {
+                switch(a) {
+                    case action::options:
+                        return open_options();
+                    case action::ok:
+                        spdlog::info("PSN: Account Management is not wired up yet");
+                        return result::unsupported;
+                    default:
+                        return result::unsupported;
+                }
+            },
+            std::string{"Adjust settings for your account"})
+        : make_simple<action_menu_entry>(
+            std::string{"Sign In"},
+            config::CONFIG.asset_directory / "icons/icon_psn_signin.png",
+            loader,
+            []() {
+                if(!::friends::current().sign_in()) {
+                    spdlog::warn("PSN: the provider refused to sign in");
+                    return result::failure;
+                }
+                return result::success;
+            });
 
     entries.clear();
     entries.push_back(std::move(row));
     selected_submenu = 0;
+}
+
+void psn_menu::get_button_actions(std::vector<std::pair<action, std::string>>& v) {
+    if(!v.empty()) {
+        return;
+    }
+    /* Sign In has nothing behind △. Only Account Management offers the prompt,
+     * and it is the same row test rebuild_entries used to build it. */
+    if(!::friends::current().signed_in()) {
+        return;
+    }
+    v.emplace_back(action::options, "Options");
+}
+
+/*
+ * The console's option list for the account row: sign out, and the Auto
+ * Sign-In switch.
+ *
+ * **Auto Sign-In does not sign you in or out.** It says what happens the *next*
+ * time the account comes up, and the thing that acts on it is the sidecar, in
+ * its own process — so flipping it writes config.json (which the sidecar reads
+ * at startup) and tells any running sidecar the new value so it need not watch
+ * the file. Nothing about the current session changes, which is what stops one
+ * switch doing two jobs. docs/DISCORD-CLIENT.md §4.
+ */
+result psn_menu::open_options() {
+    const bool on = config::CONFIG.friendsAutoSignIn;
+    std::vector<std::string> options{
+        "Sign Out",
+        std::string{"Auto Sign-In "} + (on ? "On" : "Off"),
+    };
+
+    xmb->emplace_overlay<app::choice_overlay>(options, 0, [](unsigned int index) {
+        switch(index) {
+            case 0:
+                if(!::friends::current().sign_out()) {
+                    spdlog::warn("PSN: the provider refused to sign out");
+                }
+                break;
+            case 1: {
+                const bool next = !config::CONFIG.friendsAutoSignIn;
+                config::CONFIG.setFriendsAutoSignIn(next);
+                config::CONFIG.save_config();
+                /* Best effort: a provider that cannot take it (the stub, or a
+                 * sidecar that is not running) still has the value waiting for
+                 * it in config.json the next time it starts. */
+                ::friends::current().set_auto_signin(next);
+                spdlog::info("PSN: auto sign-in is now {}", next ? "on" : "off");
+                break;
+            }
+            default:
+                break;
+        }
+    });
+    return result::success;
 }
 
 }

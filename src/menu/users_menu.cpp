@@ -113,7 +113,11 @@ namespace menu {
     bool load_icon_if_present(dreamrender::resource_loader& loader, action_menu_entry& entry, const std::filesystem::path& path)
     {
         std::error_code ec;
-        if(!std::filesystem::exists(path, ec) || ec) {
+        /* A row with no icon name asks for no icon at all — the check has to be
+         * for a regular file, since the empty name resolves to the icons
+         * *directory*, which exists and which the loader will happily try (and
+         * fail) to decode. */
+        if(!std::filesystem::is_regular_file(path, ec) || ec) {
             return false;
         }
 
@@ -170,45 +174,19 @@ namespace menu {
     ) {
         bool added = false;
 
+        /* No Lock Screen and no Enter Sleep Mode: Brett does not want either,
+         * 2026-08-11. The console's own Users column has neither. No Sign Out
+         * either, 2026-08-15, for the same reason — the console's Users column
+         * offers "Create New User" and "Turn Off System" and nothing else, and
+         * the row had no console art to wear. */
 #if defined(__linux__)
-        if(command_available("loginctl")) {
-            entries.push_back(make_user_action_entry("Lock Screen"_(), "icon_action_lock.png", loader, [xmb]() {
-                if(!launch_detached({"loginctl", "lock-session"})) {
-                    xmb->emplace_overlay<app::message_overlay>("Lock Screen"_(), "The session could not be locked."_());
-                }
-                return result::success;
-            }));
-            added = true;
-
-            if(const char* session = std::getenv("XDG_SESSION_ID"); session != nullptr && *session != '\0') {
-                entries.push_back(make_user_action_entry("Sign Out"_(), "icon_action_logout.png", loader, [xmb, session_id = std::string(session)]() {
-                    confirm_and_launch(
-                        xmb,
-                        "Sign Out"_(),
-                        "Do you really want to log out of this session?"_(),
-                        {"loginctl", "terminate-session", session_id}
-                    );
-                    return result::success;
-                }));
-                added = true;
-            }
-        }
 
         if(command_available("systemctl")) {
-            entries.push_back(make_user_action_entry("Enter Sleep Mode"_(), "icon_action_suspend.png", loader, [xmb]() {
-                confirm_and_launch(
-                    xmb,
-                    "Enter Sleep Mode"_(),
-                    "Do you really want to suspend the system?"_(),
-                    {"systemctl", "suspend"}
-                );
-                return result::success;
-            }));
             entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
                     "Restart System"_(),
-                    "Do you really want to reboot the system?"_(),
+                    "Are you sure you want to restart the system?"_(),
                     {"systemctl", "reboot"}
                 );
                 return result::success;
@@ -217,7 +195,7 @@ namespace menu {
                 confirm_and_launch(
                     xmb,
                     "Turn Off System"_(),
-                    "Do you really want to power off the system?"_(),
+                    "Are you sure you want to turn off the system?"_(),
                     {"systemctl", "poweroff"}
                 );
                 return result::success;
@@ -225,42 +203,12 @@ namespace menu {
             added = true;
         }
 #elif defined(__APPLE__)
-        const std::filesystem::path cg_session = "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession";
-        std::error_code ec;
-        if(std::filesystem::exists(cg_session, ec) && !ec) {
-            entries.push_back(make_user_action_entry("Lock Screen"_(), "icon_action_lock.png", loader, [xmb, cg_session]() {
-                if(!launch_detached({cg_session.string(), "-suspend"})) {
-                    xmb->emplace_overlay<app::message_overlay>("Lock Screen"_(), "The session could not be locked."_());
-                }
-                return result::success;
-            }));
-            added = true;
-        }
-
         if(command_available("osascript")) {
-            entries.push_back(make_user_action_entry("Sign Out"_(), "icon_action_logout.png", loader, [xmb]() {
-                confirm_and_launch(
-                    xmb,
-                    "Sign Out"_(),
-                    "Do you really want to log out of this session?"_(),
-                    {"osascript", "-e", "tell application \"System Events\" to log out"}
-                );
-                return result::success;
-            }));
-            entries.push_back(make_user_action_entry("Enter Sleep Mode"_(), "icon_action_suspend.png", loader, [xmb]() {
-                confirm_and_launch(
-                    xmb,
-                    "Enter Sleep Mode"_(),
-                    "Do you really want to sleep the system?"_(),
-                    {"osascript", "-e", "tell application \"System Events\" to sleep"}
-                );
-                return result::success;
-            }));
             entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
                 confirm_and_launch(
                     xmb,
                     "Restart System"_(),
-                    "Do you really want to reboot the system?"_(),
+                    "Are you sure you want to restart the system?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to restart"}
                 );
                 return result::success;
@@ -269,7 +217,7 @@ namespace menu {
                 confirm_and_launch(
                     xmb,
                     "Turn Off System"_(),
-                    "Do you really want to power off the system?"_(),
+                    "Are you sure you want to turn off the system?"_(),
                     {"osascript", "-e", "tell application \"System Events\" to shut down"}
                 );
                 return result::success;
@@ -383,9 +331,14 @@ namespace menu {
         entries.clear();
         users = scan_users();
 
-        /* The PS3 leads this column with the signed-in profile, shown by its
-         * chosen name and picture rather than a Unix login and a uid. Other
-         * accounts on the machine follow it. */
+        /* The console puts the accounts at the *bottom* of this column and the
+         * system actions above them — its own order is Turn Off System, Create
+         * New User, then the users, with the signed-in one selected. So the
+         * rows are built here and appended after the actions below.
+         *
+         * A profile is shown by its chosen name and picture rather than by a
+         * Unix login and a uid. */
+        std::vector<std::unique_ptr<menu_entry>> user_entries;
         for (const auto& user : users) {
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
 
@@ -408,25 +361,35 @@ namespace menu {
                 }
             );
 
-            /* A picture the user picked wins; otherwise the stock XMB user
-             * icon, so the entry is never a blank square. */
+            /* A picture the user picked wins; otherwise the console's own
+             * default avatar, so the entry is never a blank square.
+             *
+             * Not the crossbar's Users glyph: that is a house, and the console
+             * draws a *square* avatar plate on the row — the stock set it ships
+             * in dev_flash/vsh/resource/explore/user/, of which 000.png is the
+             * grey default. Using the house here is what made our user row read
+             * as a triangle where the console's is a square. */
             bool loaded = false;
             if(is_me && !config::CONFIG.profilePicture.empty()) {
                 loaded = load_icon_if_present(loader, *entry, config::CONFIG.profilePicture);
+            }
+            if(!loaded) {
+                loaded = load_icon_if_present(loader, *entry,
+                    config::CONFIG.asset_directory / "icons" / "icon_user_avatar.png");
             }
             if(!loaded) {
                 load_icon_if_present(loader, *entry,
                     config::CONFIG.asset_directory / "icons" / "icon_category_users.png");
             }
 
-            entries.push_back(std::move(entry));
+            user_entries.push_back(std::move(entry));
         }
 
         // Add Quit option (PS3-style behavior under Users column)
         entries.push_back(make_user_action_entry("Quit XMB"_(), "icon_action_quit.png", loader, [this]() {
             xmb->emplace_overlay<app::message_overlay>(
                 "Quit XMB"_(),
-                "Do you want to quit the XMB?"_(),
+                "Are you sure you want to quit the XMB?"_(),
                 std::vector<std::string>{"Yes"_(), "No"_()},
                 [](unsigned int idx) {
                     if(idx == 0) {
@@ -442,7 +405,17 @@ namespace menu {
 
         add_guarded_system_actions(entries, xmb, loader);
 
-        selected_submenu = 0;
+        /* The accounts go last, and the signed-in one is where the cursor
+         * starts — the console opens this column on the current user, not on
+         * its first row. */
+        const auto first_user = entries.size();
+        first_user_index = static_cast<unsigned int>(first_user);
+        for(auto& entry : user_entries) {
+            entries.push_back(std::move(entry));
+        }
+
+        selected_submenu = static_cast<unsigned int>(
+            first_user < entries.size() ? first_user : 0);
         if(!selected_name.empty()) {
             if(auto it = std::ranges::find_if(entries, [&selected_name](const std::unique_ptr<menu_entry>& entry) {
                 return std::string_view{entry->get_name()} == selected_name;
@@ -637,10 +610,15 @@ namespace menu {
         if(!v.empty()) {
             return;
         }
-        v.emplace_back(action::none, "");
-        v.emplace_back(action::none, "");
+        /* Options only while an account is under the cursor. Quit XMB, Restart
+         * System and Turn Off System have nothing behind a options press, and
+         * offering it there advertises a menu that does not exist. No Refresh
+         * prompt at all — reloading the column is not something worth a corner
+         * of the screen (Brett, 2026-08-15); the button still works. */
+        if(get_selected_submenu() < first_user_index) {
+            return;
+        }
         v.emplace_back(action::options, "Options"_());
-        v.emplace_back(action::extra, "Refresh"_());
     }
 
 }

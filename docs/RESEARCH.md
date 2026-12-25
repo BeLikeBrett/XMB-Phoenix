@@ -397,6 +397,18 @@ Added 2026-08-11, after a fidelity pass that initially leaned on the wrong
 source. Anything claiming to describe PS3 behaviour should say which of these
 it came from.
 
+> **What the console actually does now lives in
+> [`docs/PS3-XMB-REFERENCE.md`](PS3-XMB-REFERENCE.md).** That document is the
+> implementation reference — the complete sound table, the complete menu
+> row → icon inventory, fonts, geometry, the `.p3t` theme format and the
+> interaction timings, each with its source tier. This section stays as the
+> record of *how* the fork researches the console; put new findings about the
+> console in the reference, not here.
+>
+> It also corrects four things below and in `PROGRESS.md` — see its §8.
+> Most importantly: **the XMB's visible icons are theme resources, not plugin
+> RCO resources**, which is why text-based rows have looked wrong.
+
 ### 8.1 The console's own executable (best)
 
 RPCS3 boots firmware 4.93's `vsh.self` — the actual XMB — and it renders. This
@@ -521,7 +533,206 @@ is robust to that.
 
 ---
 
-## 9. Sources
+## 9. The background is a recording of the console, not a shader
+
+Every attempt to reproduce the XMB wave procedurally — `wave_renderer`, then
+`original_renderer`, then `spline_renderer` ported from the reference WebGL
+implementation — got close and stayed wrong. The background is now the
+console's own, recorded off RPCS3 running firmware 4.93's `vsh.self` and played
+back as video. How the capture was made, and how the crossbar icons and text
+were removed from it, is in `/satassd/rpcs3-xmb/wave/README.md`;
+`~/Videos/XMB-WAVE-STATUS.md` is the capture side's own running status.
+
+**The files.**
+
+| file | what it is |
+| --- | --- |
+| `~/Videos/xmb-wave-24h.mkv` | the master. 2560×1440 HEVC qp18, 8-bit full range, 24 h 2 min, 65 GB, one unbroken segment. Never modified; fingerprint `544afed5ade8035f09d3ab6b3add5113` over the first 100 MB. |
+| `~/Videos/xmb-wave-30min.mkv` | a 30 min `-c copy` slice of the master for development. Same bits, no re-encode. |
+| `xmb-sample-{0600,1300,1900,2330}-*.mkv` | 20 s samples across the day, **already re-centred** — they are not raw crops. |
+
+Config: `background-type: "video"`, `background-video: <path>`, and
+`background-video-rect` (below). Read at startup; `~` expands.
+
+**Playback.** `src/render/components/video_background.cppm`. One private thread
+decodes and converts; the render thread only memcpys a finished frame into a
+per-swapchain-image staging buffer and records the upload, so nothing about the
+video runs on the critical path. Frames are presented against a `steady_clock`
+started at the first frame, so playback runs at the source's own rate whatever
+the shell renders at, and the file plays **in order from the start** when the
+shell boots, looping at the end.
+
+### 9.1 The geometry, and what full-screen playback costs
+
+The recorder's own log (`/satassd/rpcs3-xmb/wave/logs/rec-seg-001.log`) says
+`selected region 640,700 2560x1440`, out of a console frame of 3840×2160. So
+the capture is the **centre two-thirds horizontally and the bottom two-thirds
+vertically** of what the console draws. 55 % of the console's frame is not in
+the file at all.
+
+That leaves two options and no third:
+
+* **Full-screen** (`background-video-rect: [0,0,1,1]`, the default). Everything
+  in the wave is **1.5× larger** than the console draws it, relative to a
+  crossbar that is laid out in console proportions.
+* **Placed** (`[0.166667, 0.324074, 0.666667, 0.666667]`, the measured crop).
+  Correct scale and position, but 55 % of the screen has no source and has to
+  be synthesised. Tried, with edge continuation and a distance-proportional
+  blur along the edge: the top reads well, because the console's own top third
+  is smooth gradient, but the left and right bands read as visible streaking.
+
+**Full-screen is the shipped default**, because the re-centring tooling is built
+around it and because the alternative's synthesised sides look worse than the
+magnification does. The `rect` knob stays so a future full-frame capture drops
+in without a code change.
+
+**Borrowing the missing sides from elsewhere in the same clip does not work**,
+which is worth recording so it is not tried twice. The wave drifts right, so in
+principle content off the left edge scrolls into frame later. Measured by
+normalised cross-correlation of a 2560×700 band against itself at increasing
+time offsets:
+
+| gap | best offset | correlation |
+| --- | --- | --- |
+| 2 s | 88 px | 0.88 |
+| 5 s | 544 px | 0.84 |
+| 10 s | **544 px** | 0.83 |
+| 15 s | **544 px** | 0.84 |
+| 45 s | 190 px | 0.36 |
+
+An identical best offset at 5, 10 and 15 s means the field is **not
+translating** — the ribbons reorganise in place, and the ~44 px/s seen at short
+gaps is local motion, not scroll. Content off the left edge never arrives
+intact. Only a full-frame re-capture recovers it, and the icon band at y 500–660
+sits *above* the wave, so it is gradient that `recentre24.py`'s existing sky
+synthesis could fill.
+
+### 9.2 Verified, not assumed
+
+| Claim | Evidence |
+| --- | --- |
+| The shell shows the source's exact pixels | Headless render at 2560×1440 against the matching source frame: **mean absolute difference 0.0000, maximum 0** over a 1200×380 UI-free region. Sampling must be frame-accurate — a neighbouring frame reads ~0.17 mean / 15 max, which is frame offset, not loss. |
+| Playback is 1× and in order | 20 s headless run; the last frame matched source *t* = 19.25 s with a sharp minimum. |
+| Decoding is affordable | 1440p HEVC decodes at 684 fps here (11× real time, 12 threads); the shell sits at ~25 % of one core with the video running. |
+| The master is 60 fps, not 62.5 | `r_frame_rate` reports 125/2, but packet timestamps are 16.7 ms apart. 125/2 is the lowest rate that represents millisecond-quantised timestamps — an artifact, not the rate. **Do not "correct" it with `-itsscale`**; that was tried and it made playback 58 fps. |
+
+**Colour conversion is libswscale's default on purpose** for the master. It
+carries no colour tags and `wf-recorder` was given no colour flags, so
+swscale's defaults are the exact inverse of what encoded it. A tagged clip (the
+re-centred samples are `bt709`, 10-bit, full range) is converted with the matrix
+it declares instead. The J-suffixed pixel format is mapped to the plain one with
+`srcRange` set explicitly, because passing the J format makes swscale warn once
+per frame; this was checked bit-identical before and after. The full-range trap
+that nearly ruined the capture is documented in
+`~/Videos/XMB-WAVE-STATUS.md`.
+
+### 9.3 Sharpening, and why it belongs in the shader
+
+The shell shows the file's pixels exactly (§9.2), so anything soft is soft in
+the file — a diffuse wave through two generations of HEVC. Sharpening therefore
+has to add local contrast rather than recover detail, and the place to do it is
+at draw time, not baked in: no third encode generation, no disk, and the
+strength can be retuned without re-rendering hours of video.
+`background-video-sharpness`, 0 to 1, applied in `shaders/video_bg.frag`.
+
+**AMD FidelityFX CAS, not an unsharp mask.** CAS scales its boost by how much
+headroom the local 3×3 neighbourhood has, so flat gradient is left alone while
+ribbon edges and the sparkle stars get the contrast. Measured on one fixed
+source frame (2026-08-14), so the numbers are the filter and not two different
+moments of playback:
+
+| strength | wave detail | wave noise | sky detail | sky noise |
+| --- | --- | --- | --- | --- |
+| 0.00 | 0.00010 | 0.00673 | 0.00076 | 0.01084 |
+| 0.50 | 0.00032 | 0.00679 | 0.00169 | 0.01142 |
+| 0.75 | 0.00041 | 0.00683 | 0.00208 | 0.01168 |
+| 1.00 | 0.00063 | 0.00695 | 0.00299 | 0.01235 |
+
+"detail" is mean |horizontal gradient|; "noise" is the standard deviation of
+what survives a 9-tap high-pass, which is where banding and compression texture
+would show. At full strength the wave gains **6.3× local detail for 3 % more
+noise**. The sky is the constraint, not the wave, but it turns out to be a very
+soft one — CAS barely touches it, because flat gradient has no local contrast
+for the filter to act on.
+
+Re-measured against the shipped re-centred file (qp14 10-bit), relative to 0.6:
+
+| strength | wave detail | sky noise vs source |
+| --- | --- | --- |
+| off | 0.46× | 1.00× |
+| 0.60 | 1.00× | 1.01× |
+| 0.75 | 1.14× | 1.01× |
+| **0.80** | **~1.20×** | **~1.02×** |
+| 1.00 | 1.62× | 1.03× |
+
+**0.8 is the shipped default.** It doubles-and-a-bit the source's local detail
+while leaving sky noise within 2 % of untouched, and shows no ringing or
+banding on a 1:1 crop. The headroom above it is real if more is ever wanted.
+
+Measuring this by rendering the shell twice at different settings does **not**
+work: playback is wall-clock driven, the two runs land on different video
+frames, and the difference measured is mostly the content moving. Apply the
+filter to a single decoded frame instead.
+
+### 9.4 The specks at the top of the screen — CAS amplifying grain
+
+Reported 2026-08-14: faint dots scattered across the sky near the top of the
+screen. Three questions, answered in order.
+
+**Does the console do this?** Yes. Measured with a morphological top-hat (a
+point detector that ignores ribbons) over six 3840×2160 RPCS3 frames and four
+moments of the re-centred file, binned by fraction of screen height:
+
+| region | console (median) | re-centred file (median) |
+| --- | --- | --- |
+| top 10 % | 80.8 /Mpx | 118.3 /Mpx |
+| 10–20 % | 94.9 /Mpx | 96.7 /Mpx |
+
+The console's own sparkle field reaches the top of the frame at the same order
+of density, and the per-frame spread on the console (0 to 390 in the top 10 %)
+covers the file's value. **The content is right; nothing to fix there.**
+
+**So what changed?** The sharpening. CAS measures contrast as a *ratio*, so a
+one-level wobble in near-flat sky reads as significant to it. Applied to the
+frame matching the report, ungated CAS at 0.8 turned **271 specks/Mpx into
+31 475** — a 116× amplification of grain that is invisible in the file itself.
+That is what was photographed.
+
+**The fix** is an absolute noise floor on top of CAS's relative measure. A plain
+3×3 range cannot separate the two, because the ribbons are smooth enough that
+their 3×3 contrast looks like grain; what separates them is *coherence* — grain
+is isolated pixels, a ribbon edge is sustained. So the gate measures luma range
+over a 17-tap sparse probe (the 3×3 plus a ring at radius 2–3) and fades
+sharpening in from 3 to 6 levels:
+
+| | top-band specks/Mpx | wave detail |
+| --- | --- | --- |
+| source | 271 | 0.00036 |
+| CAS 0.8, ungated | 31 475 | 0.00122 |
+| **CAS 1.0, gated** | **395** | **0.00046** |
+
+1.5× the source's speck count instead of 116×, and the wave still gains. In the
+running shell the gated pass measures **2.46× the source's local detail against
+1.56× with sharpening off**. Shipped default is now **1.0** — with the gate in
+place the strength costs nothing in specks, so it may as well be at maximum.
+
+**Two measurement traps, both hit while chasing this:**
+
+1. **The top 300 rows of a *rendered* frame contain UI** — the Restart/Turn Off
+   prompts and the clock. A point detector counts their text as thousands of
+   specks and swamps the signal. Measure a UI-free strip (x 60–480 works).
+2. **A numpy model of CAS must work in linear light.** The shader samples an
+   `_Srgb` texture, so it sharpens linear values; modelling it on 8-bit sRGB
+   bytes gives the wrong answer. The gamma-space model said the gate cost most
+   of the sharpening benefit, which the real pipeline contradicts.
+
+**Frame pacing.** The queue is 8 frames deep and the clock rebases onto the
+decoder once playback falls 0.15 s behind. Both numbers exist because a shallow
+queue makes the decoder the bottleneck whenever the shell renders slower than
+the source runs, and playback then slips until it has to jump — a large jump is
+what reads as the background lurching.
+
+## 10. Sources
 
 - <https://github.com/phenom64/OpenXMB>
 - <https://github.com/phenom64/AuroreEngine>

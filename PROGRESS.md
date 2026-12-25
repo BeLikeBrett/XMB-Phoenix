@@ -2852,3 +2852,1946 @@ returns immediately once the atlas holds it.
 
 This affected "PlayStation(TM)Network" too, so the trademark sign had never been
 drawn in this shell.
+
+### The △ options menu on Account Management, and Auto Sign-In
+
+The PlayStation™Network column's signed-in row had a name and an icon and
+nothing behind it. It now has the console's option list on **△**: **Sign Out**,
+and an **Auto Sign-In** switch. The row also carries the subtitle "Adjust
+settings for your account", and the ✕ press still reports that the account
+*screen* is not built — △ was the right home for these two because neither needs
+a screen that does not exist.
+
+`psn_menu` had no `shell*` and so could not raise an overlay; it takes one now,
+from `main_menu::make_column` like every other column. The prompt is published
+from `get_button_actions` and only while signed in — Sign In has nothing behind
+△ and advertising the button on a row that ignores it is the mistake
+`users_menu` already fixed.
+
+#### Auto Sign-In is a launch-time setting, and it took three parts
+
+The switch decides whether the account comes up on its own. What acts on it is
+the **sidecar**, in another process, so the handshake is deliberately split:
+
+1. **`friends.auto-signin` in config.json.** The shell owns and writes it, the
+   moment the switch is flipped — not on exit. Verified against `SIGKILL`: the
+   value was still there after the shell was force-killed.
+2. **The sidecar reads that file at startup** (`--config`, honouring
+   `OPENXMB_CONFIG`) and signs itself in or waits. It has to read it rather than
+   be told, because at the moment the answer is used there is usually no shell
+   connected — the sidecar comes up with the session.
+3. **`set_auto_signin` on the socket** tells a *running* sidecar the value
+   changed. It records it and does nothing else: flipping the switch must not
+   sign you in or out, or one switch is doing two jobs.
+
+That left a hole worth naming. Brett's sidecar is a user service that runs for
+days while the XMB is quit and relaunched constantly, so a setting only read at
+*sidecar* start would visibly do nothing. So `socket_provider` also applies the
+switch **once per shell run**, on the first snapshot after it connects: the
+account is made to agree with it in both directions. Turn it off, relaunch the
+XMB, and you come up signed out — which is what the words say.
+
+Tested end to end against a `--fake` sidecar: toggle → force-kill the shell →
+value survives → relaunch with the sidecar still up and signed in → it signs
+out.
+
+#### The option list sits on frosted glass
+
+A hardware photograph of the console with this list open (Brett, 2026-08-16)
+shows the options inside a **translucent panel filling the right-hand band of
+the screen, top to bottom**, with a brighter hairline down its left edge at
+about 0.68 W — just left of the 0.665 W option column. `PS3-XMB-REFERENCE.md`
+§7.3c had read earlier 720p captures as a bare list over the shell; it is
+updated. The two are not in conflict: the wash is nearly invisible at 720p
+against a pale background, and the panel is exactly where no §7.3c measurement
+was taken.
+
+§7.3c *is* right that the console does not blur — edge energy against contrast²
+is unchanged with a list open. **OpenXMB diverges on purpose** and frosts the
+plate, on Brett's call: it reads better at 1440p. That needed a region blur,
+which the shell did not have — `set_blur_background` swaps the whole composited
+background and is right for a modal dialog, wrong for a panel over a third of
+the screen. `shell::request_blur_region` runs the same compute pass but
+composites only the requested rectangle of the blurred copy over the sharp
+background. Components ask every frame, so it ends when they stop asking and
+there is no "clear" call to forget; the request lands one frame later, which is
+invisible against a 250 ms fade-in.
+
+The clock lives in that band, so it stands down while a list is open and returns
+on the back press (`has_inline_overlay`, which asks about the *claim on the
+band*, not about a class). Confirmed in capture: present, gone, back, gone,
+back.
+
+#### Icon fitting, and why "centred" was wrong
+
+Three art fixes, all on gitignored `assets/ps3` art, all reproducible:
+
+- **The ™ came off the Discord sphere** and stays in the "Discord™Network"
+  label. `make-discord-sphere.py` no longer draws it. The installed 256×256 was
+  healed in place instead of regenerated (the script consumes the pristine
+  128×128, which is the same file): the two glyphs isolate cleanly as small
+  connected components — the mark is one 7344-px blob ending at x=192, the ™ is
+  40 px and 15 px at x≥198 — so only those were masked and Laplace-relaxed out.
+  A first attempt that masked by brightness inside a bounding box ate the
+  mark's corner; the build tree's copy was the backup.
+- **New `tools/ps3-assets/fit-icon.py`**, because the firmware authors icons on
+  one canvas but not at one *scale*: `icon_psn_signin` puts 88% ink on its
+  canvas where `icon_psn_account` puts 62%, and the quad letterboxes the
+  transparent margin along with the art. It changes the **canvas**, never the
+  pixels, so nothing resamples. Account icon → 68% fill, Sign In → 77%.
+- **Centring on the bounding box was the actual bug.** The account icon is a
+  face square with a magnifier handle trailing off one corner; the box is
+  stretched by the handle, so letterboxing put the *face* 26 screen pixels left
+  of the Discord mark above it at 1440p. Brett's test — "the eyes on the square
+  should line up with the eyes on the Discord logo" — is now the tool's `head`
+  mode: centre horizontally on the ink's top band only. Measured after: 752.0
+  against 756.5 at 2560 wide, from 26 px out to 4.5.
+
+#### The Message Box icons: smaller, matched, and no longer mush
+
+Brett's read was right on both counts. The four `icon_message_*` were at three
+different scales — 67%, 91%, 89%, 91% of their canvases — so nothing matched
+anything, and the parent envelope was drawn soft. They are fitted to one scale
+now: the Message Box envelope to **57%** (15% down from its old 67%), and the
+three rows inside it — Received, Sent, Create Message — to **63%**, which is
+that same 57% plus the 10% Brett asked for once he had seen them in place.
+
+The softness was the sampler, not only the art. The ink is a 3D render squeezed
+into a 128 px texture and a row quad is about 250 px, so the GPU was
+bilinear-upscaling soft art 2x. `fit-icon.py --supersample 4 --sharpen 0.8,150`
+Lanczos-enlarges the fitted canvas and unsharps it there, so the GPU
+**downsamples a sharp texture** instead of upscaling a soft one. No detail is
+invented; it stops the sampler destroying what is there. The unsharp runs on
+*premultiplied* colour so transparent black cannot bleed a dark halo along the
+outline, and touches alpha at a third the strength because that is the
+silhouette and pushing it turns antialiased edges into jaggies.
+
+## 2026-08-16 (later) — the project moved to /satassd, and the on-screen keyboard
+
+### The tree now lives on the SATA SSD
+
+`~/Projects/OpenXMB` -> **`/satassd/OpenXMB`**, at Brett's request, with the
+45 GB day-cycle background moved inside it as `assets/backgrounds/xmb-day6`
+rather than left in `~/Videos`. 48 GB in one place; /satassd had 214 GB free
+after he cleared it.
+
+Three things did **not** come across, because they hold absolute paths and had
+to be regenerated rather than copied: `build/` (CMake caches its own path),
+`tools/discord-friends/.venv` (a venv's shebangs are absolute), and `output/`
+(disposable render frames). A full reconfigure and rebuild at the new location
+is clean.
+
+What had to be repointed, and the one that would have bitten silently:
+
+| | |
+| --- | --- |
+| `config.json` `shell.background-video` | -> `/satassd/OpenXMB/assets/backgrounds/xmb-day6` |
+| `openxmb-discord-friends.service` | `%h/Projects/OpenXMB` -> `/satassd/OpenXMB`, then `daemon-reload` |
+| `~/.local/bin/openxmb` | re-symlinked by `scripts/install-desktop-entry.sh` |
+| **`scripts/openxmb`** | **hardcoded `$HOME/Projects/OpenXMB`** |
+
+That last one is the trap. The launcher is a symlink into the repo, so
+reinstalling the desktop entry repoints the *link* — but the script it points at
+defaulted `ROOT_DIR` to `$HOME/Projects/OpenXMB`, so it would have kept starting
+the **old** build while looking perfectly installed. It now resolves its own
+location with `readlink -f "$0"` and walks up one directory, which makes the
+checkout relocatable; `OPENXMB_ROOT` still overrides.
+
+Verified: shell runs from `/satassd/OpenXMB/build/dev/XMS.bin`, picks the right
+day segment out of the new path, sidecar reconnects, 92 Friends.
+
+**The old copies are still on root** — `~/Projects/OpenXMB` (8.9 GB) and
+`~/Videos/xmb-day6` (45 GB). Left deliberately; deleting 54 GB is Brett's call,
+and nothing points at either any more.
+
+### The on-screen keyboard
+
+Built against the research in `docs/PS3-XMB-REFERENCE.md` §7.5/§7.5b/§7.5c,
+which turned out to be complete enough to implement from without a single new
+measurement.
+
+**The key tables are the console's**, out of `oskfullkeypanel_plugin.prx` at
+0x403c0 — 10 columns x 4 rows in two shift states. They are transcribed into
+`osk_overlay.cppm` as literals rather than parsed from
+`docs/data/osk-layouts.json` at runtime, because a keyboard that cannot come up
+without a data file in the right place is worse than one with four literals in
+it. `scripts/osk-layout-test.py` closes the drift that buys: it parses the
+literals back out of the header and diffs them against the extraction. Run
+against a deliberately corrupted row it fails, as CLAUDE.md rule 9 requires.
+
+**Sony's pad map, as far as this shell's input layer reaches.** The four face
+buttons are 1:1 — X presses the key, O cancels, **triangle is Space** and
+**square is Backspace** — because those arrive as ok/cancel/options/extra, which
+the shell already dispatches. The rest of the console's map (L1/R1 caret, L2/R2
+accent and case, SELECT input mode, START Enter) has **no action to arrive on**:
+`action` stops at the face buttons and the d-pad, and every other controller
+button dispatches `action::none`. Those functions are on the on-screen function
+band instead, which is where the console also shows them. Closing that gap means
+extending the input layer and is noted in RESEARCH-PLAN rather than bodged.
+
+**Sounds** follow §7.5's corrected table: cursor move plays the shared cursor
+sound, a keypress plays decide, accept and cancel their own.
+
+**What is deliberately absent:** the IME. RESEARCH-PLAN §22 settles that the
+conversion and prediction engines are out of scope while their *chrome* is not,
+because the candidate window sets the geometry — so the window is drawn at its
+real size and stays empty, and the Prediction indicator reads Off.
+
+#### Two bugs worth recording
+
+**The vertex buffer, not the maths.** The first draft drew each key the way
+shell.cpp draws the clock plate — a stack of one-pixel rows, which gives a
+rounded outline and a gradient in one loop. That is fine for one plate and fatal
+for forty-eight: `simple_renderer` holds **4096 vertices a frame**, and the grid
+ran it dry after three keys. Keys 4 onward rendered as bare labels floating on
+nothing, which looks like a layout bug and is not one. Now one gradient quad per
+key via `draw_quad`'s per-vertex colours — 6 vertices instead of ~160.
+
+**Centring the window put the input field off-screen.** The field is *detached*
+and sits above the window (`separate_input_window_base`, §7.5), so centring the
+window alone pushes the field into the top edge. The field and the window are
+one assembly and it is the assembly that centres.
+
+#### Running it
+
+The OSK's real entry is four levels down (Friends -> Message Box -> Create
+Message) and the headless driver's held keys auto-repeat past every one of them,
+so it could not be driven headless at all. `--osk-demo` (or
+`OPENXMB_OSK_DEMO=1`) opens it at startup and logs what it returns. Verified
+with it: the grid draws all 40 keys, X types, triangle spaces, the a/A key
+flips to the firmware's shifted table (`!@#$%^&*()` / `QWERTYUIOP` /
+`ASDFGHJKL"` / `ZXCVBNM-_/`) with the mode indicator following, Enter accepts
+(`accepted "q "`), and O cancels (`cancelled`).
+
+The one navigation trick worth keeping: the band's Enter key spans grid columns
+9-10, so clamping right in the grid and pressing Down lands on Enter every time
+— which is how the accept path gets tested despite the auto-repeat.
+
+### The Reply front end, and the send path behind it
+
+Reply on the message screen now opens the on-screen keyboard **titled with the
+person you are replying to** — the console titles the OSK by its context rather
+than calling it "Keyboard" (§7.5c) — and accepting sends. That closes
+RESEARCH-PLAN's deferred "wiring the Reply/send path".
+
+The shell side was already plumbed: `messages::provider::send(to_id, body)`
+existed and `socket_provider` already wrote `{"cmd":"send_message",…}`. The
+**sidecar had no handler for it at all** — `on_command` knew only sign_in,
+sign_out and set_auto_signin — so every reply would have gone onto the socket
+and died there. Both sources implement it now:
+
+- **DiscordSource** resolves `to` with one lookup and sends once. A failure is
+  logged and dropped rather than retried, because retrying a send is how you
+  double-post, and the sent message reaches the Sent box through the ordinary
+  `on_message` path rather than being poked into the snapshot by hand.
+- **FakeSource** does the whole round trip with no network, so the flow is
+  testable without messaging a real person.
+
+An empty entry sends nothing — a change of mind, not a blank DM — and a provider
+that refuses says so on screen rather than letting written text vanish.
+
+**This sends for real.** Pressing Reply, typing and accepting puts a DM in
+someone's inbox. It originates in a button press exactly as docs/FRIENDS.md
+§2.4-3 requires, which is the whole rule, but it is worth saying plainly.
+
+#### The missing test layout, which looked like a bug in the menu
+
+The first end-to-end run showed the Message Box submenu open with **no rows in
+it**, which reads exactly like a regression in `message_box_menu::rebuild` — the
+function that had just been edited. It was not. `output/` is the gitignored
+render-frame dump and was deliberately not copied when the tree moved to
+/satassd, and the cut-down two-column test layout lived in
+`output/friend-row/layout-friends.json`. A missing `$OPENXMB_LAYOUT` is a
+**warning**, not an error: the shell falls back to the built-in eleven-column
+layout and every counted keypress in the driver lands somewhere else.
+
+The layout is now checked in at `scripts/layouts/friends.json`, out of the
+disposable directory, and TESTING.md says why the path has to exist.
+
+Verified end to end against `--fake`: Friends -> Message Box -> Received -> a
+message -> Reply -> the OSK titled `AcidBurn` -> type -> Enter -> the sidecar
+logs the send and the message appears in the Sent box.
+
+---
+
+## 2026-08-17 — The compose screen, and the plugin we had been reading was wrong
+
+### The finding that reframed the task
+
+The brief was "make replying look like the PS3". The reference for the message
+screens had been `friendml_plugin`, and that was a mistake: **`friendml` is the
+message *list***. Its entire English string set is `msg_msg_list`
+("Message List"), the delete-selection flow, `msg_select_all`, and a message
+count — a list and nothing else. The screens that read and compose a message are
+**`friendim_plugin`** (218 KB against friendml's 47 KB), and it had never been
+opened.
+
+Dumping it answered the whole question, and answered it better than the brief
+asked. `vsh__resource__friendim_plugin.xml` carries `recv_page` and `send_page`
+**side by side with the same element set in the same order** — same
+`tex_back_paper` ground, same label/EditBox/`tex_line` triples for the address and
+subject rows, same four body rules, same scroll arrows, same `tex_bottom_button`.
+Composing is reading with three differences: `msg_to` instead of `msg_from`, the
+fields become `EditBox`es, and `reply_button` becomes `send_button`.
+
+So the instinct in the handoff — build compose as a *mode* of `message_view`
+rather than a second component, and "looks the same" is true by construction —
+turns out to be what the console itself does, not just a convenient shortcut.
+Full evidence in docs/PS3-XMB-REFERENCE.md §7.5d.
+
+Three things fell out of the dump that we had previously guessed:
+
+- **The lit box and the field box are the same asset.** `editbox_to` is drawn with
+  `tex_message_field`, which decodes to a 42×42 rounded rect that is *nothing but
+  a bright white rim*. The `field_highlight` lambda written off Brett's hardware
+  photo was already drawing the right thing; now it has a source.
+- **The body is exactly four ruled lines.** `edit_body_line1`…`line4`, no fifth,
+  with `tex_arrow_up_large` / `tex_arrow_down_large` for the overflow. The old code
+  drew as many rules as fitted the card and marked overflow with one ▼. Replaced.
+- **`tex_line` is not a hairline.** 180×8 RGBA8888, brightest in the middle,
+  fading to nothing at both ends. The rules are now drawn in twelve segments with a
+  triangular alpha falloff so the shape is right even without the texture.
+- **The buttons are `tex_bottom_button`**, not friendml's `tex_button`. Noted as a
+  known divergence rather than fixed: the asset pipeline still feeds the view
+  `icons/icon_button_dialog*.png`, and the 60×60 source size that the code's
+  `cap_uv = 0.42` assumes is right either way, so nothing renders wrong today.
+
+### What replying does now
+
+It opens **the card**, not a keyboard. `message_view` grew a `mode` and a second
+constructor taking a `compose_init`; the draft lives in the same
+`messages::message_info` the read screen renders, so there is one place every
+field is read from and the two modes cannot drift. The To row is a fourth focus
+stop while composing (reading has three, because there it is a `Text` and not an
+`editbox_to`), and the one bottom button is `reply_button` or `send_button`
+depending on mode.
+
+Fields take the keyboard **in place**: ✕ on a field opens the OSK on that field's
+current text and what you accept goes back into it. The view asks for the keyboard
+through an `edit_fn` callback rather than pushing it, because the overlay stack
+belongs to the shell — the same shape the existing `reply_callback` already had.
+Capturing `this` in the completion is safe because the OSK sits *above* the card
+and the card cannot close while it is up.
+
+The subject pre-fills with the firmware's `msg_re_header` — "Re:" — and only once,
+so replying to a reply does not stack "Re: Re:". Create Message opens the same
+card empty, focused on To, whose keyboard is titled with the firmware's
+`msg_enter_online_id`; the typed name is resolved against the Friends list on
+send, and an unresolvable one gets the console's own
+`msg_error_no_onlineid_confirm_pls` wording. That path used to end in a dialog
+admitting sending was not wired up. It is wired up now.
+
+### The deliberate divergence, so nobody "fixes" it back
+
+○ on a draft closes it without asking. The console asks first
+(`msg_create_msg_cancel_ask`, "Do you want to cancel the message?"), and we do
+not, because the confirm dialog would have to outlive the screen it is confirming
+and `shell`'s overlay stack has no way to express that — a component cannot close
+an overlay *below* the one that answered. The `cancel_callback` seam is in place
+for when it can. Said in the code comment too.
+
+### How it was verified
+
+CLAUDE.md rule 5, and the entry point is now *five* levels down, so it got the
+same treatment the OSK did: a `--compose-demo` harness hook
+(`OPENXMB_COMPOSE_DEMO=1`) that opens the card pre-filled as a reply and whose
+send handler only logs. Headless, in order:
+
+- the card renders — To / Subject / four rules / Send / ✕ Edit ○ Cancel;
+- ✕ on the body opens the OSK **titled with the correspondent**, over the card;
+- type, then the band's Enter, and the character is back on the card's first rule;
+- Down to Send, ✕, and the log reads
+  `Compose demo: would send to onlineBOB (demo-id) subject "Re: Good game" body "q"`;
+- Send with an empty body produces **no** log line — the guard refusing, which is
+  the pass condition for that case.
+
+Then the real path against a `--fake` sidecar, because the demo hook proves the
+screen and not the wiring: Friends → Message Box → Received → a message → the
+read screen still correct (From `AcidBurn` with avatar, four rules, Reply) → ✕ →
+the compose card with To `AcidBurn`, subject `Re: you around later?`. No
+regression in read mode, which mattered because both modes now share one render.
+
+Nothing was sent to Discord at any point: the demo hook cannot, and the live path
+was driven only as far as the card.
+
+### Housekeeping
+
+`~/Projects/OpenXMB` deleted (8.9 G, root recovered 180 G → 188 G). It was the
+stale pre-move copy at the same HEAD as /satassd but strictly behind it — every
+difference under `src/` was an addition on the /satassd side, checked before
+removing. `~/Videos/xmb-day6` kept at Brett's instruction; its YouTube merge is
+still outstanding.
+
+### The function band was invented; it is now Sony's
+
+The other half of the session's brief, and it turned on finding the right URL.
+`docs/RESEARCH-PLAN.md` had the band as the highest-value open question: our set,
+order and widths under the key grid were **made up**, and §7.5 noted that the
+colour-coded art (`BUTTON_BASE_O` gold, `_P` mint, `_B`/`_G`/`_WHITE` double-width
+at exactly 2×72 px) "implies a specific assignment" nobody had sourced.
+
+Two dead ends first, worth recording so they are not repeated:
+
+- **The object tree does not have it.** `BUTTON_BASE_SHORT`, `_O`, `_P`, `_B`,
+  `_G`, `_WHITE` are images in `oskpanel_plugin` and `oskfullkeypanel_plugin` that
+  **no `Plane` or `Button` in either XML references**. The keys are drawn from
+  code, which is the same negative result §7.5 already had for the keycaps.
+- **`keyboard001.jpg` was 404 at the URL §7.5c recorded.** The images are under
+  `.../en/ps3/**current**/imgs/`, not `.../en/ps3/imgs/`. That one missing path
+  segment is why the band stayed unsourced. The Wayback API was 502/503
+  throughout, so this would have gone nowhere without finding the live page.
+
+What did work: the manual page is `basicoperations/keyboard.html`, and it carries
+both `keyboard001.jpg` (the whole keyboard) **and a separate cropped image per
+function key** (`in_key_*.jpg`), each captioned with what that key does. Two
+mutually corroborating sources on one page.
+
+**The band is two rows of exactly ten cells**, aligned to the grid's ten columns:
+
+```
+row 1 (gold ×4, blue ×3):  ☺/☻ | (blank) | a/à L2 | a/A R2 | Backspace □ | Space △ | Line Break
+row 2 (blue ×4, mint ×4):   ▲  |    ▼    |  ◀ L1  |  ▶ R1  |     ▦      | (blank) | Input Mode SELECT | Enter START
+```
+
+Four singles + three doubles, then six singles + two doubles — 10 and 10, and the
+single/double widths measured off `keyboard001.jpg` come out at exactly 2×, which
+is the art's 72 px against 144 px. The colour coding turns out to be a real
+taxonomy: **gold = what characters you are entering**, **blue = editing**,
+**mint = mode and commit**. Copy and Paste are *not* in the band — they sit under
+the prediction window with the Prediction toggle and the `a 0` indicator, which is
+also what `in_key_copy.jpg`'s two keys are.
+
+Our old band was one row of eight (`a/A`, `<`, `>`, Space, Backspace, Line Break,
+Enter, Cancel): wrong in set, count, arrangement and width. It had **a Cancel key
+the console does not have** — cancelling is ○, and `msg_cancel` is a dialog
+button, not a keycap — and it collapsed four cursor keys into two and merged the
+accent and case toggles into one.
+
+The band is now the real thing. Symbol palette, accent set, mini keyboard and
+Input Mode are drawn because they are on screen, and answer `unsupported` when
+pressed because none of them is implemented — the palette's per-cell characters
+are in no resource, the mini keyboard is the other input method, and Input Mode
+cycles scripts we do not carry. The two blank cells are the console's own.
+
+Also settled while in there: **the symbol palette is a 7×7 scrolling grid.**
+Unlike the keycaps, `sym_btn01`…`sym_btn49` *do* carry positions — `posX` 0.5…6.5
+against `posY` −0.5…−6.5 — with `symbol_palette_bg` at `width="7"` and
+`scroll_bar_base` at `posX="7"`. That is why §7.5's "49 Buttons against strings of
+33/59/34" never reconciled: the palette **scrolls**, so the counts do not have to
+divide into 49. Recorded, not implemented, and no mapping invented.
+
+### The font has no shapes in it, which had been hiding a bug
+
+Drawing ▲/▼/◀/▶ as text produced **nothing at all**. The bundled `Play-Regular`
+has 827 glyphs and not one geometric shape — no U+25B2/25BC/25C0/25B6, no
+U+2190–2193, no U+263A. Checked with fontTools rather than guessed.
+
+That also means the message view's pre-existing overflow marker — a `▼` drawn as
+text — **had never once been visible**, in the old code or in this session's first
+pass at the four-line body. Both are now drawn from primitives: eight stacked
+slices a triangle, ~48 vertices, which keeps well clear of `simple_renderer`'s
+4096-vertex frame budget (the trap that made the OSK grid render as floating
+labels once already).
+
+### Verified
+
+`scripts/osk-layout-test.py` grew a band check — the two rows parsed out of
+`osk_overlay.cpp` against the reference's table, asserting each row sums to the
+grid's ten columns. Per CLAUDE.md rule 9 it was **seen to fail** before being
+trusted: changing Line Break's span from 2 to 1 produced
+`FAIL band upper spans 9 cells, not the grid's 10` plus a row-by-row diff
+pointing at `line_break`, and the file was then restored and confirmed identical
+to its backup.
+
+Rendered headless: the band draws as two rows of ten, correctly tinted, with all
+six shape keys visible, over the compose card, with the key tables unchanged.
+
+---
+
+## 2026-08-17 (later) — The keyboard is a *window*, and I had built a modal
+
+### What I got wrong
+
+Brett: *"The keyboard is floating and is moved around with the stick to get out of
+the way of the box and u can see it type."* Both halves of that were missing, and
+they are one feature, not two:
+
+- the OSK is a **movable window**, dragged with a stick, and
+- the field it is editing is **on the screen behind it**, filling in as you type.
+
+Those are the same feature because each is pointless without the other: you only
+need to move a keyboard if something underneath matters, and a field underneath
+only matters if you can uncover it. What was built was a centred modal with its own
+detached text box and a 0.45 blackout behind it — which made the card it was
+editing invisible, so nothing about it *could* look right.
+
+### The research that settles it
+
+The unlock was realising **the XMB's keyboard is `cellOskDialog`** — a system
+utility with a published API, not a bespoke screen. So it is specified, and the
+specification is readable. §7.5e now carries it. The load-bearing findings:
+
+- **Two windows, not one.** `CellOskDialogSeparateWindowOption` carries
+  `inputFieldLayoutInfo` *and* `inputPanelLayoutInfo` — the text field and the key
+  panel are independently placed. That is what `separate_input_window_base` is for,
+  and it is precisely how the compose card can hold the text while the keyboard
+  floats over it.
+- **It dims rather than blacks out** (`dimmer_enabled`, `base_color`,
+  `inputFieldBackgroundTrans`) — necessarily, since the point is to watch the field.
+- **The right stick moves it; the left stick moves the key cursor.** Brett
+  remembered it as the left stick and that is the easy mistake — the left stick is
+  the one you reach for and it does the other thing. 5 units of a 1280x720 frame
+  per tick at a **10 ms** repeat (500 units/sec), clamped to a **50-unit margin**
+  on all sides, and **silent** — the only OSK action that plays no sound. The
+  caller can forbid it with `CELL_OSKDIALOG_NO_INPUT_ANALOG`.
+- **The origin is screen centre and y increases upward**, with `layoutMode` a pair
+  of alignment flags rather than a corner index.
+
+Source tier: this is an implementation of a documented API against Sony's own
+structure layouts, so it ranks with RetroArch rather than with `vsh.self` — but it
+agrees with Sony's screenshot and the firmware strings everywhere the three
+overlap, which RetroArch does not.
+
+### What changed
+
+`osk_overlay` is a window now. `pan_x`/`pan_y` offset the whole assembly, the field
+and the panel together. The dim came down from 0.45 to 0.22 so the card behind is
+legible. A `live` callback fires on **every** edit — `insert`, `backspace` and
+`delete_all` all route through one new `edited()` so none of them can forget — and
+`message_view` hands the same field setter in as both `live` and `done`, so by the
+time you accept, the text is already there keystroke by keystroke. Cancelling
+restores the value the field had, which the caller captures for exactly that
+reason.
+
+Two traps hit on the way, both of which would have looked like unrelated bugs:
+
+- **Inheriting `event_receiver` silently killed every keypress.** `shell`'s
+  dispatch is `if(event_receiver) on_event; else if(action_receiver) on_action`, so
+  adding an `on_event` stopped `on_action` from ever being called. The keyboard
+  built, opened, and ignored the pad. `on_event` forwards actions now, and the
+  comment says why so nobody removes it.
+- **A held stick sends no events.** SDL reports axis *changes*, so integrating the
+  pan in `on_event` moved the window one step and stopped — indistinguishable from
+  "dragging is broken". The deflection is recorded per event and integrated per
+  frame in `tick` instead.
+
+### Overlaying it on the console, which found a real error
+
+Brett: *"if you think you wired up the keyboard then you better layer it up with
+yours and the original and see it match properly."* Done, with
+`tools/ps3-assets/overlay-compare.py` against Sony's `keyboard001.jpg`, and it
+caught something no single measurement would:
+
+**The OSK window was 166 px too wide.** §7.5 says the width "is whatever the middle
+strips are stretched to", so it had been *reasoned* — 1120 px, from what has to
+fit. Measuring the reference's digit row instead: the grid spans 230 px of a 305 px
+window, and the prediction column is 65 px. So grid/window = 0.754 and
+prediction/grid = 0.283, and with the grid fixed at ten 72 px columns **both ratios
+land on 954 px to within 0.1 %**. That agreement is what makes it a measurement.
+At 1120 the grid was 0.643 of the window and the prediction box half again too
+wide — every individual number looked defensible and the *ratio* was wrong, which
+is exactly the class of error the blend exists to catch.
+
+The blend also showed three things simply absent, all now drawn: level with band
+row 1 the **Prediction** toggle and the **`a 0`** mode indicator (which had been
+buried inside the candidate window and down in the bottom bar respectively), and
+level with band row 2 **Copy** and **Paste**. Those last two are what
+`in_key_copy.jpg`'s pair are — *"Copies or pastes text"* — and they sit **outside**
+the ten cells, which is how the band still sums to ten. Copy/Paste and the symbol
+palette answer nothing, because nothing behind them exists; they are drawn because
+they are on screen.
+
+### The engine gained a way to test this
+
+The harness could only press keys, so a stick-only feature was untestable and rule
+5 could not be met. AuroreEngine's headless command set now takes
+**`axis <n> <value>`** (`src/window.cppm`), SDL's own axis numbering and raw range,
+passing a null controller because handlers use the pointer only as an identity
+token. The seam belongs in the engine, per CLAUDE.md rule 4, not worked around in
+app code.
+
+### Verified
+
+- The band and grid **align with Sony's screenshot** in the blend, after the width
+  fix: ten columns on pitch, both band rows, the candidate window, the Prediction /
+  `a 0` pair and Copy/Paste all land on the reference. The residual ~20 % absolute
+  difference is the reference's red annotation boxes and white margins, not
+  geometry — which is why only the alignment in the blend is worth reading.
+- `axis 3 32767` **drags the keyboard down** and it stops at the 50-unit clamp;
+  `axis 3 0` releases it. The left stick does not move it.
+- Typing with the keyboard open and then dragging it clear shows the card's To row
+  reading **`onlineBOBq`** — the character typed on the keyboard, in the card's own
+  field, while the keyboard was still up. That is the whole point, and it is the
+  frame that proves it.
+- `scripts/osk-layout-test.py` still passes: the band is untouched by any of this.
+
+---
+
+## 2026-08-17 (third pass) — The skin, from the art, and a negative result overturned
+
+Brett: *"reverse engineer your own version that has the skin … Work on this to be
+1:1. Same keybinds and everything. Remove the keyboard mentions … just focus on
+controller support."*
+
+### §7.5's negative result was too broad
+
+§7.5 recorded, flatly: *"No character on any key exists in any resource file."*
+**True of the letter and number keycaps, false of the function keys.** Extracting
+both OSK plugins to PNG turned up the entire band as baked art:
+
+- `LABEL_TRIANGLE`, `LABEL_SQUARE` — the shapes;
+- `LABEL_L1`, `LABEL_R1`, `LABEL_SELECT`, `LABEL_START` — 74×28 dark pills;
+- `LR2_HELP` — **`L2 ◀   ▶ R2`**;
+- `MODE_SYMBOL_PICT` (`@/☺`), `MODE_SYMBOL` (`@#:`), `MODE_FULLKEY` (a key grid),
+  `MODE_MENU` (a wrench), `aA`, `aaAaAA`, `KEYTOP_COPY`, `KEYTOP_PASTE`;
+- and **`<LOCALE>_LABEL_SPACE / _DELETE / _RETURN / _MODE / _CLOSE`** — the band's
+  word labels, 140×44, one set for each of eighteen languages.
+
+That last one is the good kind of evidence: **exactly five labels per locale, and
+exactly five double-width keys.** The band table from §7.5c is confirmed a third
+time, independently, by counting textures.
+
+It also killed a guess: the first band key is `@/☺`, not `☺/☻`. I had read that off
+a 21-px-wide crop of Sony's figure.
+
+### The gradient was upside down
+
+Sampling down the middle of all seven base textures: every one is **darker at the
+top, lighter at the bottom**, with a ~4 px bright rim at the very top edge. §7.5
+says "lighter at the top", which is what the rim looks like if you only glance at
+it, and our constants had been built on that. Inverted, and the gloss band cut from
+28 % of the key height to 7.5 % so it stops fighting the ramp.
+
+### The grid is silver, not blue — and how that was pinned down
+
+The interesting one. `BUTTON_BASE_SHORT` is ice blue and it is the obvious
+candidate for the grid, so that is what we used. Wrong: on `keyboard001.jpg` the
+band keys measure saturation **35–39** while grid key "2" measures
+**(183,181,183), saturation 1**. The figure is demonstrably not desaturated —
+the band in it is coloured — so the grid really is neutral, and (183,181,183) is
+**`BUTTON_BASE_WHITE`**'s (186,186,186) to within a JPEG's rounding.
+
+The same test re-picked the band's character-set colour: the reference reads
+(164,170,133), **green above red**, which is `BUTTON_BASE_E` (170,183,101), not
+`BUTTON_BASE_O` (183,169,100) whose red is above its green. And `_E` exists **only
+in `oskfullkeypanel_plugin`** — so §7.5's aside that the two plugins are "one
+design with two art sets" is load-bearing: the full keyboard and the phone keypad
+genuinely use different bases, and reaching for the panel's art gives the wrong
+skin.
+
+`BUTTON_FORCUS` turns out to be the **key cursor**, not merely a list highlight:
+the focused `g` in the reference measures (222,223,223), which is FORCUS's own
+colour. So the cursor is *brighter silver* — the amber/gold highlight we had was
+invented, and on a silver grid it was doubly wrong.
+
+Every palette constant in `osk_overlay.cpp` is now a sampled value with the
+texture and the sample point named in the comment.
+
+### Keybinds, on the keys, from the art
+
+Each function key now carries its pad button at the top-left, the way the console
+prints it: △ and □ through the shell's own button art (they are real actions here),
+and L1/R1/L2/R2/SELECT/START as the pills the firmware draws. The word labels moved
+to **right-aligned**, which is how the `EN_LABEL_*` textures are composed.
+
+So the pad map is now visible *on the keyboard* rather than asserted in a doc, and
+it is the firmware's own — confirmed three ways: the strings (§7.5c), Sony's
+screenshot, and now the label art itself.
+
+### Controller only
+
+The bottom prompt row used to read `Triangle Space  Square Backspace  Circle
+Cancel` — button *names spelled out*, which the XMB never does anywhere: every
+prompt in the shell is a private-use codepoint drawn as art (§7.5b). It now draws
+✕ Enter / △ Space / □ Backspace / ○ Cancel with the real glyphs.
+
+The USB-keyboard chords (`[Shift] + [Backspace]`, `[Alt] + [Enter]`) are out of
+§7.5c. The firmware carries them and they are real, but this fork drives the XMB
+from a pad and listing them invited exactly the confusion they caused. §7.5c now
+says so in one line and then talks about the pad.
+
+### Not done, deliberately
+
+Brett offered to let me kill the running RPCS3 to capture the OSK live. I did not,
+because the **art is better evidence than a screenshot of it would be** — these are
+the actual textures the console draws, sampled exactly, where a capture is a
+lossy photograph of the same thing. The rig is still up and untouched
+(pid 313818 under its own sway session), so the capture remains available if the
+layout ever needs confirming; what it would settle is the two blank band cells and
+the exact badge insets, not the skin.
+
+Also still not textures: the base keys and labels are drawn as gradients and text
+rather than sampled from the extracted PNGs. The *colours* are now exact, so the
+gap is the rounded corners, the label typeface and the icon art
+(`MODE_MENU`'s wrench and friends, which are sketched from primitives). Wiring
+`assets/ps3/osk/*.png` through `fetch-ps3-assets.sh` and the shell's loader is the
+next step for a literal 1:1, and it is now a plumbing job rather than a research
+one.
+
+---
+
+## 2026-08-17 (fourth pass) — The OSK captured on the console, and it was 53 % too big
+
+Brett: *"launch rpcs3 to get better testing done … Use it for data harvesting and
+research. Overlap the keyboard and make sure everything is right."* Done, and it
+found a first-order error that no amount of measuring printed figures would have.
+
+### Getting a T1 capture at all
+
+Four dead ends, each worth recording because each looks like the same symptom:
+
+1. **The already-running instance was useless.** It was the icon-culling fork with
+   `XMB_CULL_*` set; a read-only `grim` of its output came back black.
+2. **The flatpak cannot take a virtual pad.** It boots the XMB fine, but its
+   handler list is `Keyboard / DS3 / DS4 / DualSense / Move` — **no Evdev** — so
+   binding one logs `try_to_enum_value('Evdev','Handler'): invalid enum` and falls
+   back to `handler=Null`. Read off the binary with `strings`, which is how this
+   became a two-minute question instead of an afternoon.
+3. **Synthetic keys do not reach RPCS3.** On Wayland, Qt rejects the compositor's
+   focus events — `Ignoring unexpected wl_keyboard.leave event … does not match
+   the current focus` — because a headless seat has no keyboard until the injector
+   creates one, so it arrives after the surface was focused. Under Xwayland,
+   `xdotool key --window` uses XSendEvent, which Qt ignores by design. The wave
+   rig's notes had already established this; I rediscovered it before reading them.
+4. **The fork build has Evdev**, and culling is off by default
+   (`XMBCull.h: bool enabled = false`). Fork binary + the cull rig's config +
+   a uinput pad created *before* boot = a working, isolated rig at 1280×720.
+
+`/satassd/rpcs3-xmb/osk/oskrun.sh` and `oskpad.py` are that rig. The pad adds
+L1/L2/R1/R2 and **stick** support to the cull version, because the OSK puts real
+functions on the shoulders and the window is moved with a stick — the one thing a
+button tap cannot stand in for.
+
+Route: log in → Users → Create New User → ✕ → "Enter a user name." → ✕ (Edit) →
+the keyboard. Every step verified from a frame, because roughly one press in three
+is swallowed. As a bonus that dialog's own prompt row reads **✕ Edit / ○ Back**,
+which independently confirms the wording on our compose screen.
+
+### The correction: the art's pixels are texture sizes
+
+The window measures **622 × 334 px** on a 1280×720 screen. Against §7.5's figures:
+
+    622 / 954 texture px = 0.6520
+    334 / 512 texture px = 0.6523
+
+The same scale from two independent dimensions. **§7.5's pixel figures are
+source-texture sizes; the console composites the window at ≈0.652** — consistent
+with `cellOskDialog`'s `initial_scale`. Ours was drawing them 1:1, so the keyboard
+was 53 % too large. That is why it kept reading as wrong however well the *internal*
+layout matched — and it never showed up in a ratio check, because every ratio was
+correct.
+
+The scale now lives in `px_w`/`px_h`, the two functions every other measurement in
+the file goes through, so §7.5's numbers stay the source of truth and there is
+exactly one place the scale is applied.
+
+Note the height only agrees against **512**, the single-line window. The message
+OSK is the 559 px three-line variant, so it lands at 365 px — which is why the row-1
+height mattered.
+
+### Then the overlay, which is what Brett asked for
+
+`overlay-compare.py`, console against ours, both cropped to the key field (row 2 —
+identical in both window variants) and normalised. Alignment by cross-correlation,
+in console pixels:
+
+| | before | after |
+| --- | --- | --- |
+| grid | dx +0.7, dy **−4.7** | dx +0.7, dy **+0.7** |
+| band | dx +2.0, dy **−5.3** | dx +2.0, dy **−2.0** |
+
+The residual dy came from how row 2's 16 px of slack is distributed: it is **above**
+the grid, not split either side of it, and the band sits directly under the grid.
+`grid_y` moved from `+8` to `+15` texture px and the grid→band gap from 8 to 1, and
+the grid landed on the console to within a pixel.
+
+### What the capture settled beyond geometry
+
+- **The band is confirmed key for key** in the order §7.5c derived. Nothing moved.
+- **The grid is silver and the cursor brighter silver** — §7.5f had inferred that
+  from a printed figure; it is now seen on the console.
+- **`Line Break` is blank in a user-name field** — that caller sets
+  `CELL_OSKDIALOG_NO_RETURN`, and the key is still drawn, just unlabelled. Keys are
+  drawn whether or not the caller permits them.
+- **Copy/Paste are present here and absent from a message compose**, so they are
+  `clipboard_enabled`-dependent. I had removed them last pass on the strength of the
+  message screenshot; both states are real, and they are back, at band row 2.
+- **The prediction panel starts level with the grid**, runs ~30 texture px past it,
+  with Prediction and `a 0` level with **band row 1** — when the list is empty,
+  which is the only state this build draws (§22). The message screenshot showed the
+  panel lower because its list was *populated*; same layout, expanded. I had moved
+  those widgets down last pass on that basis. Reverted.
+- **The OSK's bottom bar is empty**, and the `✕ Edit / ○ Back` in the frame belongs
+  to the host dialog. Removing our prompt row was right.
+
+### Sounds — found, deliberately not wired
+
+`snd_oskenter.wav` and `snd_oskcancel.wav` are extracted at
+`rco-work/sounds/osk_plugin/`. The shell does **not** play them: accept and cancel
+fall back to the generic `NSE.ui.Confirm` / `NSE.clicker.Cancel`. Wiring them needs
+them in the asset pipeline (they are Sony material, so gitignored like the rest),
+which is a pipeline change rather than a research one. Recorded rather than
+half-done.
+
+### The rig is left up and documented
+
+`oskrun.sh status` / `down` stops only pids it wrote down itself; it never signals a
+process group and never searches by name (rule 7). Brett's old `cullpad.py` from
+2026-08-12 was stopped as part of this, with his say-so.
+
+---
+
+## 2026-08-17 (fifth pass) — Sounds and the real key textures
+
+Both were queued as "pipeline, not research" last pass. Both are done.
+
+### Sounds
+
+`osk_plugin.rco` ships exactly two: accepting the whole entry and cancelling it.
+Everything else the keyboard plays — moving between keys, pressing one — is the
+crossbar's shared sample (§7.5). The OSK had been playing the shell's generic
+`NSE.ui.Confirm` / `NSE.clicker.Cancel` for both.
+
+- `result` gained `osk_enter_sound` and `osk_cancel_sound`. Separate flags rather
+  than reusing confirm/back because they are *different sounds on the console*,
+  and the existing bitmask had room.
+- `shell` loads them through the same `load_sound_multi` every other sound uses,
+  so a missing firmware tree falls back to the generic pair rather than going
+  silent.
+- `scripts/fetch-ps3-assets.sh` now dumps the three OSK plugins and runs
+  `vag2wav.py` over `osk_plugin` as well as `system_plugin` — the keyboard's
+  sounds are not in system_plugin, which is why they had never been extracted by
+  the pipeline even though the rest of the sound work went through it.
+
+Verified by loading, which needs a **real window**: sound loading sits inside
+`if(!win->config.headless)`, so a frame dump proves nothing about it. Run on DP-2,
+the log reads `Loaded sound …/snd_oskenter.wav` and `…/snd_oskcancel.wav`.
+
+A check worth recording: both decode to 39 ms, and *identically* 1876 frames,
+which looked like a truncating decoder. It is not — `cursor.wav`, a sound already
+working in the shell, is also 39 ms at 48 kHz, and the two OSK files differ by
+md5. They are simply short.
+
+### The skin
+
+The keys are drawn from the console's own textures now, not from gradients.
+
+- `fetch-ps3-assets.sh` places 25 textures into `assets/ps3/osk/`, named as the
+  firmware names them so the mapping stays legible against §7.5f.
+- `shell` loads them into `oskTextures` and exposes `osk_texture(name)`. It lives
+  on the shell rather than the overlay because the overlay is built and destroyed
+  per entry and has no `resource_loader`, but already receives the shell in
+  `render`. Loaded *outside* the `!headless` guard the sounds sit behind — a frame
+  dump wants textures, only audio is pointless without a window.
+- Every draw falls back to the previous gradient or text if a texture is absent,
+  so the keyboard still comes up without a firmware tree. The fallback colours were
+  sampled from these very textures last pass, so the two paths agree.
+
+Which texture goes where is §7.5f's table, and the firmware's split matters: blue
+and mint keep **separate single and double bases** (`_B_S`/`_B`, `_P`/`_G`) while
+olive has only a single (`_E`), which is all a character-set key ever is. The
+cursor is `BUTTON_FORCUS` over the key. The band's words are the `EN_LABEL_*`
+art — the textures §7.5 recorded as not existing — and the pad badges are the
+firmware's own `LABEL_L1` / `_R1` / `_SELECT` / `_START` / `_TRIANGLE` / `_SQUARE`
+pills. L2 and R2 stay drawn: the firmware has no `LABEL_L2`, only `LR2_HELP`,
+which carries both together.
+
+**A measured correction to the engine's own documentation.** `draw_image_uv`'s
+comment says `w` is a plain screen fraction because the renderer divides by the
+aspect internally. Measured against a rendered frame it does not: a 188 px key got
+a label half the band wide, ~1.78× too big, which is exactly the aspect. Every
+`draw_image_uv` call here divides by it. Found by measuring the drawn ink against
+the key rather than by reading the comment.
+
+### Verified
+
+Blended against the console capture, cropped to the key field:
+
+    before textures   21.1 % mean absolute difference
+    after textures    16.1 %
+
+and in the blend the key *bodies* now merge — gradients, rounded corners, colours
+and the focus are the console's own art, so what is left doubling is label glyphs
+a few pixels apart. The residual 16 % is a floor set by *content*, not geometry:
+the capture is the user-name keyboard (`@#:`, a blank Line Break) and ours is the
+message one (`#/☺`), plus text antialiasing and the wallpaper behind a
+semi-transparent window.
+
+One thing tried and reverted: shifting the band labels 8 texture px left to match
+where the console's words end. It changed the difference by 0.01 points, so the
+comment claiming it was measured would have been false. Reverted rather than kept.
+
+`scripts/osk-layout-test.py` still passes.
+
+---
+
+## 2026-08-17 (sixth pass) — Keycap text: placement, colour, font
+
+Brett: *"Move the letters and numbers … to be in the same place"*, then
+*"Text color and font should be the same as well. Don't half ass anything."*
+
+### The measurement trick that made this tractable
+
+Every comparison up to here scaled a 2560×1440 render onto a 720p capture, and the
+resampling produced artefacts that looked like real differences — at one point a
+confident-looking "your glyphs are 1.76× too big", which is exactly the aspect
+ratio and should have been the tell. `DREAMRENDER_HEADLESS_WIDTH/HEIGHT` renders
+ours at **1280×720**, the console's own size, so both share a pixel grid and no
+resampling happens at all. Everything below is measured that way.
+
+### Font — already correct
+
+`config.cpp` prefers `SCE-PS3-RD-R-LATIN2.TTF`, the console's Rodin, over the
+bundled Play-Regular, and it is in the built asset set. The shell has been drawing
+in the console's own font the whole time. Worth knowing precisely: it is a
+**493-glyph LATIN2 subset**, with no geometric shapes and none of §7.5b's
+private-use button codepoints — which is the standing reason the OSK's arrows and
+icons are drawn from primitives rather than typeset.
+
+### Colour — was navy, now neutral
+
+Sampling glyph interiors across all 40 keycaps:
+
+    console      (107.0, 106.4, 107.1)   blue-red  +0.1
+    ours before  ( 66  ,  73  ,  90  )   blue-red  +24
+    ours after   ( 92.1,  92.3,  92.2)   blue-red  +0.1
+
+The console's ink is achromatic; ours was a dark navy that read blue against a
+silver key. Now `0.068, 0.068, 0.070`.
+
+A false lead worth recording: sampling the *darkest 2 % of the whole key* said the
+ink was still blue after the fix. It was measuring the key's translucent margin
+over the dark blue window fill, not the glyph. Restricting to the key interior gave
+the clean answer.
+
+### Placement — one constant, measured across all 40 keys
+
+The glyph sits **4.6 × 3.1 texture px** low and right of the cell centre, and the
+art says why: `BUTTON_BASE_*` is 72×54 with *uneven* transparent margins — alpha 42
+at the top against 169 at the bottom — so the visible key is not centred in its own
+cell, and text centred on the texture looks off even when the key is placed
+perfectly.
+
+Measured by cross-correlating each keycap separately against the capture, spread
+about one console pixel across the forty, so it is one constant for the whole
+keyboard and every key keeps its position relative to every other — which is what
+was asked for.
+
+Result: **horizontal residual zero.** About 2 console px remain vertically, and
+they are not the glyph's — increasing the offset does not move them, because they
+belong to the key row's placement inside row 2. Left alone rather than absorbed
+into the text offset, which would have hidden one error inside another.
+
+### Size — checked, unchanged
+
+An intermediate measurement said our glyphs were 1.76× too large. That was the
+resampling artefact above; comparing the same key in two native 720p frames shows
+them the same size. **No size change was made**, and the false number is recorded
+in §7.5h so nobody re-derives it and "fixes" a font size that is already right.
+
+Also tried and reverted: pushing the offset a further 1.5 texture px (to 6.1/4.6).
+It moved the mean difference by 0.3/255 and did not touch the vertical residual at
+all, so it was not justified.
+
+---
+
+## 2026-08-17 (seventh pass) — The q key, white labels, 1080p, and a broken asset
+
+Brett: the `q` key looked wrong, the label text was white where the console's is
+dark, render at 1080p, and *"find better ways of analyzing the assets"*.
+
+### The `q` key
+
+It was the focused key, and the cursor was drawn **instead of** the base:
+`BUTTON_FORCUS` is a 198x36 bar, a different shape from a 72x54 key, so the key
+lost its rounded outline and became a flat pale rectangle. It is now drawn **over**
+the base, which is what the capture shows — the focused key is a brighter version
+of the same key, not a different one.
+
+### White labels — a pure-white mask drawn untinted
+
+`<LOCALE>_LABEL_*`, `MODE_FULLKEY` and `MODE_SYMBOL_PICT` are **alpha masks**:
+every opaque pixel is (255,255,255). Drawn untinted they are white text on a pale
+key. Verified by sampling the PNGs, which also showed `LABEL_L1`-style pad pills
+are *not* masks (mean ~76, min 0, max 235 — real artwork) and must stay untinted.
+The two now go down different paths.
+
+And the band ink is **not** the keycap ink: keycaps measure (107,106,107) neutral,
+band words (19.5, 65.8, 103.5) dark blue.
+
+### The asset is broken, which is why three placements all failed
+
+The band words kept losing their last letter. It was tried at full key width, at
+the art's own 140-in-144 inset, and divided by the aspect ratio; every one clipped
+the same letters. That is the tell that the *source* is wrong, not the placement —
+and it is: **`EN_LABEL_MODE` contains "Input Mod" and half an "e"**, cut flush at
+column 139 of 140. `EN_LABEL_CLOSE` loses the "r" of "Enter". Their opaque content
+runs to the last column, so nothing downstream is cropping them; the dump is
+already truncated.
+
+The console shows both words in full, so it is not drawing these for English. The
+band draws text in Rodin at the measured ink, and §7.5i records the asset as
+suspect with a note to re-extract before trusting any `*_LABEL_*`.
+
+I had switched to text once already on a *wrong* rationale ("text is sharper"),
+measured it at parity, and switched back to the art. That was the right call on the
+evidence I had and the wrong outcome; looking at the texture magnified — which is
+what I should have done first — settled it in seconds.
+
+### Analysis method
+
+Brett's point about weak visual analysis was correct and cost real time. Two habits
+fixed: render **both sides at the same resolution** before comparing anything
+(`DREAMRENDER_HEADLESS_WIDTH/HEIGHT`), because scaling a 1440p render onto a 720p
+capture invented a confident "your glyphs are 1.76x too big" — which is exactly the
+aspect ratio and should have been the tell; and **look at the asset magnified**
+before measuring pixels around it.
+
+### 1080p
+
+The capture rig runs at 1920x1080 now (`oskrun.sh`), and so does the render. RPCS3
+was already configured for 1080p — the 720p sway output was the constraint. A
+`nav-osk` step drives login -> Users -> Create New User -> Edit so the route is
+reproducible rather than retyped.
+
+### Regression tests
+
+- `osk-layout-test.py` — passes.
+- `headless-render-smoke.sh` — passes (needs `OPENXMB_BUILD_DIR`).
+- Build is **warning-clean** for the files touched; no dead code left behind
+  (`skin_label` removed with its last caller).
+- `session-quit-safety-test.sh` — **FAILS**, and it is not from this work.
+  `session.cpp`/`session.cppm`, which own `quit_current`, are byte-identical to
+  HEAD; my `shell.cpp` diff is only sounds, OSK textures and the compose demo. The
+  cause is a **stale test**: an earlier session moved the Game column's quit onto
+  the Options menu ("Cross already starts a game everywhere else in the shell"),
+  while the test still presses Return twice. It needs `TAB` (action::options) and a
+  row select. Not fixed here — it is someone else's change and outside this task —
+  but it is a real failing regression test and should not sit red.
+
+  I could not bisect it: at HEAD the tree does not build, because `message_view.cpp`
+  and friends are untracked files from an earlier session. Stashed, tried, restored,
+  and verified the restore against a byte-for-byte backup.
+
+---
+
+## 2026-08-17 (eighth pass) — Typing "hello" on camera, and why it took four tries
+
+Brett asked for a video of the keyboard typing "hello". The keyboard was fine; the
+*harness* was not, and the same two faults are why earlier scripted navigation in
+this project has been described as "roughly one press in three is swallowed".
+
+**The release was never being read.** The harness reads stdin once per frame, and a
+`down`/`up` pair written together is still one read apart — the release was not
+seen until the *next* key arrived. The key stayed held, the shell auto-repeated it
+(300 ms, then every 50 ms), and one press became **eleven moves**. Proven by adding
+a debug line to `osk_overlay::move` that logs every cursor move: a single Down
+printed eleven consecutive `OSK cursor: down` lines. Writing the release as its own
+write ~50 ms later gives exactly one move per press.
+
+**The background was throttling everything.** With the 4K day-cycle video the
+headless shell renders at **~2 FPS**, so even correct input lands frames apart and
+the repeat fires regardless. On the spline background it is **~245 FPS**. Measured,
+not assumed.
+
+**And the driver script was buffering.** `bash script.sh | ./XMS.bin` gives the
+script a fully buffered stdout, so every keypress flushed in one burst at exit and
+the timing collapsed entirely. `stdbuf -o0` fixes it. This is why an inline brace
+group worked and the same commands in a script did not — a difference I chased for
+three runs before spotting it.
+
+All three are now in docs/TESTING.md, and `scripts/osk-type-demo.sh` is the working
+driver.
+
+**Instrumentation.** `osk_overlay::move` logs every cursor move at debug level, and
+it stays. A scripted driver cannot see the cursor: the focus is a brighter silver
+on a silver key, and a detector written to find it locked onto the key gradient and
+confidently reported the same cell for every frame. The log is the reliable
+channel.
+
+**Engine.** `handle_headless_commands` selected on the raw fd while reading through
+a buffered `std::cin`, so a line already sitting in the stream buffer was invisible
+and went unprocessed. Fixed to check `rdbuf()->in_avail()` as well. It is a real
+bug on its own terms; the *observable* symptom turned out to be cured by the driver
+change, so this one is defensive rather than demonstrated.
+
+Result: `hello` typed one key at a time, 1920x1080, encoded to
+`openxmb-typing-hello.mp4`.
+
+---
+
+## 2026-08-17 (ninth pass) — The key cursor, and recording with sound
+
+### The highlight was the wrong operation, not the wrong placement
+
+Brett said the highlighted key still looked off. Rather than adjust it by eye, I
+measured what the console's highlight *does*: take the focused key, take its row's
+median, and difference the two.
+
+The capture picks the focused key out on its own — comparing each cell to its row
+median, `g` differs by 32.3 where the next is 6.7. Against that median it is
+**+24.4 mean, positive at every height, ratio 1.136** — a uniform blend toward
+white of **0.32**, with the key keeping its own gradient.
+
+Ours was doing something quite different: **+63 at the top and −23 at the bottom**,
+mean +10.9. It *darkened* the lower half. Because `BUTTON_FORCUS` is a 198×36 bar
+with a gradient of its own, and stretched onto a 72×54 key that gradient fought the
+key's. It is the list-row highlight — `fullkey_button_list_focus` is what
+references it — not the key cursor.
+
+So the cursor is now a uniform white wash over the key. Re-measured: all deltas
+positive, lift +27.4 against the console's +24.4, ratio 1.154 against 1.136. Tuned
+to 0.285 rather than the console's 0.32 because our key's own gradient is a little
+deeper than the capture's and a uniform wash lifts a darker pixel further.
+
+This is the third time a *texture* turned out to be the wrong tool for a job it
+looked made for (see §7.5i on the truncated labels). The habit worth keeping: when
+placing an asset three ways all fail the same way, stop moving it and measure what
+the console's pixels actually do.
+
+### Recording with sound
+
+Headless skips audio along with the window, so the shell had no sound to capture
+and the only way to record it was to take over a display. Added
+`DREAMRENDER_HEADLESS_AUDIO=1` — engine keeps the audio subsystem, shell keeps the
+sound loading — so a headless run now yields frames *and* a live audio device.
+
+Two traps, both in docs/TESTING.md now:
+
+- **`PULSE_SINK` is not honoured.** The stream lands on the default sink whatever
+  the environment says. Find it (`pactl list short sink-inputs`, match the client to
+  `XMS.bin`) and `pactl move-sink-input` it onto a null sink.
+- **Do not just change the default sink.** It would capture cleanly and mute
+  whatever Brett is listening to.
+
+Result: 23 distinct sound events captured over the typing run — the cursor moves and
+key presses — muxed against the frame dump, cropped tighter on the keyboard.
+
+---
+
+## 2026-08-17 (tenth pass) — Building the side-by-side found a real miss
+
+Brett asked for a picture of ours against the PS3. Making it honestly meant
+measuring the things it would show, and the first one was wrong.
+
+**The keycaps are hard right-aligned on the console**: across 30 keys the glyph's
+centre sits at **0.78 of the key width**, not 0.5. Ours was centred — 20 texture px
+out, and the most visible difference in the picture.
+
+That had been "verified" in an earlier pass by cross-correlating whole key cells
+against the capture, which reported a horizontal residual of **zero**. The number
+was real and the conclusion was wrong: cell-matching is dominated by the key body
+and its gradient, which do line up, and is blind to where the glyph sits inside
+them. Measuring the ink's own bounding box says 0.78 against 0.52. Worth keeping as
+a caution — a rigorous-looking measurement can answer the wrong question, and the
+side-by-side is what exposed it.
+
+Two follow-ons while fixing it:
+
+- `x + (key_w - w)/2` positions the glyph's **left edge**, so the offset moves its
+  centre to `key_w/2 + cap_dx`. Setting cap_dx to the full 29 px difference pushed
+  the letters off the key; the right value is 20.3.
+- The grid drew base-then-cap per key, so a right-shifted cap was painted over by
+  the next key's base — the symptom being that pushing the cap right made the
+  *measured* glyph move left. The grid now draws all bases then all caps, the same
+  two passes the band already needed.
+
+The picture also makes the honest gaps legible, and they are recorded rather than
+hidden: the window and panel tint reads bluer than the console's grey-brown, the
+title bar lacks its pencil icon and darker styling, and the prediction panel's
+frame differs. The remaining content differences — `@#:` against `@/☺`, Line Break
+disabled, Copy/Paste present — are the *user-name* keyboard against the *message*
+one and are correct for each.
+
+---
+
+## 2026-08-17 (eleventh pass) — The window was a flat rectangle; it is now the console's frame
+
+Brett: *"that's not even remotely the only thing not matching… I'd say you're 70 %
+there and the colour is only 10 % of it… go from a different angle if needed."*
+
+He was right, and the different angle was to stop measuring the *capture* and start
+using the *frame art*, which I had never touched.
+
+### What I had been ignoring
+
+`osk_plugin` carries the whole window as a **five-row nine-slice** —
+`tbase<row>x<col>`, 22 strips. §7.5 documented their existence and their heights
+and I had used the heights and drawn everything else as one flat `draw_plate` with
+a hairline rim. That is why it kept reading as "close but not it": a single
+rectangle cannot express five rows that each have their own fill, their own edge
+shading, and rounded outer caps carrying the drop shadow.
+
+Reconstructing the window from the strips alone — before touching any code — and
+putting it beside the capture showed the structure immediately:
+
+| row | what it actually is | what I was drawing |
+| --- | --- | --- |
+| 0 (46) | light grey title bar | light blue-grey |
+| 1 (59 / **106** `_3L`) | **near-black** field | medium blue-grey |
+| 2 (340) | **light grey** key panel + a **divider column** | dark blue |
+| 3–4 (42+25) | dark grey footer | dark blue |
+
+Two things fall straight out of that table. My whole window was **inverted** — the
+console is a light grey panel with one dark strip, I had a dark blue box with light
+keys on it. And **`tbase2x2` is a divider column**: row 2 has *four* pieces, not
+three, and that vertical rule between the key grid and the prediction panel was
+simply absent from our render.
+
+### After
+
+The window is drawn from the strips, with `_3L` for the three-line field a message
+uses, and a fallback to the old plate when the firmware tree is absent. Panel greys
+measured against the capture, mine / console:
+
+    title 147/146   field 67/72   key panel 155/151   prediction 112/110
+
+The prediction plates also had to stop being blue — sampled, the console's are
+achromatic (110,110,110) and (96,98,100) while `bar_fill` put ours at (97,107,127).
+Their fill values are fitted from two renders rather than reasoned, because these
+plates sit over the frame and do not fully cover it: the rendered grey tracks the
+fill as roughly 206x + 86. That is noted in the code so the odd-looking constants
+are not "cleaned up" later.
+
+### Still open, named rather than hidden
+
+Band key saturation is a little high against the console's, the title bar has no
+pencil icon (`osk_icon`, 28x32, now extracted), and the prediction panel has no
+scrollbar. Those are the next three.
+
+---
+
+## 2026-08-18 — Working the list, and a better way to find what is missing
+
+Continuing from the three named gaps. The useful move was not fixing them one by
+one but **listing all 252 textures in the three OSK plugins and diffing that
+against the 24 names `osk_overlay.cpp` references**. Reading the difference finds
+gaps far faster than noticing them, and it immediately corrected something I had
+written down as fact.
+
+**`LABEL_L2` and `LABEL_R2` exist.** §7.5f said the firmware carried L2/R2 only
+together in `LR2_HELP` and so those two pills were drawn by hand. Both ship as
+74x28 art like the other four. Corrected in the reference, and all six pills are
+now the console's own.
+
+Also now drawn from art: the **`osk_icon` pencil** in the title bar, and the
+candidate list's **scroll bar** (`SCROLL_BASE` track, `SCROLL_KNOB` thumb). The
+prediction plates went neutral grey to match the capture.
+
+### Two things deliberately left as stand-ins
+
+Both were tried, and both came out worse than what they replaced:
+
+- **The cursor arrows.** `LABEL_UP`/`_DOWN`/`_LEFT`/`_RIGHT` are real 72x54
+  keycaps, but mapped onto the key they rendered washed out and mispositioned,
+  while the drawn primitives already measure right. Art extracted, not shipped.
+- **The `a 0` indicator.** The console builds it from `MODE_BASE` (62x30, two
+  cells) plus `MODE_GUIDE_ALPHABET`/`_CAP` and `MODE_GUIDE_NM_H` (29x30 each). Two
+  attempts — stretched to the slot, then at natural size centred in it — both came
+  out squashed and misaligned. Reverted to the string, which at least reads "a 0".
+
+Shipping a broken widget is worse than a stand-in that reads correctly, and both
+are recorded in §7.5l with the art named so the next attempt starts from the
+geometry rather than from scratch.
+
+### Still open
+
+The candidate window has its own nine-slice (`CANDIDATE_WINDOW0x0`…`2x2`) and is
+still a plain plate here. Band key saturation is still a touch high. Those, plus
+the two stand-ins above, are the next four.
+
+### The open list, worked
+
+**Candidate window** is its own nine-slice now (`CANDIDATE_WINDOW<r>x<c>`, 10/19
+caps, 9/18 top and bottom) instead of a flat plate.
+
+**Band key saturation** had a single cause. The console's band keys measure
+saturation ~38; a solid blit of the same art gives ~77 — *exactly double* — and is
+brighter with it (green 214 against 180). Solving
+`rendered = a*art + (1-a)*panel` against the 151 panel grey gives a = 0.45/0.46/0.57
+from the gold key's three channels, so the console composites them at about **half
+opacity** over the frame. One alpha, not three retuned colours:
+
+    gold 172,179,139 / 174,180,143    blue 134,170,179 / 132,164,173
+    mint 130,174,154 / 135,173,157                        (mine / console)
+
+**Cursor arrows**, third attempt and this one holds. Two things were wrong at once:
+
+- `LABEL_UP`'s solid arrow sits at x 54..71, y 33..43 — the bottom-right corner —
+  under a wide, very soft halo. Blitting the whole texture tinted the halo and
+  greyed the key; that was the "washed out". Blitting just the corner put a small
+  arrow where the console does not put one: side by side its arrows are larger,
+  vertically centred and a muted navy. So the art is *not* what the band uses, and
+  primitives now carry it at the console's measured size, position and ink.
+- The primitive itself was a stack of horizontal slices. At ~14 px tall every slice
+  is sub-pixel, so the arrow came out striped and pale — and raising the slice count
+  made it *worse*, which is the tell that the primitive was wrong rather than its
+  resolution. It is one `draw_quad` with its far edge collapsed to a point now:
+  exact, six vertices, no seams.
+
+**Pad pills** are drawn at the art's natural 74x28, which is the principled scale:
+the canvas is fixed-width and the pill inside it is not — `LABEL_L1` occupies
+x 5..32 of the 74, `LABEL_SELECT` x 5..71. Blitting 1:1 onto a 72 px key therefore
+sizes every pill correctly by itself. Scaling the canvas up to make L1 "look right"
+made SELECT and START overflow and swallow the arrows under them.
+
+### Still open
+
+The **`a 0` indicator** is still a string. `MODE_BASE` (62x30, two cells) plus
+`MODE_GUIDE_ALPHABET`/`_CAP` and `_NM_H` (29x30) is what the console builds it
+from, and two attempts at fitting that into the slot this build gives it came out
+squashed. The slot geometry needs measuring off the capture first, the way the band
+and the frame were.
+
+### The scale, and why every label was too light
+
+Brett: *"work on the text looking different idk how to explain it. Looks darker
+text maybe shadows behind it."* It was neither weight nor shadow. Two constants
+were wrong and had been hiding each other.
+
+**`osk_scale` was 0.652 and is exactly 2/3.** Four bands of the console window say
+so at once — divide the measured pixels by 2/3 and §7.5's texture figures come
+back: title 45.8/46, field 59.3/59, key field 339/340, lower bar 42/42. The grid
+then falls out without being fitted: columns measure 48.000 px (72 x 2/3) with the
+pitch holding to three decimals across all ten, rows 35.98 (54 x 2/3). 0.652
+survived because it was paired with a compensating window width of 954; the window
+measures 622.0 px and the grid 480.0, which ten 72 px columns satisfy at **933**.
+
+**The colours are linear.** The shell renders into a `B8G8R8A8Srgb` framebuffer,
+so `label_colour = 0.068` — written because "the ink measures 17/255" — actually
+lands at 75. Our keycaps bottomed out at 67-68 against the console's 38-41, and
+that is the whole of "the text looks lighter".
+
+Worth recording that the two obvious explanations were both wrong, and how they
+were ruled out rather than argued about:
+
+* *A lighter font.* The ink bounding boxes match the console to **0 px median in
+  both axes** across all 39 shared keycaps, and FreeType reaches full coverage
+  rasterising the same Rodin at the same size.
+* *The 32 px atlas minified to ~18 px on screen.* Rendered the same frame at
+  1440p, where the glyphs are magnified instead: peak coverage 0.720 against 0.721
+  at 720p. A ceiling that does not move with resolution is not a sampling loss.
+
+Setting the label to pure black then made the darkest keycap pixel **0**, not the
+~55 an incomplete-coverage blend would leave. Coverage was always reaching 1.0.
+
+### Where the keycaps land now
+
+Median over all 39 shared keys, ours against the console:
+
+    dx -0.28 px    dy +0.25 px    width 0    height 0    ink floor 0    mass -3 %
+
+The 6 px left bias measured last pass was mostly the grid being 2 % narrow, not
+the offset; with the scale fixed, `cap_dx` moved 20.3 -> 21.0 and that was all of
+it. The vertical was real: 3.1 -> 7.2.
+
+Also this pass, all measured the same way: grid keys composited at **alpha 0.445**
+(one constant fits the whole gradient; solid they peaked at 237 against 197); the
+candidate window's rect corrected to an 8 px gutter, a 17 px right cap and
+grid + 15 tall; the band arrows reshaped — they are 12x7 and 8x12, flattened along
+their own axis and sitting at 0.68 of the key width, not 13x13 centred; `@#:`
+written on the symbol key, which is what the console does whatever
+`MODE_SYMBOL_PICT` contains.
+
+### Still open
+
+The **focus** is a wash and the console's is not. Its lift tracks the key's
+brightness — 27.7 over a 147 pixel, 33.7 over a 197 one, a ratio near 1.18 — where
+a blend toward white lifts the dark end further. Fitting a blend to those two
+points returns a *negative* alpha, so no single-colour alpha can do it; the
+console is multiplying or screening and the renderer does not expose either. The
+0.38 here matches the mean lift (29.1 against 29.9) and leaves the shape wrong.
+
+The **`a 0` indicator** is still a string, unchanged from last pass.
+
+The band's **last two keys** (copy and paste) sit under the candidate column on the
+console, so its lower band is wider than the grid. Ours stops at the grid's edge
+and has a "Line Break" key where the console's upper band ends blank.
+
+### The extractor was eating 16 bytes
+
+The single most productive find of this pass, and it was hiding behind a wrong
+conclusion in our own docs. §7.5i had written off `EN_LABEL_*` and `MODE_GUIDE_*`
+as shipped-broken — `EN_LABEL_MODE` decoded to "Input Mod" and half an "e" — and
+so the band's words and the mode indicator were being drawn as strings.
+
+They are not broken. Every uncompressed GIM in the three OSK plugins starts **16
+bytes later than its header says**, so each row came out rolled left by
+`16/bytes-per-pixel` columns with the overflow wrapped round. At 140 px on a 144
+pitch that is exactly one lost letter; at 29 on a 32 pitch it splits a glyph in
+half. The DXT path in the same file had already found the identical
+off-by-one-alignment-unit and worked around it — the uncompressed path just never
+did.
+
+Everything decodes now, and the band, the `a 0` indicator and the clipboard keys
+are the console's own art: `Input Mode`, `Enter`, `Space`, `Backspace`,
+`Line Break`, `a`, `A`, `0`.
+
+### The focus, finally
+
+Not a wash over the cap. **The focused cap is nearly opaque** — 0.925 where its
+neighbours are 0.445 — with a light wash over it. That is why every wash-only
+model failed: on the console the lift *grows* with the key's own brightness
+(+30.7 over a 147.7 pixel, +39.6 over a 195.8 one), and fitting a blend toward
+white to those two points returns a negative alpha. Raising the cap's opacity does
+it naturally, because the art it reveals is brighter than the field at the bottom
+of the key and darker at the top.
+
+Closed against our own renders rather than a model of the art — two frames with
+known parameters recover the cap's per-row alpha and colour as the renderer
+actually samples them:
+
+    cap 0.925 + wash 0.150                      rms  3.33
+    cap 0.945 over a white plate at 0.30        rms  6.36
+    BUTTON_FORCUS x2 under, cap at 0.860        rms  8.57
+    cap at key_alpha, white wash over (before)  rms 13.73
+
+Rendered, it lands at **5.8** against the unfocused key's own 4.7. The wash goes
+down as two overlapping rects, one inset horizontally and one vertically at half
+strength, because a single full-rect wash squares off the corners the cap rounds —
+visible at 10x, and the reason the focused key still looked like a white block.
+
+`BUTTON_FORCUS` is not involved in any of it. Its *shape* was always right, which
+is why it kept nearly working.
+
+### Also this pass
+
+`draw_image_uv` takes a plain screen fraction; three call sites divided by the
+aspect ratio and squashed their icons to 56 % width. Frame and candidate-window
+caps are anchored by their **solid** width with the drop shadow hanging outside,
+which recovers the 9 px our window was short. No scroll bar with an empty list.
+Copy and Paste restored, Paste greyed the way the console greys it.
+
+### Still open
+
+The console's upper band ends blank where ours says `Line Break` — its capture is
+a *username* field, single-line, so `RETURN` is disabled there. Ours is a message
+compose, so the key is legitimately live. Not a mismatch to fix; worth a check
+once the OSK knows whether its caller is multi-line.
+
+### Closing the difference map
+
+With the extractor fixed and the focus solved, the remaining work was measurement
+against an aligned difference map — same cursor cell in both frames, the console's
+grid origin on ours, absolute difference per pixel. Mean absolute error over the
+key field and band went **12.7 -> 11.2** of 255 in this pass, and the map is what
+picked each item:
+
+* the L1/L2/SELECT/START pills sat 2 px right and 3 px low — the console's badge
+  overhangs the key's top edge rather than sitting inside it;
+* △ and □ were the *shell's* button glyphs, a bare white outline where the console
+  has a dark rounded badge with the shape in it. `LABEL_TRIANGLE` / `LABEL_SQUARE`
+  are 74x28 on the identical canvas as the pills, so they place themselves;
+* the mini-keyboard's 3x3 was 23x17 against the console's 19x14 — the art blitted
+  at full key size, where the console draws it at 0.82;
+* `@#:` was a string 23 px wide against the console's 29. It is `MODE_SYMBOL`, and
+  the art lands on the console's x to within 0.3 px by itself;
+* `a/a` and `a/A` were 3 px right and 4 px high;
+* "Prediction" was 58 px wide against 51.
+
+Everything above is now within a pixel or two, measured. What is left in the map
+is glyph antialiasing at the 1 px level, which is where the keycaps already were.
+
+### The keyboard's other modes
+
+Brett: *"start clicking buttons and see it switches all the keys to a new menu."*
+Driven on the console through `oskrun.sh` and read off 1920x1080 grabs, which are
+now in `docs/ref-osk/` as the ground truth. Four modes behind the band's gold
+keys, and three of them were open items:
+
+**`a/à` is a whole second table**, not a dead key and not a per-letter cycle. All
+forty cells are replaced and pressing it again puts the alphabet back. Transcribed
+into `accented` and checked by `osk-layout-test.py` against a second copy of the
+transcription, so the source and the capture cannot drift apart quietly.
+
+**`@#:` opens a symbol palette, and its contents are a rule.** The **32 ASCII
+punctuation code points, in order, seven to a row** — so the source generates them
+from four ranges rather than transcribing 32 characters by hand. §7.5c had this
+down as "a 7x7 scrolling grid whose per-cell characters are in no resource": the
+grid is 7x7, it does *not* scroll, the cursor wraps vertically at the last used
+row, cross inserts and closes, and the characters were in the console all along.
+The panel is 328x328 at 114/255 with 42 px cells — and very nearly opaque, which
+does not look it: regressing what it renders against what is behind it over its
+two empty rows gives a slope of 0.035.
+
+**`a/A` was already right.** The shift table in the source matches the console cell
+for cell, which is the first time that has been checked against anything but the
+firmware extraction.
+
+**SELECT cycles `a 0` / `URL`** for a user-name field: in URL mode `'` becomes `-`,
+`,` becomes `/`, `?` becomes `_`, and the accent key goes blank and dead. Not
+implemented — which mode a field offers is a property of the caller, and this
+build's callers do not declare one. Recorded in §7.5p with the tables.
+
+Two things fell out along the way. The **mini-keyboard key opens a different
+window** — `oskpanel_plugin`'s multi-tap phone keypad with its own band and a
+candidate strip along the bottom — captured but not implemented. And the
+**candidate window populates**: typing `t` fills it with `t, the, to, that, this,
+they, take, taken`, so the console does ship prediction for English and our empty
+list is a scope decision rather than a likeness.
+
+`œ` (U+0153) rendered blank at first: the engine's glyph atlas pre-populates ASCII
+plus Latin-1, and U+0153 is outside both. Added there — the same silent drop that
+had eaten a trademark sign once before.
+
+### Documented the method
+
+`UI-REPLICATION.md` at the root, and hard rule 10 in `CLAUDE.md` pointing at it.
+Nine rules covering what this project actually cost: render at the reference's
+resolution, fit the grid sub-pixel before measuring anything relative to it, solve
+for composite alpha instead of retuning a palette, remember that shader colours
+here are **linear**, recover the renderer's own behaviour from two renders rather
+than modelling the art, work a tiled difference map top-down, measure ink and not
+cells, and let console art place itself. Each rule names the specific wrong
+explanation it would have killed.
+
+### What the blanks are
+
+Brett asked whether the keyboard's empty keys ever fill. They do, and listing the
+plugin's textures against the ones any capture uses is what settled it:
+
+    gold, right of `@#:`        FUNCTION_JP_ABC   — あいう, the script switch
+    blue, right of Space (x2)   EN_LABEL_RETURN   — Line Break
+    mint, right of the 10-key   MODE_OPTION       — a wrench, options
+
+`MODE_OPTION` is the proof rather than the guess: the **mini keyboard shows the
+wrench in the same band position the full keyboard leaves empty**. And URL mode
+blanks the `a/à` key while you watch. They are per-context keys, focusable and
+inert, not spacers.
+
+Two corrections came out of the same directory listing, which is the lesson:
+
+* **`MODE_GUIDE_ALPHABET_ACCENT` exists.** §7.5p had concluded there was no accent
+  indicator and drew `à` as text. There is one — and an `_ACCENT_CAP` beside it.
+* **`MODE_10KEY` is not `MODE_FULLKEY`.** The key switches *to* the ten-key so it
+  carries the ten-key's icon, a clean 3x3; `MODE_FULLKEY` is the
+  4x3-with-a-spacebar the mini keyboard shows to come back. At natural key size
+  `MODE_10KEY` measures 19x14 against the console's 19x14 — the 0.82 scale that
+  had been fitted to this icon was compensating for the wrong picture.
+
+Also now on record: the plugin carries **eighteen locale label sets** and fifteen
+mode indicators, so the English keyboard is a small corner of it.
+
+### The sound was fine; the recorder was not
+
+Brett heard the cursor sounds doubling or lagging in the demo video. They do not
+double: five deliberate presses 0.95 s apart give **exactly five onsets**, and one
+cursor sound is a clean 40 ms transient with no tail (rise at 20 ms, peak at 25,
+noise floor by 60).
+
+The fault was mine, in the recording script. It derived the frame rate as
+`frames / wall-clock`, and the wall clock started before the shell did — so it
+counted two-odd seconds of Vulkan init and asset loading in which no frames were
+written. The video therefore played ~1.5 % slow *and* the audio began ~0.74 s
+ahead of the first frame, so every sound landed before the keypress that caused it
+and the gap grew across the clip.
+
+Rewritten to take the rate from the frames' own mtimes and to offset the audio by
+the recorder-to-first-frame gap. Verified rather than assumed, by tracking the
+focused key's x centroid (it jumps one cell per move) against the audio onsets:
+**+0.02 s mean offset, −0.05 s change over 11.6 s** — inside the sampling
+resolution. Written up in `docs/TESTING.md`.
+
+The new clip also drags the keyboard with the right stick mid-typing, so the card's
+body and the keyboard's own field are both visible while the last characters go in.
+
+### Three of the keyboard's four sounds are one file
+
+Brett asked to hear the console's keyboard sounds to check them against the demo.
+Decoding the firmware VAGs and hashing the results settles something §7.5 had only
+inferred: `snd_cursor`, `snd_decide` and `snd_oskenter` are **byte-identical** —
+sha256 `52d2b1a220bb…`, 39 ms, 48 kHz stereo, peak 0.094. Only `snd_oskcancel`
+differs, and it is quieter and duller.
+
+Two consequences. Our OSK plays `ok.wav` (`snd_decide`) on a cursor move where
+§7.5's table says `snd_cursor` — which reads as a bug in the source and is not
+one, because the two files are the same bytes. And fast typing genuinely does
+sound repetitive on the console: every move, every keypress and the accept are the
+same 39 ms click.
+
+Still inference, and still worth capturing one day: *which* sound the console
+plays on *which* OSK event. The sample identity is measured; the event mapping is
+not, and the one attempt to record it ended with the scripted navigation shutting
+the emulated console down.
+
+### The OSK sound table, measured at last
+
+§7.5 had the keyboard's four sounds as inference from the XMB's shared sound
+model, with a note that the one attempt to record them ended with the scripted
+navigation shutting the emulated console down. Recorded now, one event at a time,
+with RPCS3's audio stream moved onto a null sink:
+
+    right on the d-pad   A 0.687 / B 0.278   peak 0.0937
+    cross on a key       A 0.695 / B 0.277   peak 0.0937
+    START                A 0.716 / B 0.309   peak 0.0937
+    circle               A 0.247 / B 0.793   peak 0.0415
+
+Cosine similarity of magnitude spectra against the decoded firmware samples. The
+two references score 0.147 against each other, so the test discriminates; silence
+scores 0. The peaks land on the samples' own — 0.094 and 0.042 — so unity gain,
+nothing in between. **Move, keypress and accept are waveform A; only cancel is B**,
+and four driven events gave four onsets, which settles one-press-one-sound on the
+console rather than in our render.
+
+Getting a signal at all took two non-obvious fixes, both now in `docs/TESTING.md`:
+the capture profile has `Master Volume: 0`, which yields a running sink-input that
+emits digital silence; and a second `oskpad.py` daemon had been left alive, so
+presses went to a uinput device the emulator was not bound to — the daemon logged
+"pressed right" and the screen never moved.
+
+### And on video
+
+Recorded the console's screen and its audio together — `wf-recorder` on the
+headless sway output with `--audio=ps3rec.monitor` — driving ten events 1.25 s
+apart. Ten onsets came back at 38.58 / 39.84 / 41.09 / 42.35 / 43.59 / 44.84 /
+46.09 / 47.35 / 48.59 / 49.86: the drive interval to two decimals, nothing
+doubled, nothing dropped, on the console itself.
+
+Worth remembering: `wf-recorder` takes `--audio=<device>`, not `-a <device>`. With
+a space it treats the argument as absent and silently records the *default*
+source.
+
+### The field, and the prediction list
+
+Three things Brett spotted in the console capture that we did not have.
+
+**The caret is a green underline**, not a white vertical bar: 8 x 2 texture px
+sitting 7 px below the baseline, under the character to the *left* of the
+insertion point, in (115, 184, 49). It blinks 20 frames on / 19 off at 20 fps —
+0.5 s each way, which is the 1 Hz ours already used, so only the shape and colour
+were wrong.
+
+**There is an end-of-text marker** and it is always there, empty field included: a
+hollow left-pointing triangle, 13 x 19 with a 1-2 px stroke, grey 188 against the
+text's 214, 4 px past the last glyph. Drawn as three thin quads, because the
+bundled font has no U+25C1 — the same reason the band's arrows are primitives.
+
+**The candidate list fills as you type.** Rows at 26.7 px, first row 14.5 px below
+the window's top, text inset 10.5 px, 233/255 white, eight visible, first entry
+being what you typed. §22 keeps *Sony's* engine out of scope and that still holds —
+it is a Japanese-first IME with conversion — but what the console *shows* is a
+frequency-ordered prefix list, and an empty grey rectangle was never the likeness.
+`assets/osk/prediction-en.txt`: 1305 common English words, ours to be wrong about.
+
+### And the sounds do match
+
+Put ours through the identical test used on the console — cosine similarity of
+magnitude spectra against the decoded firmware samples, which score 0.147 against
+each other:
+
+    console (RPCS3)       vs A 0.687-0.758   vs B 0.25-0.31    peak 0.0937
+    OpenXMB (SDL_mixer)   vs A 0.766-0.829   vs B 0.245-0.253  peak 0.089-0.094
+
+Ours scores **higher against the reference than the console does**, which is the
+right answer rather than a suspicious one: we play the decoded WAV directly, where
+the console's has been through the emulator's mixer and resampler. Four driven
+events, four onsets, in both.
+
+### The message screens, measured as far as they can be
+
+Brett asked for the keyboard's method on the message box. Most of it applies; one
+part of it cannot, and that is worth stating first.
+
+**The overlay loop is not available for this screen.** Driven to the XMB on the
+capture rig, the Friends column is present and **empty** — the Message Box needs a
+signed-in PSN account. Sony's guide has no screenshot of it either (`sendmsg`,
+`checkmsg`, `protectmsg`, `deletemsg` carry no illustrations). So there is no
+frame to difference against, and the MAE-11 loop that closed the keyboard has
+nothing to run on. Anyone claiming 1:1 here is claiming something unmeasured.
+
+What the method *did* give:
+
+**The firmware's own art, extracted and profiled.** `friendim_plugin` and
+`friendml_plugin` carry 41 textures; 17 are now installed and used. Every one had
+been a rounded rectangle at an invented alpha. The instructive one is
+`tex_message_field`: 42x42, white, alpha 0 at the edge and 255 one pixel in,
+decaying to 0 over ten — **a frame with a transparent centre**. Ours painted a
+0.10 white fill inside it that the console does not have, so the card behind was
+never showing through.
+
+**The RCO object tree**, dumped with `rcomage --ini-dir`, gives `send_page` and
+`recv_page` element by element. Its positions are all zero — the layout is set at
+runtime by `SendController` / `RecvController`, so it lives in the `.sprx`. That
+is the remaining source, and it is a Ghidra job.
+
+**The one hardware capture we have**, normalised for the television's overscan
+(its card centres at 0.554, not 0.5), gives proportions relative to the card, and
+two structural corrections came out of it: **reading, the header rows are ruled
+rather than boxed** — ours used the *send* page's treatment, where the rows really
+are edit boxes — and **the overflow arrow belongs centred below the body box**, not
+inside it against the right margin.
+
+Also added `--message-demo`, because the read screen had no way to be rendered at
+all outside a live Discord session, which is why it had gone unchecked.
+
+### Still open
+
+The `.sprx` is where the real positions are. Everything above is art and
+proportions; the absolute layout is still Brett's eyeball measurements off his own
+captures, and they are the best source we have until either PSN comes back or
+someone reads `RecvController::OnActivate`.
+
+### The object tree was worth pursuing, and it caught me out
+
+Dumped `friendim_plugin`'s tree properly and counted: **111 objects carry geometry
+attributes, exactly 2 are non-default** (the scroll bars, 8x172). Positions are
+runtime, set by `SendController` / `RecvController`, so they are in the `.sprx`.
+That much confirms what I said earlier — but the *structure* it does carry
+corrected two things I had just done:
+
+* **Both pages rule their header rows** — `edit_to_line` / `edit_title_line` on
+  send, `edit_recv_to_line` / `edit_recv_title_line` on recv. I had ruled the read
+  page and boxed the send page an hour earlier, reasoning that the send page's
+  rows are `EditBox`es. They are, and the console rules them anyway.
+* **`tex_message_field` has zero users** and `recv_body_plane` has no image, so
+  there is **no box around the body**. I had wrapped it in `tex_message_field` on
+  the strength of the hardware photo — what that photo shows is the four `tex_line`
+  rules plus the card's edge. Removed.
+
+Also from the tree: `tex_bottom_button_focus` has zero users, so a focused button
+is not a second texture; every `Text` on both pages is size 10 with a (4, -5)
+shadow at 0.25 grey. Our focus treatment is now marked in the source as the one
+thing on this screen still invented.
+
+### PSN, tested
+
+RPCS3's `PSN status` was `Disconnected`. Set it to **`Simulated`** — the
+emulator's own offline mode, which reports a signed-in session without contacting
+anything — and rebooted. The Friends column is **still empty**: a simulated
+sign-in is not a provisioned account, and the Message Box reads np data out of
+`dev_hdd0` that is not there. Setting restored. So the difference-map loop stays
+unavailable for this screen, and that is now a tested statement rather than an
+assumption.
+
+### Into the binary
+
+Decrypted `friendim_plugin.sprx` with `rpcs3 --decrypt` and resolved its handler
+table: the RCO's `RecvController::OnActivate` names are in the PRX as strings,
+each followed by a function descriptor whose first word is the entry point.
+**65 handlers**, now in `docs/data/friendim-handlers.json` — a symbol map for
+these screens that did not exist before.
+
+Then decoded the float loads in eleven of them, resolving base registers through
+`lis`/`addi`/`ori` and reading each constant out of the image. **Three floats
+across all eleven**: 0.2 and 100 in `Recv::OnActivate`, 200 in
+`Send::OnEditFocusIn` — an alpha and two durations, not a coordinate among them.
+
+So the answer is a firm negative: the positions are in neither the RCO (2
+non-default values out of 111 objects) nor the controllers. The plugin sits on the
+shared UI framework and the layout is *computed* from the object tree plus that
+framework's defaults, so there is no per-screen coordinate table to find. Getting
+real numbers would mean instrumenting the framework at runtime, which needs the
+screen to render, which needs PSN.
+
+Worth having anyway: the decrypt-and-resolve recipe works on any vsh plugin, and
+the handler map is the entry point for anything else these screens need.
+
+### The compose screen is 1:1 now
+
+I had written this screen off as unmeasurable — the console will not render it and
+Sony's manual has no illustration. Brett said to look for a good image anyway, and
+he was right to. Sony published a 48-second tutorial, "Creating a PSN Message", as
+a **1920x1080 direct capture**: no camera, no television, no overscan, and its card
+centres at 0.5009 of the frame, which is what proves it.
+
+That put the keyboard's whole method back on the table, and the screen turned out
+to be built on a **48-pixel module** — the rule ladder, the row heights and the
+Send button are all one number. Expressing the card that way instead of as a pile
+of independent offsets is what made the rest fall into place.
+
+Measuring our render exactly as the console's was measured, across every
+horizontal rule on the screen:
+
+    console   0.1815  0.3380  0.3833  0.4278  0.4722  0.5167  0.5611  0.8139
+    ours      0.1819  0.3389  0.3833  0.4264  0.4708  0.5153  0.5597  0.8139
+
+**Mean absolute error 0.9 px at 1080p.** Horizontally the card edges are within
+2.5 px, the "To" label is exact, the value column within 1 px, the Send plate
+within 5 px.
+
+Corrections along the way, all measured rather than adjusted by eye: the card was
+0.552 of the screen wide and is **0.379**; the value column sat 0.026 too far
+right; the body rules were spaced by dividing the leftover height by four, so the
+ladder drifted whenever the card moved.
+
+**The focused row** is a rounded border and nothing else — the interior reads 81
+against the card's own 81, so there is no fill, and ours was painting a 0.10 white
+wash inside it. It **pulses at 2.5 Hz** in a triangular ramp between 85 and 250,
+sampled at 30 fps. That was the last thing on this screen marked "ours"; it is
+sourced now.
+
+### Second pass on compose: the things one frame cannot show
+
+Brett called it at 70 %, and the gap was everything that needs *more than one*
+frame. Sony's tutorial is 476 frames at 10 fps; filtering for "card present,
+keyboard absent" gives three clean runs covering Subject focused, body focused and
+nothing focused.
+
+**The attachment button was simply missing.** A paperclip sits low in the card on
+every send-page frame — `attach_init_button` / `Base_Clip` in the RCO, drawn at its
+natural 100x60, centred, top edge 0.6546. It is a focus stop between the body and
+Send. Its centre now lands within **0.4 px** of the console's.
+
+**The body's focus box is not the body.** Measured with the body lit: x 648..1277,
+y 472..653 — starting ten pixels below the first body rule, bottom edge exactly on
+`first_rule + 6 modules`, framing the four text lines. Ours ran from the subject
+rule to the card's bottom, a bright slab over half the card. And the border is a
+**6-pixel band peaking at 215**, where ours was one pixel at 114.
+
+**The card was four times too strong.** The console's lifts its background by ~12
+counts; at `tex_back_paper`'s own 0.40 alpha ours lifted by 48. Solving the
+composite gives 0.071, so the tint is **0.18**.
+
+**Type.** Size was already exact — 0.0222 of the frame in both. Weight was not:
+labels were drawn at 0.82 where the console uses full white for both label and
+value, which made our text 15 % lighter. And the shadow was inverted — the RCO's
+`shadowRed = 0.25` at full alpha renders a *light* ghost, while the console's is a
+dark halo that takes the card from 80 down to 58 two pixels below the baseline.
+The resource's numbers are in some other space; the render is the source.
+
+That last one is the lesson of the pass: a T2 resource is not automatically better
+than a T1 measurement. The RCO told the truth about *structure* — which elements
+exist, which art they use — and lied about the shadow.
+
+### Three fixes, one of them not about pixels
+
+**The body rules faded out at the edges.** They should not: measured across three
+frames each spans the card's full inner width and lifts it by a flat 40 counts end
+to end. Ours ramped them to zero at both ends because `tex_line`'s own alpha ramps
+— which is the reason to stretch only its middle, the treatment the header rules
+already used. All six rules go through one path now.
+
+**The card is at 0.30, not 0.18.** The 0.18 was solved against the console's
+near-black wallpaper; on the day wave the same alpha reads as glass. Slightly cool
+and off-white so it greys what is behind it.
+
+**The recipient is not a focus stop.** The console fills `To` from the caller —
+"Send Message" on a friend, or a reply — and `editbox_to` is only reachable through
+`select_page`, the picker. You never type an Online ID into this card. Ours had
+`to` first in the ring, so the cursor opened on a row the console does not let you
+edit.
+
+That last one is worth keeping as a *method* note. The frames were right; the
+labels I put on them were wrong, and no amount of measuring would have caught it —
+I was comparing the console's Subject-focused state against our To-focused state
+and calling the difference a layout error. Brett caught it by knowing how the
+screen is actually used. Measurement settles "what does it look like"; it cannot
+settle "what am I looking at".
+
+---
+
+## 2026-08-20 — Do Not Disturb, read state both ways, and two races
+
+Four things Brett asked for, all of which turned out to hang off the same root
+cause: **the Friends surface had grown a write direction, and several places were
+still written as though it only read.**
+
+### Read state now flows both ways — and the stuck envelope is gone
+
+`_acked()` and `on_raw_message_ack` had been written but never run. Both are
+sound, and the mechanism is now sourced rather than assumed: discord.py-self's
+`ConnectionState._parse_ready` walks `read_state.entries` out of the READY payload
+into `ReadState` objects (`state.py:1653-1658`), so `channel.read_state.last_acked_id`
+*is* populated for DM channels. A channel with no entry falls back to
+`ReadState.default`, whose `last_acked_id` is 0 — which reads as unread, the safe
+direction.
+
+**Measured on the real account, before and after.** The sidecar that had been up
+16h 20m — started before the fix — reported **6 unread, all from Aurora**, which
+is Brett's "stuck count that never clears because I read them in Discord". After
+`systemctl --user restart openxmb-discord-friends.service`: **0 unread**, gateway
+READY, 93 friends. That is the bug, reproduced and then observed to go away.
+
+The **reverse direction was missing entirely** and is the more interesting half.
+`src/messages_socket.cpp` has always sent `{"cmd":"mark_read"}` when a message is
+opened; the sidecar's `on_command` had no branch for it, so it was silently
+dropped. Read state therefore only ever flowed *into* the XMB — reading your mail
+here left the envelope lit on the phone. It now resolves the message to its DM
+channel from the snapshot it already holds and calls `read_state.ack(id)`: one
+HTTP write, no fetch, and short-circuited when the message is already read, so
+opening the same message twice writes once.
+
+### Do Not Disturb, and why the old fold was wrong
+
+`dnd` folded into Not Available (FRIENDS.md §1.4b, 2026-08-15) and the reasoning
+was good at the time — the console has no third state, and inventing one leaks a
+Discord concept through the seam. It only broke once presence could be *written*:
+the fold was lossy, so Not Available had no unambiguous word to publish back, and
+it published `dnd`. **Choosing "Not Available" in the XMB showed everyone else a
+red dot.** A round trip did not land where it started.
+
+Do Not Disturb is now its own state, on the same footing as Offline. The mapping
+is 1:1 and reversible in both directions, and the seam still holds — the shell
+sees `do_not_disturb` and never `dnd`. On the live account the split immediately
+resolved **4 people to Do Not Disturb and 3 to Not Available**, seven who had all
+been wearing the same amber clock the day before.
+
+**The badge is generated, not extracted**, because the console ships no
+`tex_indi_*` for a state it does not have. `tools/ps3-assets/make-dnd-badge.py`
+takes the console's **own 26 px disc alpha mask verbatim** and repaints it, so
+size, rim softness and antialiasing are identical to the shipped badges *by
+construction* rather than by eye — which is the only way to satisfy "same visual
+weight" without inventing a number. Only the fill (Discord's `#ED4245`) and the
+bar are new; the bar is the console's own glyph grey (203,204,203) at 12×6, the
+12 px being the measured ink box of `indi_offline`'s X. `fetch-ps3-assets.sh`
+runs the script, so a re-fetch reproduces it instead of dropping it.
+
+Two numbers in that recipe were got wrong first and are worth recording. The
+disc's continuous centre is **14.0, not 13.5** (its ink is x1..26 of a 28 px
+canvas, i.e. `[1, 27)`), and the bar's thickness has to be **even** — an odd one
+straddles half-pixels and renders as a soft grey smear instead of a hard edge.
+The downsample is `BOX` rather than `LANCZOS` for the same reason: an exact area
+average keeps a fully-covered run at 255, where LANCZOS rings and leaves a halo.
+
+### Two races, both reproduced before being fixed
+
+Brett reported the status icon "bugging out and showing the wrong icon when
+setting it". There were **two** independent causes, and the regression tests were
+run against the unfixed code and seen to fail in the exact shape he described
+(CLAUDE.md rule 9):
+
+1. **The settings cache is stale for a round trip.** `_me()` reads your status out
+   of `client.settings`, which Discord only updates when it *echoes the change
+   back*. In between, any unrelated event — a friend's presence, an avatar
+   landing — calls `rebuild()` and republishes your row from the stale cache,
+   undoing the shell's optimistic edit. A published status now outranks the cache
+   for `PRESENCE_ECHO_GRACE` (10 s); bounded, so a status changed in the real
+   Discord client is still picked up. Unfixed, the test reports `online` one call
+   after setting `dnd`.
+2. **A running game silently downgraded a chosen status.** `map_status` promotes
+   anything played to In Game, which is right for a Friend — the console puts the
+   game title where the status word goes — and wrong for you, because you *chose*
+   Do Not Disturb. Discord keeps your red dot and shows the game underneath, so
+   your own row now does too. Unfixed, the test reports `in_game`.
+
+The same stale cache had a third victim: `set_presence(None, comment)` reads the
+status back to preserve it, so **setting a comment while in Do Not Disturb
+published `online` and reset your status.** Unfixed, that test reports `'online'
+!= 'dnd'`. This is the same bug as the one fixed earlier the same day ("making a
+comment always changes status to online") — that fix moved the read to the right
+*place* and this one makes it read at the right *time*.
+
+### And the shell stopped notifying Brett about Brett
+
+`shell::poll_notifications` iterated the whole provider list, which carries your
+own `is_me` row, so signing in raised *"Brett is now online."* at Brett. Skipped
+now — before the seen-map is written as well as before the toast, so the row
+cannot leave a late transition behind.
+
+### Verified
+
+* `selftest.py` **all good** — 9 mapping, 7 activity-split, 9 presence, 12
+  protocol, 2 mark_read. The presence and mark_read groups are new.
+* Each new test **seen to fail** against the reverted fix before being trusted.
+* Build clean at `-j4`, no `-Wswitch` warnings after the enum gained a member.
+* Headless against `--fake`: the shell logs the DND badge loading, and the Friends
+  column renders **Ironwood** with a red disc and horizontal bar between
+  Bluebottle's in-game blue and MidnightRun's amber clock.
+* Live account: unread 6 → 0 across the restart; 4 `do_not_disturb` / 3
+  `not_available` where there had been 7 identical rows.
+
+**Not verified:** the live `read_state.ack` HTTP call. `mark_read` is proven end
+to end over the socket against `--fake`, and the real path short-circuits when a
+message is already read — so with the box now at zero unread there is nothing to
+ack, and manufacturing an unread message on Brett's account to exercise it was not
+worth it. The API is the one the library documents for the purpose.

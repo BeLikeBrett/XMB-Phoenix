@@ -22,7 +22,23 @@ export XMB_ASSET_DIR=$PWD/share/shell XMB_LOCALE_DIR=$PWD/locales
   DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
 ```
 
-Commands on stdin: `keyboard down|up <scancode> <keysym> <mod>` and `quit`.
+Commands on stdin: `keyboard down|up <scancode> <keysym> <mod>`,
+`axis <n> <value>` and `quit`.
+
+**`axis` drives a game-controller stick**, which the harness could not do before
+2026-08-17 — added to AuroreEngine (`src/window.cppm`, `handle_headless_commands`)
+because the OSK's draggable window is stick-only and therefore was untestable, and
+"compiles" is not "works". `n` is SDL's own axis number and `value` its raw range:
+
+| Axis | `n` | Range |
+| --- | --- | --- |
+| Left stick X / Y | 0 / 1 | −32768 … 32767 |
+| Right stick X / Y | 2 / 3 | −32768 … 32767 |
+
+A stick **stays where you put it** — SDL only reports changes, so `axis 3 32767`
+holds the stick down until an `axis 3 0` releases it. That is also true of the real
+device, which is why anything driven by a stick has to integrate per frame rather
+than per event.
 
 Useful SDL2 keys:
 
@@ -37,6 +53,28 @@ Useful SDL2 keys:
 Crossbar navigation: columns are ordered by `layout.json` (`users, settings,
 photo, music, video, tv, game, application, network, friends`) and selection
 starts at index 0, so the Game column is 6× Right. Down enters the column.
+
+**A held direction key auto-repeats, and the harness holds them.** The shell
+repeats after 300 ms and then every 50 ms, and stdin lines are not consumed the
+instant they are written — a `down` and its `up` a line apart routinely land
+half a second apart, which is three or four extra moves per press. Counting
+Rights to reach a column therefore does not work. Either drive the crossbar into
+an end stop (selection clamps at the last column) or, better, point
+`$OPENXMB_LAYOUT` at a cut-down layout that puts the column you want first:
+
+```json
+{ "columns": [ { "id": "psn", "type": "psn" },
+               { "id": "friends", "type": "friends" } ] }
+```
+
+That exact layout is checked in at `scripts/layouts/friends.json`. **Point
+`$OPENXMB_LAYOUT` at a path that exists** — a missing file is a *warning*, not
+an error, and the shell quietly falls back to the built-in eleven-column layout,
+which makes every counted keypress in a driver script land somewhere else.
+
+Column 0 is selected at startup, so that needs no navigation at all, and a
+single Right lands on the last column however many times it repeats. `Return`
+is not a direction and does not repeat.
 
 **Headless does not exercise everything.** `initWindow()` is skipped entirely
 when headless, so the whole `surface_provider` path is untested by any of the
@@ -63,6 +101,18 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `scripts/session-quit-safety-test.sh` | Regression test for the quit-kills-the-desktop bug. **Run this after touching `src/session.cpp`.** |
 | `scripts/m3-real-steam-test.sh` | End-to-end launch/quit against real Steam. `observe` inspects without quitting; `full` does the round trip. |
 | `scripts/m4-layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
+| `scripts/boot-latency-test.sh` | Times how long after launch the window actually covers the screen. **Run this after touching anything on the path to the first frame** — `window::init()`, the SDL init split, the initial cleared frame. |
+
+### `boot-latency-test.sh`
+
+Launches windowed and small, polls `niri msg windows` until an OpenXMB window
+exists, and fails if that took longer than `OPENXMB_BOOT_BUDGET_MS` (400 by
+default). It is a real regression test: it was checked against a build without
+the initial cleared frame and reports 892 ms there.
+
+A windowed launch lands on **whichever output has focus**, so the script refuses
+to run when that is the capture rig (`OPENXMB_CAPTURE_OUTPUT`, default `DP-2`).
+Focus the other monitor first.
 
 ### `session-quit-safety-test.sh`
 
@@ -126,6 +176,222 @@ what it renders in the meantime.
 
 ---
 
+## 2b. The on-screen keyboard
+
+Its real entry point is four levels down a column (Friends -> Message Box ->
+Create Message) and held keys auto-repeat past every one of them, so it cannot
+be reached by the driver at all. Open it directly instead:
+
+```sh
+cd build/dev
+{ sleep 4; echo "keyboard down 40 13 0"; echo "keyboard up 40 13 0";
+  sleep 2; echo quit; } |
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
+  ./XMS.bin --osk-demo
+```
+
+`--osk-demo` (or `OPENXMB_OSK_DEMO=1`) opens the keyboard at startup and logs
+what it returns: `OSK demo: accepted "..."` or `OSK demo: cancelled`. Grep for
+those rather than reading frames — they are the only proof the callbacks ran.
+
+**Notification toasts** have a hook too, and it is the one that most needs one:
+the whole screen is timing, and there is no way to raise a real toast on a
+machine with nobody online.
+
+```sh
+cd build/dev
+{ sleep 8; echo quit; } |
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
+  ./XMS.bin --notify-demo
+```
+
+`--notify-demo` (or `OPENXMB_NOTIFY_DEMO=1`) raises one of each shape and then a
+20-strong burst. Two things to grep for rather than reading frames:
+
+* `Notification rect: x … y … (w … h …, N line(s))` — the settled geometry, one
+  line per toast, which is how the layout is measured (§7.7/NOTIFICATIONS.md).
+* `Notification: more than 8 in a minute; dropping the rest` — the burst policy
+  firing. 25 raises should become 8 queued toasts.
+
+For the **real** trigger path, run the shell against a churning fake sidecar:
+
+```sh
+tools/discord-friends/run.sh --fake --churn 4 --socket /tmp/friends.sock &
+printf '{ "friends": { "provider": "sidecar", "socket": "/tmp/friends.sock" },
+  "messages": { "provider": "sidecar", "socket": "/tmp/friends.sock" } }' > /tmp/xmb.json
+cd build/dev && OPENXMB_CONFIG=/tmp/xmb.json DREAMRENDER_HEADLESS=1 \
+  DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+```
+
+The first snapshot must raise **nothing** however many Friends are online — that
+is the startup grace — and a Friend flipping to online after that must raise
+exactly one.
+
+**The Comment screen** has its own hook for the same reason — △ on your own row
+then a menu choice, both of which auto-repeat walks past:
+
+```sh
+cd build/dev
+{ sleep 4; echo quit; } |
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
+  ./XMS.bin --comment-demo
+```
+
+`--comment-demo` (or `OPENXMB_COMMENT_DEMO=1`) opens it pre-filled — an empty
+field says nothing about where the text sits in it — and its OK only logs
+`Comment demo: would publish "..."`, so nothing is written to Discord. This
+screen was laid out off a photograph, so rendering and *measuring* it is the only
+way to check the numbers (§7.7g).
+
+**Driving the keyboard: two traps that make input look broken.** Both cost an
+afternoon; `scripts/osk-type-demo.sh` types "hello" and has them both handled.
+
+1. **Send the press and the release as separate writes.** The harness reads stdin
+   once per frame. A `down` and its `up` written together are still one read apart,
+   and the release was not seen *at all* until the next key arrived — so the key
+   stayed held, the shell's auto-repeat fired (300 ms, then every 50 ms) and **one
+   press became eleven moves**. Written separately with a ~50 ms gap the hold is
+   far under the threshold and one press is exactly one move:
+
+   ```sh
+   printf 'keyboard down %s 0\n' "$KEY"; sleep 0.05
+   printf 'keyboard up %s 0\n'   "$KEY"; sleep 0.28
+   ```
+
+2. **Do not drive the UI on the video background.** Decoding the 4K day-cycle
+   puts the headless shell at **~2 FPS**, so even correct input lands frames apart
+   and the repeat fires anyway. On the spline background it renders at **~245 FPS**.
+   Point `OPENXMB_CONFIG` at a copy of `config.json` with
+   `"background-type": "spline"`.
+
+Also: `stdbuf -o0` the driver script. A script piped into the shell has a
+**fully buffered** stdout, so without it every keypress flushes in one burst when
+the script exits and all the timing collapses.
+
+**Seeing where the cursor is.** The OSK focus is a brighter silver on a silver key
+and does not survive being hunted for in a frame dump — an early detector locked
+onto the key gradient instead and reported the same cell for every frame. The
+overlay logs each move at debug level instead:
+
+```
+OSK cursor: right -> row 2 col 6
+```
+
+Grep that rather than trying to read the highlight out of a JPEG.
+
+**Recording the shell with sound.** Headless normally skips audio with the window.
+`DREAMRENDER_HEADLESS_AUDIO=1` keeps it, so a headless run gives frames *and* a
+playable audio device — no compositor and no taking over a display:
+
+```sh
+pactl load-module module-null-sink sink_name=oskrec
+ffmpeg -f pulse -i oskrec.monitor out.wav &          # capture only the shell
+SDL_AUDIODRIVER=pulseaudio DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_AUDIO=1 ... ./XMS.bin
+pactl move-sink-input <XMS.bin stream> oskrec        # PULSE_SINK is NOT honoured
+```
+
+**`PULSE_SINK` does not work here** — the stream lands on the default sink anyway,
+so find it (`pactl list short sink-inputs`, match the client to `XMS.bin`) and
+`move-sink-input` it. Do *not* change the default sink instead: that mutes whatever
+else is playing on the desktop. `scripts/osk-type-demo.sh` plus the recipe above is
+what produced the "typing hello" clip.
+
+**Landing on a function key deterministically.** The band's Enter spans grid
+columns 9-10, so a burst of Rights (which clamps at column 9) followed by one
+Down lands on Enter every time. That is how the accept path is tested without
+fighting the repeat.
+
+---
+
+## 2c. The compose card
+
+Same problem, one level worse: composing is reached by *replying*, which is five
+levels down (Friends -> Message Box -> Received -> a message -> Reply). Open it
+directly:
+
+```sh
+cd build/dev
+{ sleep 4; echo "keyboard down 40 13 0"; echo "keyboard up 40 13 0";
+  sleep 3; echo quit; } |
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
+  ./XMS.bin --compose-demo
+```
+
+`--compose-demo` (or `OPENXMB_COMPOSE_DEMO=1`) opens the card pre-filled the way
+a reply is — recipient `onlineBOB`, subject `Re: Good game`, empty body — and
+**never sends**: its handler only logs
+`Compose demo: would send to <name> (<id>) subject "..." body "..."`. Grep for
+that line; it is the proof the whole chain ran, and it is safe to run at any time
+because no socket is involved.
+
+The card opens focused on the **body** when it has a recipient (a reply does), and
+on **To** when it does not (Create Message).
+
+Two things worth driving from here, both fixed on 2026-08-20:
+
+* **Cancelling the keyboard brings the card back.** X on a field, then Escape:
+  the last frame must be the card, not the wallpaper. A regression here looks
+  like the bare XMB and needs a second ○ to leave (§7.7ai).
+* **A subject sends on its own.** The demo starts with a subject and an empty
+  body, so Down Down X straight from the opening state logs
+  `… subject "Re: Good game" body ""`. That send used to be refused. The full round trip, all of which the
+line above proves at once:
+
+```
+X on the body      -> the OSK, titled with the correspondent
+type, then Enter   -> the text lands on the card's first ruled line
+Down               -> Send
+X                  -> the send handler runs
+```
+
+**Dragging the keyboard.** The OSK is a movable window (§7.5e) and the right stick
+moves it, so:
+
+```sh
+echo "axis 3 32767"   # push the keyboard down the screen
+sleep 1
+echo "axis 3 0"       # let go — without this it keeps moving
+```
+
+The window is clamped to a 50-unit margin, so it stops rather than leaving the
+screen; a drag that appears to do nothing has usually already hit the clamp. The
+**left** stick will not move it — that one is aliased to the d-pad and moves the key
+cursor.
+
+**Comparing against the console.** `tools/ps3-assets/overlay-compare.py` takes a
+reference and a candidate and writes a blend, an anaglyph and a difference image.
+It is how the OSK's window width was found to be wrong: every individual
+measurement looked right and the *ratio* of grid to prediction box did not. Crop
+both to the keyboard's own bounding box first — Sony's `keyboard001.jpg` is an
+annotated figure, so its red callout boxes wreck any absolute difference number,
+and only the alignment in the blend is worth reading.
+
+**Send refuses an empty message on purpose.** No recipient or no body answers
+`unsupported | error_rumble` and logs nothing — so a run that produces no
+`would send` line is a *pass* for that case, not a broken hook. Verify the guard
+by sending without typing first, then again with text.
+
+Reaching the real thing through the Friends column does work if you want the
+whole path (it is how the Reply wiring was verified): 4× Right clamps onto
+Friends, Down enters it, 8× Up clamps onto Message Box, then Return four times —
+Message Box, Received, the message, Reply. Run it against a `--fake` sidecar
+(§4) so the Send button cannot reach Discord.
+
+Useful keys here: Tab (43/9) is triangle = **Space**, Escape (41/27) is circle =
+**Cancel**, Return (40/13) is cross = press the key under the cursor.
+
+The key tables themselves are checked separately, and do not need the shell:
+
+```sh
+scripts/osk-layout-test.py
+```
+
+It diffs the literals in `osk_overlay.cppm` against
+`docs/data/osk-layouts.json`, which is re-derived from the console's own
+decrypted plugin by `tools/ps3-assets/extract-osk-layouts.py`.
+
+---
+
 ## 3. Gotchas that have already cost time
 
 - **`/proc` paths are resolved.** `~/.steam/steam` is a symlink to
@@ -144,6 +410,139 @@ what it renders in the meantime.
   there with the stock `config.json`. That directory is ignored now; it used to
   be tracked, and 33,170 JPEGs went into git history before anyone noticed.
   Pass `DREAMRENDER_HEADLESS_OUTPUT_DIR` explicitly.
+- **The renderer holds 4096 vertices per frame** (`simple_renderer::vertexCount`).
+  Drawing a gradient as a stack of one-pixel rows costs ~160 vertices a shape,
+  which is fine for one plate and fatal for a keyboard — the OSK grid ran the
+  buffer dry after three keys and the rest rendered as labels on nothing. It
+  looks like a layout bug. Use `draw_quad` with per-vertex colours for anything
+  drawn dozens of times.
 - **`wayland-scanner` output does not compile as C++ unmodified.** The
   layer-shell XML names an argument `namespace`. See
   `AuroreEngine/third_party/protocols/README.md`.
+
+---
+
+## 4. The Friends sidecar
+
+The Discord client is a separate process (`docs/DISCORD-CLIENT.md`), and it has
+a `--fake` mode that serves the same eleven-Friend cast over the *real* socket
+and the *real* protocol with no library, no account and no network. Every test
+below is safe to run at any time.
+
+```sh
+# the sidecar's own tests: mapping against the real library, then a protocol
+# round-trip against a live --fake sidecar
+tools/discord-friends/.venv/bin/python tools/discord-friends/selftest.py
+
+# drive the shell against it, headless
+tools/discord-friends/run.sh --fake --wait --socket /tmp/friends.sock &
+printf '{ "friends": { "provider": "sidecar", "socket": "/tmp/friends.sock" } }' > /tmp/xmb.json
+cd build/dev
+OPENXMB_CONFIG=/tmp/xmb.json OPENXMB_LAYOUT=scripts/layouts/friends.json \
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+```
+
+`--wait` holds the sidecar signed out so the PlayStation™Network column's row
+drives the sign-in, which is the path that exercises the shell→sidecar
+direction. Add `--churn 5` to watch the column re-sort itself live.
+
+**Auto Sign-In needs both processes to test.** It is read by the sidecar at
+*its* start (`--config`, defaulting to the shell's `config.json` and honouring
+`OPENXMB_CONFIG`) and applied again by the shell on *its* start, so the
+interesting case is a sidecar left running across a shell restart — which is how
+it runs for real. Point both at one throwaway config:
+
+```sh
+printf '{ "friends": { "provider": "sidecar", "socket": "/tmp/friends.sock",
+  "auto-signin": true } }' > /tmp/xmb.json
+tools/discord-friends/run.sh --fake --config /tmp/xmb.json --socket /tmp/friends.sock &
+```
+
+Then drive the shell: △ on Account Management, toggle the switch, and check
+`/tmp/xmb.json` **immediately** — it is written on the keypress, not on exit, so
+a `kill -9` on `XMS.bin` must not lose it. Relaunch the shell with the sidecar
+still up and the account should be made to agree with the switch.
+
+Kill the shell **by pid** (`pgrep -x XMS.bin`), never by process group — see
+CLAUDE.md rule 7.
+
+**And `pgrep -x`, not `pgrep -f`.** `-f` matches against the whole command line,
+which includes *the shell command doing the matching* — so
+`for p in $(pgrep -f "…--fake…"); do kill $p; done` finds its own subshell in the
+list and kills it, taking the rest of the script with it. It cost two runs on
+2026-08-20 before the pattern was spotted, and it looks exactly like a hung
+command rather than a self-inflicted kill. Match the executable with `-x`, or
+filter `ps -eo pid,cmd` and drop your own `$$`.
+
+**The config file is rewritten on exit.** The shell serialises its whole config
+when it shuts down, so a hand-written test config comes back expanded — and
+before the `friends` section was added to `save_config`, the setting was
+silently erased between runs, which looked exactly like the provider being
+ignored. If a setting stops taking effect, check it survived the last save.
+
+**Never point a `--fake` run at the real last-seen file.** It writes to
+`friends-lastseen-fake.json` on purpose: the real one cannot be regenerated
+(FRIENDS.md §2.5). The `XDG_DATA_HOME` override in the selftest is belt and
+braces.
+
+### Recording the shell with sound, in sync
+
+`scripts/` does not carry the recorder (it needs a PipeWire null sink and is a
+one-off), but the sync rule is worth keeping because getting it wrong is silent
+and convincing.
+
+**Do not derive the frame rate from wall-clock time.** The obvious
+`frames / (end - start)` counts the two-odd seconds of Vulkan init and asset
+loading before the first frame is written, so it *underestimates* the rate; the
+video then plays slow and the audio drifts steadily ahead of the picture. On a
+22-second clip that put the sound about 0.74 s early at the start and a further
+0.3 s out by the end — which reads as sounds that are "doubled or delayed", and
+sent me looking for a bug in the audio path that was not there.
+
+Take the rate from the **frames' own mtimes**, and offset the audio by the gap
+between the recorder starting and the first frame landing:
+
+    fps = (n - 1) / (mtime(last) - mtime(first))
+    ffmpeg -framerate $fps -i av/%05d.jpg -ss $(mtime(first) - audio_t0) -i av.wav ...
+
+**Verify it rather than trusting it.** Track something visual whose timing is
+known — the focused key's x centroid jumps one cell per cursor move — and compare
+those times with the audio's onset times. Correct sync shows a constant small
+offset and no growth across the clip; the fixed recorder measures +0.02 s mean
+with a −0.05 s change over 11.6 s, which is inside the sampling resolution. The
+drag is silent by design, so its visual events have no audio to pair with and must
+be excluded.
+
+**One press is one sound.** Recording five deliberate moves 0.95 s apart gives
+exactly five onsets, and a single cursor sound is a clean 40 ms transient — 20 ms
+of rise, a peak at 25 ms, back to the noise floor by 60 ms, no tail. If sounds
+appear to repeat, suspect the timeline before the mixer.
+
+### Recording the console's own audio
+
+`/satassd/rpcs3-xmb/osk/oskrun.sh` drives the console; its audio comes out of
+RPCS3's ordinary PipeWire stream, so it can be captured without touching anything
+else on the desktop:
+
+    MOD=$(pactl load-module module-null-sink sink_name=ps3rec)
+    pactl move-sink-input <rpcs3's id> ps3rec
+    ffmpeg -f pulse -i ps3rec.monitor -ac 1 -ar 48000 out.wav
+
+Two traps, both of which cost a restart each:
+
+* **`Master Volume: 0`** in the capture profile's `config.yml`. RPCS3 still opens
+  a sink-input and PipeWire still reports it RUNNING, so everything looks correct
+  and the recording is digital silence. Set it to 100 to record, and put it back
+  afterwards — the rig is deliberately silent for the wave capture.
+* **Exactly one `oskpad.py hold`.** Each one creates its own uinput device, and
+  the emulator binds to whichever existed when it started. A second daemon can
+  win the FIFO and press buttons into a device nothing is listening to — the log
+  says "pressed right", the screen does not move, and there is no error anywhere.
+  `grep -c "XMB Cull Pad" /proc/bus/input/devices` must be 1.
+
+Identify a captured sound by the **cosine similarity of its magnitude spectrum**
+against the candidate samples rather than by waveform correlation: the emulator's
+audio path shifts phase enough that direct correlation reads ~0.2 for a true
+match, where the spectral measure gives 0.69-0.79 for the right sample against
+0.25-0.31 for the wrong one. Check the references against *each other* first — if
+they are not well separated, the test proves nothing.

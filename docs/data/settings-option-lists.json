@@ -1,0 +1,1057 @@
+{
+ "game_config_pspemu_viewmode": [
+  "Normal",
+  "Full Screen"
+ ],
+ "game_config_pspemu_adhoc_mode_channel": [
+  "Automatic",
+  "1",
+  "6",
+  "11"
+ ],
+ "game_config_pspemu_adhoc_mode_wlan": [
+  "Off",
+  "On"
+ ],
+ "game_config_ps_ps2_upconvert": [
+  "Off",
+  "Normal",
+  "Full Screen"
+ ],
+ "game_config_ps_ps2_smoothing": [
+  "Off",
+  "On"
+ ],
+ "bdvd_config_bd_menu_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_bd_voice_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_bd_subtitles_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_internet_connect": [
+  "Confirm",
+  "Allow"
+ ],
+ "bdvd_config_dvd_menu_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_dvd_voice_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_dvd_subtitles_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_closed_captions": [
+  "Off",
+  "On"
+ ],
+ "bdvd_config_telecine_type": [
+  "Automatic",
+  "Video"
+ ],
+ "bdvd_config_dvd_wide_screen_type": [
+  "Pan and Scan",
+  "Letterbox"
+ ],
+ "bdvd_config_dvd_up_convert": [
+  "Off",
+  "Double Scale",
+  "Normal",
+  "Full Screen"
+ ],
+ "bdvd_config_bdvd_hdmi_color_space": [
+  "Automatic",
+  "RGB",
+  "Y Pb/Cb Pr/Cr"
+ ],
+ "bdvd_config_bd_1080_24p": [
+  "Automatic",
+  "Off",
+  "On"
+ ],
+ "bdvd_config_bdvd_drc": [
+  "Automatic",
+  "Off",
+  "On"
+ ],
+ "bdvd_config_bd_sound_format_hdmi": [
+  "Bitstream",
+  "Linear PCM"
+ ],
+ "bdvd_config_bd_sound_format_spdif": [
+  "Bitstream (Mix)",
+  "Bitstream (Direct)",
+  "Linear PCM"
+ ],
+ "bdvd_config_hdd_audio_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_hdd_subtitles_lang": [
+  "Danish",
+  "German",
+  "English",
+  "Spanish",
+  "Finnish",
+  "French",
+  "Italian",
+  "Japanese",
+  "Korean",
+  "Dutch",
+  "Norwegian",
+  "Polish",
+  "Portuguese",
+  "Russian",
+  "Swedish",
+  "Turkish",
+  "Chinese",
+  "Language Options"
+ ],
+ "bdvd_config_sequential_play": [
+  "Off",
+  "On"
+ ],
+ "bdvd_config_50hz_video_output": [
+  "Automatic",
+  "50 Hz"
+ ],
+ "mlist_music_config_codec_select": [
+  "AAC",
+  "MP3",
+  "ATRAC"
+ ],
+ "music_config_crossfade_play": [
+  "Off",
+  "1 second",
+  "2 seconds",
+  "3 seconds",
+  "4 seconds",
+  "5 seconds",
+  "6 seconds",
+  "7 seconds",
+  "8 seconds",
+  "9 seconds",
+  "10 seconds"
+ ],
+ "music_config_output_frequency": [
+  "48 kHz",
+  "44.1/88.2/176.4 kHz"
+ ],
+ "music_config_bitmapping": [
+  "Off",
+  "Type 1",
+  "Type 2",
+  "Type 3"
+ ],
+ "music_config_dnormal": [
+  "Off",
+  "On"
+ ],
+ "chat_config_when_chat_start": [
+  "Send Video",
+  "Send Avatar"
+ ],
+ "console_system_lang": [
+  "Dansk",
+  "Deutsch",
+  "English (United Kingdom)",
+  "English (United States)",
+  "Espa\u00f1ol",
+  "Fran\u00e7ais",
+  "Italiano",
+  "Nederlands",
+  "Norsk",
+  "Polski",
+  "Portugu\u00eas (Brasil)",
+  "Portugu\u00eas (Portugal)",
+  "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+  "Suomi",
+  "Svenska",
+  "T\u00fcrk\u00e7e",
+  "\u65e5\u672c\u8a9e",
+  "\ud55c\uad6d\uc5b4",
+  "\u7b80\u4f53\u4e2d\u6587",
+  "\u7e41\u9ad4\u4e2d\u6587"
+ ],
+ "mlist_console_characterset": [
+  "US (437)",
+  "Multilingual Latin 1 (850)",
+  "Latin 2 (852)",
+  "Turkish (857)",
+  "Russian (866)",
+  "Japanese Shift-JIS (932)",
+  "Simplified Chinese GBK (936)",
+  "Korean (949)",
+  "Traditional Chinese Big5 (950)"
+ ],
+ "console_use_dictionary_cn_t": [
+  "\u7e41\u9ad4\u4e2d\u6587\uff08\u53f0\u7063\uff09",
+  "\u7e41\u9ad4\u4e2d\u6587\uff08\u9999\u6e2f\uff09"
+ ],
+ "console_use_dictionary_en": [
+  "English (US)",
+  "English (UK)"
+ ],
+ "console_notification": [
+  "Do Not Display",
+  "Display"
+ ],
+ "console_trophy_notification": [
+  "Do Not Display",
+  "Display"
+ ],
+ "console_whats_new": [
+  "Off",
+  "On"
+ ],
+ "console_disc_boot_first": [
+  "Off",
+  "On"
+ ],
+ "console_control_for_hdmi": [
+  "Off",
+  "On"
+ ],
+ "console_atrac_activation": [
+  "Disable",
+  "Enable"
+ ],
+ "console_wma_activation": [
+  "Disable",
+  "Enable"
+ ],
+ "console_boot_os": [
+  "PS3\u2122",
+  "Other OS"
+ ],
+ "console_auto_update": [
+  "Off",
+  "On"
+ ],
+ "console_mtpip_setting": [
+  "Off",
+  "On"
+ ],
+ "mlist_word_registration_word_list_jpn_other": [
+  "[Add Term]"
+ ],
+ "mlist_word_registration_word_list_jpn": [
+  "nothing"
+ ],
+ "mlist_word_registration_word_list_optionmenu_global": [
+  "Delete All"
+ ],
+ "mlist_word_registration_word_list_optionmenu_local": [
+  "Edit",
+  "Delete"
+ ],
+ "mlist_backup_utility_select_ask": [
+  "Back Up",
+  "Restore",
+  "Delete Backup Data"
+ ],
+ "mlist_console_format_hdd_area": [
+  "Use All for the PS3\u2122 System",
+  "Custom"
+ ],
+ "mlist_console_format_hdd_area_details": [
+  "Use All for the PS3\u2122 System",
+  "Allot %1 to the Other OS",
+  "Allot %1 to the PS3\u2122 System"
+ ],
+ "mlist_console_format_hdd_choice_type": [
+  "Quick Format",
+  "Full Format"
+ ],
+ "mlist_console_init_ps3_choice_type": [
+  "Quick Format",
+  "Full Format"
+ ],
+ "date_time_config_automatic_setting": [
+  "Off",
+  "On"
+ ],
+ "date_time_config_date_format": [
+  "YYYY/MM/DD",
+  "DD/MM/YYYY",
+  "MM/DD/YYYY"
+ ],
+ "date_time_config_time_format": [
+  "12-Hour Clock",
+  "24-Hour Clock"
+ ],
+ "date_time_config_timezone": [
+  "GMT-11:00 American Samoa",
+  "GMT-11:00 Midway Islands",
+  "GMT-10:00 Hawaii",
+  "GMT-09:00 Alaska",
+  "GMT-08:00 Pacific Time (US, Canada)",
+  "GMT-08:00 Tijuana",
+  "GMT-07:00 Mountain Time (US, Canada)",
+  "GMT-07:00 Chihuahua",
+  "GMT-06:00 San Jose",
+  "GMT-06:00 Central Time (US, Canada)",
+  "GMT-06:00 Mexico City",
+  "GMT-05:00 Quito",
+  "GMT-05:00 Eastern Time (US, Canada)",
+  "GMT-05:00 Panama City",
+  "GMT-05:00 Bogota",
+  "GMT-05:00 Lima",
+  "GMT-04:00 Caracas",
+  "GMT-04:00 Santiago",
+  "GMT-04:00 Atlantic (Canada)",
+  "GMT-04:00 Puerto Rico",
+  "GMT-04:00 La Paz",
+  "GMT-03:30 Newfoundland",
+  "GMT-03:00 Sao Paulo",
+  "GMT-03:00 Buenos Aires",
+  "GMT-01:00 Azores",
+  "GMT+00:00 Casablanca",
+  "GMT+00:00 Dublin",
+  "GMT+00:00 Lisbon",
+  "GMT+00:00 Reykjavik",
+  "GMT+00:00 London",
+  "GMT+01:00 Amsterdam",
+  "GMT+01:00 Algiers",
+  "GMT+01:00 Andorra la Vella",
+  "GMT+01:00 Vienna",
+  "GMT+01:00 Windhoek",
+  "GMT+01:00 Oslo",
+  "GMT+01:00 Copenhagen",
+  "GMT+01:00 Zagreb",
+  "GMT+01:00 Sarajevo",
+  "GMT+01:00 San Marino",
+  "GMT+01:00 Skopje",
+  "GMT+01:00 Stockholm",
+  "GMT+01:00 Tunis",
+  "GMT+01:00 Tirana",
+  "GMT+01:00 Paris",
+  "GMT+01:00 Valletta",
+  "GMT+01:00 Vaduz",
+  "GMT+01:00 Budapest",
+  "GMT+01:00 Bratislava",
+  "GMT+01:00 Prague",
+  "GMT+01:00 Brussels",
+  "GMT+01:00 Belgrade",
+  "GMT+01:00 Berlin",
+  "GMT+01:00 Bern",
+  "GMT+01:00 Madrid",
+  "GMT+01:00 Monaco",
+  "GMT+01:00 Ljubljana",
+  "GMT+01:00 Luxembourg",
+  "GMT+01:00 Rome",
+  "GMT+01:00 Warsaw",
+  "GMT+02:00 Athens",
+  "GMT+02:00 Amman",
+  "GMT+02:00 Istanbul",
+  "GMT+02:00 Jerusalem",
+  "GMT+02:00 Cairo",
+  "GMT+02:00 Kiev",
+  "GMT+02:00 Sofia",
+  "GMT+02:00 Damascus",
+  "GMT+02:00 Tallinn",
+  "GMT+02:00 Nicosia",
+  "GMT+02:00 Vilnius",
+  "GMT+02:00 Bucharest",
+  "GMT+02:00 Beirut",
+  "GMT+02:00 Helsinki",
+  "GMT+02:00 Minsk",
+  "GMT+02:00 Johannesburg",
+  "GMT+02:00 Riga",
+  "GMT+03:00 Kuwait City",
+  "GMT+03:00 Baghdad",
+  "GMT+03:00 Manama",
+  "GMT+03:00 Moscow",
+  "GMT+03:00 Riyadh",
+  "GMT+03:30 Tehran",
+  "GMT+04:00 Abu Dhabi",
+  "GMT+04:00 Yerevan",
+  "GMT+04:00 Tbilisi",
+  "GMT+04:00 Baku",
+  "GMT+04:00 Muscat",
+  "GMT+04:30 Kabul",
+  "GMT+05:00 Karachi",
+  "GMT+05:00 Tashkent",
+  "GMT+05:00 Bishkek",
+  "GMT+05:30 Calcutta",
+  "GMT+05:45 Kathmandu",
+  "GMT+06:00 Astana",
+  "GMT+06:00 Dhaka",
+  "GMT+07:00 Bangkok",
+  "GMT+08:00 Kuala Lumpur",
+  "GMT+08:00 Singapore",
+  "GMT+08:00 Taipei",
+  "GMT+08:00 Perth",
+  "GMT+08:00 Beijing",
+  "GMT+08:00 Hong Kong",
+  "GMT+09:00 Seoul",
+  "GMT+09:00 Tokyo",
+  "GMT+09:30 Adelaide",
+  "GMT+10:00 Sydney",
+  "GMT+12:00 Wellington",
+  "GMT+12:00 Suva",
+  "GMT+13:00 Independent State of Samoa"
+ ],
+ "date_time_config_summer_time": [
+  "Standard",
+  "Daylight Saving"
+ ],
+ "device_config_sce_stereo_headset": [
+  "Off",
+  "On"
+ ],
+ "device_config_keyboard_type": [
+  "Danish Keyboard",
+  "German Keyboard",
+  "German Keyboard (Switzerland)",
+  "English Keyboard (UK Standard)",
+  "English Keyboard (US Standard)",
+  "Spanish Keyboard",
+  "Finnish Keyboard",
+  "French Keyboard",
+  "French Keyboard (Belgium)",
+  "French Keyboard (Canada)",
+  "French Keyboard (Switzerland)",
+  "Italian Keyboard",
+  "Dutch Keyboard",
+  "Norwegian Keyboard",
+  "Polish Keyboard",
+  "Portuguese Keyboard (Brazil)",
+  "Portuguese Keyboard (Portugal)",
+  "Russian Keyboard",
+  "Swedish Keyboard",
+  "Turkish Keyboard",
+  "Japanese Keyboard",
+  "Korean Keyboard",
+  "Chinese Keyboard (Simplified)",
+  "Chinese Keyboard (Traditional)"
+ ],
+ "device_config_jpn_input_type": [
+  "Romaji Input",
+  "Kana Input"
+ ],
+ "device_config_traditional_chinese_input_type": [
+  "\u6ce8\u97f3\u8f38\u5165\u6cd5",
+  "\u62fc\u97f3\u8f38\u5165\u6cd5",
+  "\u5009\u9821\u8f38\u5165\u6cd5"
+ ],
+ "device_config_key_bind": [
+  "Setting 1",
+  "Setting 2"
+ ],
+ "device_config_key_repeat_start_time": [
+  "Short",
+  "Normal",
+  "Long"
+ ],
+ "device_config_key_repeat_speed": [
+  "Fast",
+  "Normal",
+  "Slow"
+ ],
+ "device_config_mouse_type": [
+  "Right-Handed",
+  "Left-Handed"
+ ],
+ "device_config_pointer_speed": [
+  "Fast",
+  "Normal",
+  "Slow"
+ ],
+ "mlist_display_output_config_signaltype_select": [
+  "Y Pb/Cb Pr/Cr",
+  "RGB"
+ ],
+ "mlist_display_output_config_port_select": [
+  "HDMI 1",
+  "HDMI 2"
+ ],
+ "mlist_display_output_config_resolution_setting_select": [
+  "Automatic",
+  "Custom"
+ ],
+ "mlist_display_output_config_tvtype_select": [
+  "16:9",
+  "4:3"
+ ],
+ "mlist_display_output_config_saved": [
+  "Set Audio Output Settings",
+  "Finish"
+ ],
+ "display_config_screensaverstartup": [
+  "After 5 Minutes",
+  "After 10 Minutes",
+  "After 20 Minutes",
+  "After 30 Minutes",
+  "Do Not Use"
+ ],
+ "display_config_cross_color_filter": [
+  "Off",
+  "On"
+ ],
+ "display_config_rgb_full_range": [
+  "Limited",
+  "Full"
+ ],
+ "display_config_super_white": [
+  "Off",
+  "On"
+ ],
+ "display_config_deep_color_output": [
+  "Automatic",
+  "Off"
+ ],
+ "mlist_audio_out_select_connectmethod": [
+  "HDMI",
+  "Optical Digital",
+  "AV MULTI"
+ ],
+ "mlist_audio_out_select_port": [
+  "HDMI 1",
+  "HDMI 2"
+ ],
+ "mlist_audio_out_select_hdmi": [
+  "Automatic",
+  "Manual"
+ ],
+ "sound_config_multi_output": [
+  "Off",
+  "On"
+ ],
+ "sound_config_operation_sound": [
+  "Off",
+  "On"
+ ],
+ "security_config_bd_parental_control": [
+  "Off",
+  "On"
+ ],
+ "security_config_dvd_region_code_control": [
+  "United States",
+  "Other"
+ ],
+ "security_config_dvd_parental_control": [
+  "Off",
+  "Level 8",
+  "Level 7",
+  "Level 6",
+  "Level 5",
+  "Level 4",
+  "Level 3",
+  "Level 2",
+  "Level 1"
+ ],
+ "security_config_parental_lock_level": [
+  "Off",
+  "Level 11",
+  "Level 10",
+  "Level 9",
+  "Level 8",
+  "Level 7",
+  "Level 6",
+  "Level 5",
+  "Level 4",
+  "Level 3",
+  "Level 2",
+  "Level 1"
+ ],
+ "security_config_browser": [
+  "Off",
+  "On"
+ ],
+ "mlist_bd_parental_control_setting": [
+  "Do Not Restrict (Off)",
+  "Restrict (On)"
+ ],
+ "network_config_internet_connect": [
+  "Enable",
+  "Disable"
+ ],
+ "network_config_mediaserver_connection_config": [
+  "Enable",
+  "Disable"
+ ],
+ "mlist_remote_config_regist_select": [
+  "PSP\u2122 System",
+  "PSP\u2122 System",
+  "Mobile Phone",
+  "PC"
+ ],
+ "mlist_remote_config_custom": [
+  "WPA-PSK (AES)"
+ ],
+ "remote_config_remote_boot": [
+  "Off",
+  "On"
+ ],
+ "remote_config_audio_config": [
+  "Remote Play Device",
+  "PS3\u2122"
+ ],
+ "tool_atrac_activation": [
+  "Off",
+  "On"
+ ],
+ "tool_wma_activation": [
+  "Off",
+  "On"
+ ],
+ "tool_dtcpip_activation": [
+  "Off",
+  "On"
+ ],
+ "tool_hdcp_setting": [
+  "Off",
+  "On"
+ ],
+ "tool_key_assign": [
+  "Enter",
+  "Back"
+ ],
+ "tool_fake_free_space_for_cex": [
+  "Off",
+  "On"
+ ],
+ "tool_self_release_check_mode": [
+  "Development Mode",
+  "Release Mode"
+ ],
+ "tool_np_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_np_drm_debug": [
+  "Off",
+  "No Entitlement (80029513)",
+  "Deactivated (80029514)",
+  "Unexpected Error"
+ ],
+ "tool_edy_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_ingame_commerce_debug": [
+  "Off",
+  "Fake SKU and Metadata",
+  "Empty Store"
+ ],
+ "tool_np_debug_nav": [
+  "Off",
+  "On"
+ ],
+ "tool_cdda_server": [
+  "Evaluation",
+  "Production"
+ ],
+ "tool_crash_report": [
+  "Off",
+  "On"
+ ],
+ "tool_crash_reporter_status": [
+  "Ready",
+  "Busy",
+  "Never be called"
+ ],
+ "tool_vsh_crash_dump_generator": [
+  "Off",
+  "On"
+ ],
+ "tool_network_settings_for_debug": [
+  "Single Settings",
+  "Dual Settings"
+ ],
+ "tool_pad_auto_detect": [
+  "Off",
+  "On"
+ ],
+ "tool_initialize_boot_parameters": [
+  "Yes",
+  "No"
+ ],
+ "tool_system_update_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_information_board_qa_server": [
+  "Off",
+  "On"
+ ],
+ "tool_wake_on_lan": [
+  "Off",
+  "On"
+ ],
+ "tool_update_limitation": [
+  "Off",
+  "On"
+ ],
+ "tool_psstore_ad_clock": [
+  "Off",
+  "On"
+ ],
+ "tool_geo_filtering_for_psstore": [
+  "Normal",
+  "Always Succeed",
+  "Always Fail"
+ ],
+ "tool_cancel_game_purchase_mode": [
+  "Off",
+  "On"
+ ],
+ "tool_home_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_gameupdate_impose_test": [
+  "Off",
+  "On"
+ ],
+ "tool_network_emulation_setting": [
+  "Off",
+  "Option 1",
+  "Option 2",
+  "Option 3"
+ ],
+ "tool_auto_off_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_wlan_device": [
+  "Off",
+  "On"
+ ],
+ "tool_internet_browser_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_smss_result_output": [
+  "Off",
+  "On"
+ ],
+ "tool_disc_auto_start": [
+  "Off",
+  "On"
+ ],
+ "tool_3d_video_output": [
+  "Automatic",
+  "On"
+ ],
+ "tool_fake_np_sns_throttle": [
+  "Off (60 sec)",
+  "On (0 sec)",
+  "On (10 sec)",
+  "On (120 sec)",
+  "On (3600 sec)",
+  "On (Throttle Closed)"
+ ],
+ "tool_fake_plus": [
+  "Off",
+  "On"
+ ],
+ "tool_push_console_binding": [
+  "Off",
+  "On"
+ ],
+ "tool_automatic_download": [
+  "Off",
+  "On"
+ ],
+ "tool_ycon_calibration_result": [
+  "Off",
+  "On"
+ ],
+ "tool_turn_off_warning": [
+  "Off",
+  "On"
+ ],
+ "tool_exception": [
+  "Off",
+  "On"
+ ],
+ "tool_psp_emu_menu": [
+  "Off",
+  "On"
+ ],
+ "tool_preorder_timer": [
+  "Off",
+  "On"
+ ],
+ "tool_sf_force": [
+  "Off",
+  "On"
+ ],
+ "tool_psstore_manifest": [
+  "Off",
+  "On"
+ ],
+ "tool_korea_legal_req_debug": [
+  "Off",
+  "On"
+ ],
+ "tool_closed_captions": [
+  "Off",
+  "On"
+ ],
+ "mlist_ipaddress_mode_select": [
+  "Automatic",
+  "Manual"
+ ],
+ "mlist_dhcp_hostname_setting": [
+  "Do Not Set",
+  "Set"
+ ],
+ "mlist_first_config_lang_select": [
+  "Dansk",
+  "Deutsch",
+  "English (United Kingdom)",
+  "English (United States)",
+  "Espa\u00f1ol",
+  "Fran\u00e7ais",
+  "Italiano",
+  "Nederlands",
+  "Norsk",
+  "Polski",
+  "Portugu\u00eas (Brasil)",
+  "Portugu\u00eas (Portugal)",
+  "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+  "Suomi",
+  "Svenska",
+  "T\u00fcrk\u00e7e",
+  "\u65e5\u672c\u8a9e",
+  "\ud55c\uad6d\uc5b4",
+  "\u7b80\u4f53\u4e2d\u6587",
+  "\u7e41\u9ad4\u4e2d\u6587"
+ ],
+ "mlist_first_config_tz_select": [
+  "GMT-11:00 American Samoa",
+  "GMT-11:00 Midway Islands",
+  "GMT-10:00 Hawaii",
+  "GMT-09:00 Alaska",
+  "GMT-08:00 Pacific Time (US, Canada)",
+  "GMT-08:00 Tijuana",
+  "GMT-07:00 Mountain Time (US, Canada)",
+  "GMT-07:00 Chihuahua",
+  "GMT-06:00 San Jose",
+  "GMT-06:00 Central Time (US, Canada)",
+  "GMT-06:00 Mexico City",
+  "GMT-05:00 Quito",
+  "GMT-05:00 Eastern Time (US, Canada)",
+  "GMT-05:00 Panama City",
+  "GMT-05:00 Bogota",
+  "GMT-05:00 Lima",
+  "GMT-04:00 Caracas",
+  "GMT-04:00 Santiago",
+  "GMT-04:00 Atlantic (Canada)",
+  "GMT-04:00 Puerto Rico",
+  "GMT-04:00 La Paz",
+  "GMT-03:30 Newfoundland",
+  "GMT-03:00 Sao Paulo",
+  "GMT-03:00 Buenos Aires",
+  "GMT-01:00 Azores",
+  "GMT+00:00 Casablanca",
+  "GMT+00:00 Dublin",
+  "GMT+00:00 Lisbon",
+  "GMT+00:00 Reykjavik",
+  "GMT+00:00 London",
+  "GMT+01:00 Amsterdam",
+  "GMT+01:00 Algiers",
+  "GMT+01:00 Andorra la Vella",
+  "GMT+01:00 Vienna",
+  "GMT+01:00 Windhoek",
+  "GMT+01:00 Oslo",
+  "GMT+01:00 Copenhagen",
+  "GMT+01:00 Zagreb",
+  "GMT+01:00 Sarajevo",
+  "GMT+01:00 San Marino",
+  "GMT+01:00 Skopje",
+  "GMT+01:00 Stockholm",
+  "GMT+01:00 Tunis",
+  "GMT+01:00 Tirana",
+  "GMT+01:00 Paris",
+  "GMT+01:00 Valletta",
+  "GMT+01:00 Vaduz",
+  "GMT+01:00 Budapest",
+  "GMT+01:00 Bratislava",
+  "GMT+01:00 Prague",
+  "GMT+01:00 Brussels",
+  "GMT+01:00 Belgrade",
+  "GMT+01:00 Berlin",
+  "GMT+01:00 Bern",
+  "GMT+01:00 Madrid",
+  "GMT+01:00 Monaco",
+  "GMT+01:00 Ljubljana",
+  "GMT+01:00 Luxembourg",
+  "GMT+01:00 Rome",
+  "GMT+01:00 Warsaw",
+  "GMT+02:00 Athens",
+  "GMT+02:00 Amman",
+  "GMT+02:00 Istanbul",
+  "GMT+02:00 Jerusalem",
+  "GMT+02:00 Cairo",
+  "GMT+02:00 Kiev",
+  "GMT+02:00 Sofia",
+  "GMT+02:00 Damascus",
+  "GMT+02:00 Tallinn",
+  "GMT+02:00 Nicosia",
+  "GMT+02:00 Vilnius",
+  "GMT+02:00 Bucharest",
+  "GMT+02:00 Beirut",
+  "GMT+02:00 Helsinki",
+  "GMT+02:00 Minsk",
+  "GMT+02:00 Johannesburg",
+  "GMT+02:00 Riga",
+  "GMT+03:00 Kuwait City",
+  "GMT+03:00 Baghdad",
+  "GMT+03:00 Manama",
+  "GMT+03:00 Moscow",
+  "GMT+03:00 Riyadh",
+  "GMT+03:30 Tehran",
+  "GMT+04:00 Abu Dhabi",
+  "GMT+04:00 Yerevan",
+  "GMT+04:00 Tbilisi",
+  "GMT+04:00 Baku",
+  "GMT+04:00 Muscat",
+  "GMT+04:30 Kabul",
+  "GMT+05:00 Karachi",
+  "GMT+05:00 Tashkent",
+  "GMT+05:00 Bishkek",
+  "GMT+05:30 Calcutta",
+  "GMT+05:45 Kathmandu",
+  "GMT+06:00 Astana",
+  "GMT+06:00 Dhaka",
+  "GMT+07:00 Bangkok",
+  "GMT+08:00 Kuala Lumpur",
+  "GMT+08:00 Singapore",
+  "GMT+08:00 Taipei",
+  "GMT+08:00 Perth",
+  "GMT+08:00 Beijing",
+  "GMT+08:00 Hong Kong",
+  "GMT+09:00 Seoul",
+  "GMT+09:00 Tokyo",
+  "GMT+09:30 Adelaide",
+  "GMT+10:00 Sydney",
+  "GMT+12:00 Wellington",
+  "GMT+12:00 Suva",
+  "GMT+13:00 Independent State of Samoa"
+ ]
+}

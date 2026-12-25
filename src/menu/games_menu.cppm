@@ -47,8 +47,66 @@ export namespace menu {
  * "recently played first, then alphabetical", which is what a console front-end
  * wants and what a plain .desktop scan cannot do.
  */
+/*
+ * **A folder is a real submenu**, not a rebuild of the column in place.
+ *
+ * That is what buys the console's animation for nothing: `main_menu` already
+ * dims the crossbar, slides the selected row left into a parked marker and
+ * fades the contents in whenever an entry turns out to be a `menu::menu`
+ * (docs/DIGITAL-GAMES.md §19). Rebuilding `entries` under the cursor — which is
+ * what the first implementation did — swaps the list with no transition at all.
+ *
+ * `simple_menu` already carries a name, an icon, a description and a list of
+ * child entries, and returns `result::submenu` when it is activated while
+ * closed. Only the two things that make it *look* like a folder are ours.
+ */
+class game_folder : public simple_menu {
+    public:
+        using simple_menu::simple_menu;
+
+        /* The frame's own aspect, so the chrome is not stretched. Defined in
+         * the .cpp: `app::ps3_folder_icon_aspect` lives in the :main_menu
+         * partition, which this interface does not import. */
+        float get_icon_aspect() const override;
+        const dreamrender::texture* get_folder_art() const override {
+            return folder_art && folder_art->loaded ? folder_art.get() : nullptr;
+        }
+        void set_folder_art(std::unique_ptr<dreamrender::texture>&& tex) {
+            folder_art = std::move(tex);
+        }
+    private:
+        std::unique_ptr<dreamrender::texture> folder_art;
+};
+
 class games_menu : public simple_menu {
     public:
+        /*
+         * **Two separate mechanisms**, and the console keeps them apart: `Sort
+         * By` (`msg_sort`) orders the rows, `Group Content`
+         * (`msg_folder_class_with_icon`) collects them into folders. Both live
+         * under △.
+         */
+        /*
+         * **The console's views of the Game column.** `registory.xml`'s
+         * `view_game` lists `all`, `format` and `tags`; □ steps through them.
+         *
+         * We implement the two that mean anything here. `format` groups on
+         * `Game.category` — the CATEGORY field of each title's PARAM.SFO, which
+         * is what makes a PS3 split its list into PS3 / PS1 Classic / PS2
+         * Classic / minis. Every title we have is a Steam or Lutris install, so
+         * the launcher is our only honest reading of "what kind of thing is
+         * this".
+         *
+         * `tags` is **not** implemented and must not be guessed at again: it is
+         * not user-typed folder names. The PS3 has no such feature, and a
+         * previous attempt to add one (docs/DIGITAL-GAMES.md §14) was built on a
+         * junk web source rather than on this file.
+         */
+        enum class grouping {
+            none,       // "all"    — a flat list
+            by_format,  // "format" — msg_format_folder, on Game.category
+        };
+
         enum class sort_order {
             recent,      // last played descending, never-played last
             alphabetical,
@@ -77,6 +135,33 @@ class games_menu : public simple_menu {
         app::shell* xmb;
         dreamrender::resource_loader& loader;
         sort_order order;
+        /* Whether the ordering runs newest-first or oldest-first. The console
+         * shows this in the label itself — "Creation Date ▲" / "▼" — rather than
+         * as a separate toggle (docs/DIGITAL-GAMES.md §4). */
+        bool descending = true;
+        grouping group = grouping::none;
+        [[nodiscard]] std::string group_key(const library::game& g) const;
+        /* △ > Information: the console's per-title screen, and the only place
+         * the Album is set. See the .cpp. */
+        void show_information();
+        /* The install date drawn under a game's title, or empty. See the .cpp. */
+        [[nodiscard]] static std::string installed_when(const library::game& game);
+
+        /*
+         * **Which album is open, or empty at the top of the column.**
+         *
+         * `Group Content > By Album` does not merely order the list — the
+         * console draws a *folder* you press X on and step into, and ○ steps
+         * back out (docs/DIGITAL-GAMES.md §12). This is that one level of
+         * nesting; the console has no more than one either, sub-folders are not
+         * something the XMB does.
+         */
+        std::unique_ptr<menu_entry> make_folder_entry(
+            const std::string& key, const library::game& first, unsigned int count);
+        /* The name a format folder carries. The console writes `PlayStation®3`
+         * for `HG`/`DG`; ours writes the launcher. */
+        [[nodiscard]] static std::string format_label(const library::game& g);
+        [[nodiscard]] static std::string format_label_for_key(const std::string& key);
 
         std::vector<library::game> games;
 

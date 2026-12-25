@@ -77,3 +77,24 @@ compile_commands.json
 # scripts/fetch-ps3-assets.sh; the build falls back to the bundled placeholders
 # when this directory is absent.
 /assets/ps3/
+
+# Background ambience. Sony's console audio, same rule as the firmware assets
+# above: never committed. Drop a file in as background.flac and the build picks
+# it up; without it the shell simply runs silent.
+/assets/audio/
+
+# The Friends sidecar's virtualenv. It holds discord.py-self, which automates a
+# user account; it is per-machine and never committed.
+/tools/discord-friends/.venv/
+
+# Discord credentials. The token lives in ~/.config/openxmb/discord-token and
+# has no business in the repo, but this fork is GPLv3 with a remote
+# (docs/FRIENDS.md §2.4-10), so anything token-shaped is refused here too.
+*discord-token*
+*.token
+
+# The day-cycle background footage. 45 GB of 4K60 captures, so it lives on
+# /satassd and `assets/backgrounds/` is a symlink to it — the repo tracks
+# neither the link nor the video. See PROGRESS.md and config.json's
+# shell.background-video.
+/assets/backgrounds

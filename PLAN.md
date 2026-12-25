@@ -32,6 +32,7 @@ the bulk of the work here.
 | Gamepad isolation | `EVIOCGRAB` on open + inject `SDL_JOYSTICK_HIDAPI=0` into launched games. `uinput` proxy only if that proves insufficient. |
 | Fork identity | `BeLikeBrett/OpenXMB`, **private**, name kept, `upstream` remote retained for merges. |
 | Platforms | Linux is the only supported target. Other platforms may not be *gratuitously* broken but never constrain a design. |
+| Background | **A recording of the console, not a shader.** The procedural attempts never matched; the wave is captured off RPCS3 and played back as video. "Original (PS3)" in Theme Settings *is* that recording. Classic keeps the shader. See `docs/RESEARCH.md §9`. |
 | Cut from upstream roadmap | Disc media (DVD/Blu-ray) — dropped entirely. |
 | Kept from upstream roadmap | Music + visualiser, libretro host, CEF browser (last). |
 

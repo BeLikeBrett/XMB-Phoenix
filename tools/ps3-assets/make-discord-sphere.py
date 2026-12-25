@@ -110,13 +110,11 @@ def main() -> None:
                   mark.point(lambda v: int(v * 0.96)))
     out = Image.alpha_composite(sphere, overlay)
 
-    font_file = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Bold"],
-                               capture_output=True, text=True).stdout.strip()
-    tm = Image.new("RGBA", out.size, (0, 0, 0, 0))
-    ImageDraw.Draw(tm).text((ox + mark.width + 1, oy + mark.height - 14),
-                            "™", font=ImageFont.truetype(font_file, 24),
-                            fill=(255, 255, 255, 240))
-    out = Image.alpha_composite(out, tm)
+    # No trademark sign on the sphere (Brett, 2026-08-16). The mark belongs in
+    # the column's *label* -- "Discord™Network", which the shell draws as text --
+    # and repeating it inside a 128 px icon put an unreadable four-pixel glyph on
+    # the artwork. One mark, in the words, is what the console does with
+    # "PlayStation™Network".
 
     dst = ICONS / "icon_category_psn.png"
     out.save(dst)

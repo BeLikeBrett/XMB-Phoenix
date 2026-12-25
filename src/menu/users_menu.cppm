@@ -68,6 +68,10 @@ class users_menu : public simple_menu {
         app::shell* xmb;
         dreamrender::resource_loader& loader;
         std::vector<user_info> users;
+        /* Index of the first account row. The rows before it are actions —
+         * Quit XMB, Restart, Turn Off — and none of them has anything to
+         * configure, so the Options prompt belongs only at or after this. */
+        unsigned int first_user_index = 0;
 };
 
 }

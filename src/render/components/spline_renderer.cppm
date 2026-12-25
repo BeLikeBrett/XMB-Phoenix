@@ -46,7 +46,9 @@ namespace render {
 constexpr int grid_res = 100;
 
 /* Sparkle count, size and opacity as the reference ships them. */
-constexpr int particle_count = 2000;
+/* Classic has no star field at all -- checked against a capture of the console
+ * with Classic selected, which shows none. */
+constexpr int particle_count = 0;
 constexpr float particle_opacity = 0.75f;
 constexpr float particle_size_base = 2.6f;
 constexpr float particle_size_var = 1.5f;
@@ -103,24 +105,16 @@ export class spline_renderer {
                 0, sizeof(WavePush));
             waveLayout = device.createPipelineLayoutUnique(vk::PipelineLayoutCreateInfo({}, {}, range));
 
-            auto vert = shaders::spline_wave::vert(device);
+            /* The wave is a fragment-stage shader now, not a mesh, so it
+             * shares the background's fullscreen triangle. */
+            auto vert = shaders::original_bg::vert(device);
             auto frag = shaders::spline_wave::frag(device);
             std::array<vk::PipelineShaderStageCreateInfo,2> stages{
                 vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eVertex, vert.get(), "main"),
                 vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eFragment, frag.get(), "main")
             };
 
-            /* Two streams: static grid positions, and the per-frame displacement
-             * the CPU spline pass writes. */
-            std::array<vk::VertexInputBindingDescription,2> bindings{
-                vk::VertexInputBindingDescription(0, sizeof(glm::vec2), vk::VertexInputRate::eVertex),
-                vk::VertexInputBindingDescription(1, sizeof(glm::vec2), vk::VertexInputRate::eVertex)
-            };
-            std::array<vk::VertexInputAttributeDescription,2> attribs{
-                vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32Sfloat, 0),
-                vk::VertexInputAttributeDescription(1, 1, vk::Format::eR32G32Sfloat, 0)
-            };
-            vk::PipelineVertexInputStateCreateInfo vertex_input({}, bindings, attribs);
+            vk::PipelineVertexInputStateCreateInfo vertex_input({}, {}, {});
             vk::PipelineInputAssemblyStateCreateInfo input_assembly({}, vk::PrimitiveTopology::eTriangleList);
             vk::Viewport v{}; vk::Rect2D s{};
             vk::PipelineViewportStateCreateInfo viewport({}, v, s);
@@ -134,7 +128,7 @@ export class spline_renderer {
              * ribbons overlap and accumulate, which is where the soft banding
              * comes from. */
             vk::PipelineColorBlendAttachmentState attachment(true,
-                vk::BlendFactor::eSrcAlpha, vk::BlendFactor::eOneMinusSrcAlpha, vk::BlendOp::eAdd,
+                vk::BlendFactor::eSrcAlpha, vk::BlendFactor::eOne, vk::BlendOp::eAdd,
                 vk::BlendFactor::eZero, vk::BlendFactor::eOne, vk::BlendOp::eAdd);
             attachment.colorWriteMask = vk::ColorComponentFlagBits::eR|vk::ColorComponentFlagBits::eG|
                                         vk::ColorComponentFlagBits::eB|vk::ColorComponentFlagBits::eA;
@@ -224,14 +218,26 @@ export class spline_renderer {
             const float tMax = *std::max_element(corners.begin(), corners.end());
 
             /* Applying the fit to the endpoints is equivalent to applying it
-             * per pixel, because the shader only mixes linearly between them. */
-            const auto shade = [](glm::vec3 c) {
-                return srgb_to_linear(c) * ps3::gradient_intensity + ps3::gradient_ambient;
+             * per pixel, because the shader only mixes linearly between them.
+             *
+             * Classic is exempt: its stops were sampled off the console's
+             * *rendered* frame rather than read out of the firmware's .dds, so
+             * they already are the colour that should appear. Putting them
+             * through the intensity fit as well would darken them twice. */
+            const bool measured = style == ps3::gradient_style::classic;
+            const auto shade = [measured](glm::vec3 c) {
+                return measured ? srgb_to_linear(c)
+                                : srgb_to_linear(c) * ps3::gradient_intensity + ps3::gradient_ambient;
             };
             BgPush pc{
                 glm::vec4(shade(g.start), tMin),
                 glm::vec4(shade(g.end), std::max(1e-6f, tMax - tMin)),
-                dir, std::clamp(brightness, 0.0f, 1.0f), 0.0f
+                /* Classic ignores the theme brightness for the same reason it
+                 * skips the intensity fit: its stops were sampled off the
+                 * console's rendered frame, so they are already the finished
+                 * colour and dimming them again crushes the gradient to near
+                 * black. */
+                dir, measured ? 1.0f : std::clamp(brightness, 0.0f, 1.0f), 0.0f
             };
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, bgIt->second.get());
             cmd.pushConstants(bgLayout.get(), vk::ShaderStageFlagBits::eFragment, 0, sizeof(pc), &pc);
@@ -240,35 +246,23 @@ export class spline_renderer {
 
         // ---- wave
         {
-            update_displacement(time);
-
             WavePush pc{
-                glm::vec4(settings.ffd_scale1, time),
-                glm::vec4(settings.ffd_scale2, settings.flow_speed),
-                glm::vec4(settings.ffd_offset, settings.time_step),
-                glm::vec4(settings.wave_cos_amp, settings.wave_bias,
-                          settings.wave_height_scale, settings.wave_soft_clip),
-                glm::vec4(settings.tension, settings.length, settings.damping, settings.spacing),
-                glm::vec4(settings.perturbation, settings.perturbation_scale,
-                          settings.ffd_y_amp, settings.ffd_z_amp),
-                glm::vec4(settings.opacity, settings.brightness,
-                          settings.fresnel_power, settings.fresnel_scale),
-                glm::vec4(settings.wave_offset_y, 0.0f, 0.0f, 0.0f)
+                glm::vec4(time, settings.ribbon_width, settings.ribbon_intensity,
+                          settings.ribbon_centre_y),
+                glm::vec4(settings.ribbon_speed, settings.ribbon_frequency,
+                          settings.ribbon_amplitude, 0.0f),
+                glm::vec4(0.0f), glm::vec4(0.0f), glm::vec4(0.0f),
+                glm::vec4(0.0f), glm::vec4(0.0f), glm::vec4(0.0f)
             };
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, waveIt->second.get());
             cmd.pushConstants(waveLayout.get(),
                 vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
                 0, sizeof(pc), &pc);
-
-            std::array<vk::Buffer,2> vbs{posVB.get(), dispVB.get()};
-            std::array<vk::DeviceSize,2> offs{0, 0};
-            cmd.bindVertexBuffers(0, vbs.size(), vbs.data(), offs.data());
-            cmd.bindIndexBuffer(indexBuffer.get(), 0, vk::IndexType::eUint16);
-            cmd.drawIndexed(indexCount, 1, 0, 0, 0);
+            cmd.draw(3, 1, 0, 0);
         }
 
         // ---- sparkles, over everything
-        {
+        if(particle_count > 0) {
             auto ptIt = particlePipelines.find(renderPass);
             if(ptIt != particlePipelines.end()) {
                 const float aspect = static_cast<float>(frameSize.width) / static_cast<float>(frameSize.height);
@@ -370,11 +364,13 @@ export class spline_renderer {
         /* Particle seeds are fixed for the lifetime of the renderer; all the
          * motion comes from the seed and the clock. The z seed is biased hard
          * toward small values so most sparkles are tiny and a few are large. */
+        /* One dummy seed when particles are off: a zero-sized Vulkan buffer is
+         * invalid and aborts at allocation. The draw is skipped separately. */
         std::vector<glm::vec3> seeds;
-        seeds.reserve(particle_count);
+        seeds.reserve(std::max(particle_count, 1));
         std::mt19937 rng(0x50533300u);
         std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-        for(int i = 0; i < particle_count; i++) {
+        for(int i = 0; i < std::max(particle_count, 1); i++) {
             seeds.emplace_back(dist(rng), dist(rng), std::pow(dist(rng), 8.0f) + 0.1f);
         }
         std::tie(seedVB, seedVBAlloc) = allocator.createBufferUnique(

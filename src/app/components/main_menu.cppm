@@ -23,18 +23,21 @@
 
 module;
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 export module openxmb.app:main_menu;
 
 import :menu_base;
 import dreamrender;
+import glm;
 import sdl2;
 import vulkan_hpp;
 import vma;
@@ -56,6 +59,30 @@ class main_menu : public action_receiver {
         class shell* xmb;
 
         void render_crossbar(dreamrender::gui_renderer& renderer, time_point now);
+        /* The selected title's PIC1 backdrop; see the .cpp. */
+        void render_backdrop(dreamrender::gui_renderer& renderer, time_point now);
+        const dreamrender::texture* backdrop_current = nullptr;
+        const dreamrender::texture* backdrop_previous = nullptr;
+        time_point backdrop_changed{};
+        /* Ours, not the console's — how the PS3 transitions PIC1 is unmeasured
+         * (docs/DIGITAL-GAMES.md §6). Short enough not to lag the cursor. */
+        static constexpr float backdrop_fade_seconds = 0.22f;
+        /* How far the backdrop is dimmed so the crossbar stays readable. Ours,
+         * not the console's — see render_backdrop. */
+        /*
+         * **Much lighter now the labels carry their own shadow.** The console
+         * applies no scrim at all — it draws `PIC1` at full strength and stays
+         * readable through typography (docs/DIGITAL-GAMES.md §8). Ours keeps a
+         * light one because a Steam hero is not a PS3 `PIC1`: the console's art
+         * is reliably dark where the text sits (measured at 37.7 of 255 around
+         * the title in the reference capture) and some Steam heroes are
+         * near-white studio shots.
+         *
+         * So: enough to take the edge off a bright image, far less than the
+         * 0.78 that was carrying legibility on its own before the halo existed.
+         */
+        static constexpr float backdrop_scrim = 0.42f;
+        static constexpr float backdrop_scrim_right = 0.16f;
         void render_submenu(dreamrender::gui_renderer& renderer, time_point now);
 
         /* Builds every column from layout::load(). Safe to call again at
@@ -134,6 +161,20 @@ class main_menu : public action_receiver {
         float real_selection = 0.0f;
         std::optional<time_point> last_frame;
 
+        /*
+         * The vertical scrolls — the selected row of a column, and of an open
+         * submenu — chase their target the same continuous way (Brett,
+         * 2026-08-16). They used to replay a fixed-duration ease from the
+         * *previous* row index, so a held Up/Down snapped to each index and
+         * re-eased from rest on every auto-repeat: rough, and worse the higher
+         * the refresh rate. An exponential that approaches the live target from
+         * wherever the row currently is winds up smoothly instead, and being
+         * per-frame `dt`-based it is identical at 60 Hz and 144 Hz. Sentinels
+         * mean "not placed yet", so the first paint snaps rather than sliding in
+         * from row zero. */
+        float real_menu_item = -1.0f;
+        float real_submenu_item = -1.0f;
+
         int last_selected = 0;
 
         int last_selected_menu_item = 0;
@@ -141,11 +182,40 @@ class main_menu : public action_receiver {
         constexpr static auto transition_menu_item_duration = std::chrono::milliseconds(167);
 
         bool in_submenu = false;
+        /* Set by activate_current when that press actually opened a submenu, so
+         * handle() can play the confirm sound for it and nothing else. */
+        bool entered_submenu = false;
+        /* What we last told the shell about blur, so it is only pushed on a
+         * change and the manual debug toggle keeps working in between. */
+        bool blur_follows_submenu = false;
         menu::menu* current_submenu = nullptr;
         std::vector<menu::menu*> submenu_stack;
         time_point last_submenu_transition;
-        /* Opening a column is a snappier move than scrolling one. */
-        constexpr static auto transition_submenu_activate_duration = std::chrono::milliseconds(133);
+        /*
+         * Settling times, not animation durations. Measured off the console at
+         * 60 fps with dead air either side (§7.3c): a submenu takes 600 and
+         * 617 ms to open across two runs and 267 ms to close. An exponential
+         * chase has no finite duration, so these are how long the move takes to
+         * stop moving, and that is the honest way to read them.
+         *
+         * Opening is ~2.3x slower than closing, and the same ratio holds for the
+         * option list (250/100), so the two directions get their own figures
+         * rather than one shared number. The 133 ms this replaces was upstream's
+         * and unsourced; at 4.5x too fast it was the largest single feel error
+         * in the shell.
+         */
+        /*
+         * Halved from the console's own figures on Brett's call (2026-08-15):
+         * the measured 610/267 is faithful but reads as sluggish here. The
+         * measurement stands — it is recorded above and in §7.3c — this is a
+         * deliberate divergence, and the ~2.3x open:close asymmetry the console
+         * has is preserved through it.
+         */
+        constexpr static auto transition_submenu_open_duration = std::chrono::milliseconds(305);
+        constexpr static auto transition_submenu_close_duration = std::chrono::milliseconds(133);
+        [[nodiscard]] std::chrono::milliseconds submenu_transition_duration() const {
+            return in_submenu ? transition_submenu_open_duration : transition_submenu_close_duration;
+        }
 
         int last_selected_submenu_item = 0;
         time_point last_selected_submenu_item_transition;
@@ -153,63 +223,586 @@ class main_menu : public action_receiver {
 };
 
 /*
- * Crossbar proportions, measured against PS3 captures.
+ * Crossbar and column geometry, every length a fraction of *screen height*.
  *
- * The category label is much smaller than the icon it sits under — roughly
- * three tenths of it — and sits just below with a small gap, not flush against
- * it. Getting either wrong is immediately obvious next to a real XMB.
+ * One unit is the same length in both axes: image_renderer scales x by
+ * scaleX/aspect_ratio and the font renderer does the same, so a quad drawn at
+ * s is s*H wide and s*H tall whatever shape the window is. Lengths that run
+ * across the screen are therefore divided by the aspect ratio at the point of
+ * use, not baked in here.
+ *
+ * The numbers come from two captures of firmware 4.93's vsh.self under RPCS3
+ * (/satassd/rpcs3-xmb/reference), measured with
+ * tools/ps3-assets/measure-xmb.py — icon quads by correlating the console's
+ * own art against the gradient-cancelled frame, type by solving Rodin's
+ * advance width. The layout is resolution-independent: native 720p and native
+ * 1080p captures of the same state overlay to 0.0 px.
+ *
+ * Where a figure here disagrees with docs/PS3-XMB-REFERENCE.md, the
+ * disagreement and the evidence that settles it are in
+ * docs/IMPLEMENTATION-NOTES.md. Nothing below is a fit to make our own output
+ * match; each is either measured or marked as an assumption.
  */
-/*
- * The console's label is proportionally larger against its icon than 0.28 gave
- * — comparing the same crop of both, its cap height is about a fifth of the
- * icon's height where ours was under a seventh. Still a fit rather than a
- * measurement: it is scaled against the icon, and the earlier attempt to
- * measure it outright failed because the wave contaminated every sampling band.
- */
-constexpr float category_label_scale = 0.40f;
+
+// measured: 0.1856 H +/- 0.0007, docs/IMPLEMENTATION-BRIEF.md "The numbers" / §6.2a
+constexpr float crossbar_pitch = 0.1856f;
+
+/* measured: the *unselected* category icons' centre line, 193/720 — five ink
+ * centres across two captures span 192.5 to 194.5. A centre, not a top edge:
+ * the selected icon is drawn larger and is placed against the same line. */
+constexpr float crossbar_y = 0.2681f;
+
+/* measured: the selected icon does not sit on that line, it rides 7 px above
+ * it. The same art (tex_sysconf) has its ink centre at 192.5 unselected and
+ * 186.0 selected, on two captures, which rules out an artefact of the art. It
+ * is a plain offset — neither top nor bottom edge lines up. */
+constexpr float category_selected_rise = 0.0097f;
+
+/* measured: the gap either side of the selected column is wider than the
+ * pitch — 141.5 px against 133.7 measured directly, and 1.055x / 1.059x by
+ * two other captures. This was open question 4 in the reference; three
+ * measurements agree, so it is implemented. */
+constexpr float crossbar_gap_factor = 1.057f;
+
+/* measured: 81.1 px @720p, 13 unselected icons across two captures, template
+ * correlation 0.86-0.97 with a sharp peak. §6.2's 0.0930 H does not reproduce
+ * by the method §10.2 documents — see IMPLEMENTATION-NOTES.md. */
+constexpr float category_icon_size = 0.1126f;
+/* measured: 116-118 px @720p on both captures, i.e. 1.44x the unselected quad.
+ * That the selected category is drawn larger at all is the structural point;
+ * one base_size for every column can never match a capture. */
+constexpr float category_icon_size_selected = 0.1618f;
 
 /*
- * Category icons are glass on the console, not paint. Measured from a capture:
- * the icon body sits at 0.59 alpha over the background where ours drew at 0.94,
- * which is why the crossbar read as solid white stickers rather than as part of
- * the scene. The label is *not* dimmed with them — the console keeps the
- * selected category's text at full white.
+ * Category icons are glass on the console, not paint. Solving
+ * rendered = white*a + background*(1-a) over the glyph core gives a ~= 0.20
+ * unselected (0.196, 0.196, 0.205, 0.117 across two captures) and ~= 0.28
+ * selected. docs/RESEARCH.md's long-standing 0.59 is far too high: at 0.59 an
+ * icon reads as a solid white sticker, where at 0.20 it takes its colour from
+ * whatever is behind it, which over a moving wave is the shifting glassy look
+ * the console has.
+ *
+ * Alpha and tint are entangled, so this measures their product. The honest
+ * statement is "the result equals compositing white at 0.20 over the
+ * background", not that the firmware sets alpha 0.20 on pure white.
+ *
+ * The label is *not* dimmed with them.
+ *
+ * PlayStation Network is the exception and is special-cased in the firmware
+ * too — it is a solid blue disc at full opacity, and it is the one column with
+ * no icon_* theme slot (§7.3), so a theme cannot restyle it either.
  */
-constexpr float category_icon_alpha = 0.59f;
-constexpr float category_label_gap = 1.06f;
+constexpr float category_icon_alpha = 0.506f;
+/*
+ * Raised on Brett's call, 2026-08-15, in steps: 0.20 -> 0.23 -> 0.265 -> 0.40
+ * -> 0.46 -> 0.506 unselected, 0.28 -> ... -> 0.638 -> 0.702 selected. The
+ * measurement above stands and
+ * is why the ratio between the two is preserved rather than each being nudged
+ * separately; this is a deliberate divergence for legibility over this fork's
+ * brighter wave, not a correction to §6.2b.
+ */
+/* The selected icon is drawn a little more solid than its neighbours. */
+constexpr float category_icon_alpha_selected = 0.702f;
+
+/* measured: the selected category's label cap sits 35 px below the icon centre
+ * at 720p. draw_text's y is the cap top for Rodin, whose hhea ascent and cap
+ * height are both 780/1000 em. */
+constexpr float category_label_gap = 0.0486f;
 
 /*
- * Horizontal pitch of the crossbar, as a multiple of the icon's drawn quad.
+ * The vertical column.
  *
- * Measured from 2560x1440 captures of both: the console spaces its category
- * icons 264px apart. With the quad at 0.145 H (209px) that is 264/209 = 1.264.
- *
- * This supersedes two earlier values, and the reason both were wrong is the
- * same: they divided the console's spacing by the width of the visible glyph
- * while the code multiplies by the drawn quad, which is larger because the
- * firmware's icon art carries transparent padding. Fixing the quad size is
- * what makes the pitch fall out correctly.
- *
- * Sanity check: eight gaps between nine categories span 2112px of a 2560px
- * screen, so the whole crossbar fits, as it does on the console.
+ * The column hangs off the selected category and shares its centre line: the
+ * bar's selected slot measured x=377.5 and the row icons x=375.5, two pixels
+ * apart at 720p, so one constant serves both and they cannot drift.
  */
-constexpr float crossbar_pitch = 1.264f;
+constexpr float column_x = 0.5215f;          // measured: 375.5/720
+constexpr float row_label_x = 0.1090f;       // measured: 454-375.5 = 78.5 px, from column_x
+
+// measured: 53.5 px @720p, five gaps on the Settings column; confirmed three times
+constexpr float row_pitch = 0.0743f;
+
+/* measured: 0.0715-0.0792 H across five measurements in two sessions, centre
+ * ~0.0755; using 0.0764. Mine are Video, Music and Chat Settings
+ * template-matched against their own art from explore_category_sysconf
+ * (57, 53, 55 px @720p, correlation 0.93-0.97). This closes an open question in
+ * the reference, which had only ink extents.
+ *
+ * Re-measured after the research session found that both matchers in use
+ * subtracted the search window's mean once and reused it for every candidate
+ * patch, instead of subtracting each patch's own mean. That is not normalised
+ * cross-correlation and it biases the peak low, which is the direction its
+ * errors went. These are from a corrected matcher; the category quads below
+ * came back within a pixel of their old values under the same correction, so
+ * only the row figures moved. */
+constexpr float row_icon_size = 0.0764f;
+/* measured: 127 px @720p, the selected Game Settings row, correlation 0.88.
+ * 2.31x the unselected quad. The biased matcher put this at 118 px / 0.82. */
+constexpr float row_icon_size_selected = 0.1764f;
 
 /*
- * Submenu row geometry, as multiples of the category icon's quad.
+ * The Friend row's status badge (docs/BRIEF-friend-row.md).
  *
- * Measured from the console: rows sit 105.9px apart at 1440p (0.0735 H), and
- * the first row sits further below the crossbar than the rows sit from each
- * other. Against a 0.185 H quad that is 0.0735/0.185 = 0.398 for the row
- * pitch, and about 1.08 for the gap under the crossbar.
+ * **Size: measured against the Online ID's cap height**, which is the one thing
+ * in these photographs this fork already has a hard number for. On
+ * `hw-focused-card-comment-game.png` the badge and the name's caps both measure
+ * 33 px; the brief's eyeball put the badge at 1.1x the cap. 1.05 splits them.
+ * Cross-checks agree: the badge is 0.12 to 0.143 of the card's height across
+ * three photographs, and 1.05 caps is 0.126 of it.
  *
- * These were 0.65 and 1.5, which were tuned when the icon quad was 0.1 — so
- * enlarging the icons to match the console stretched the rows with them. They
- * are expressed against the quad because that is what the layout code
- * multiplies, but their real source is the measured 105.9px.
+ * This **replaces** an earlier reading that the badge is drawn at its own native
+ * pixel size, 28/720 of screen height. That was reasonable — the XMB's internal
+ * frame is 1280x720 and firmware art is authored in those pixels — but it draws
+ * the badge half again too big, which is what a fresh pair of eyes saw
+ * immediately (Brett, 2026-08-15) and what three photographs then confirmed. The
+ * firmware evidently does not draw this art 1:1.
+ *
+ * The badge is **one size on every row**, focused or not: on
+ * `hw-focused-card-orange.png` the focused row's badge measures 21 px and an
+ * unfocused one 20. So it is a fraction of screen height rather than of the
+ * row's icon, and the 38x24 controller keeps its own shape at the same scale as
+ * the 28x28 discs.
  */
-constexpr float submenu_row_pitch = 0.398f;
-constexpr float submenu_head_gap = 1.08f;
+constexpr float badge_size = 1.05f*0.780f*0.0292f;   // 1.05 x cap_height x row_label_size
+constexpr float badge_scale = badge_size/28.0f;      // per pixel of the 28x28 art
+
+/*
+ * Placement: **immediately left of the Online ID**, vertically centred on the
+ * name's cap height. Confirmed by the console — it is what Sony's screenshot
+ * shows — where it started life as Brett's design decision (2026-08-15), the
+ * firmware itself carrying no geometry for it at all.
+ *
+ * The gap to the name is 12 px against a 230 px card on
+ * `hw-focused-card-comment-game.png`, i.e. 0.36 of the badge's own height. It
+ * was 12 px at the old, larger scale by choice, and the measurement has now
+ * overtaken the choice.
+ */
+constexpr float badge_gap = 0.36f*badge_size;
+
+/*
+ * **Clearance from the avatar**, and the reason a focused Friend row's text sits
+ * further right than an unfocused one's.
+ *
+ * The console keeps a constant gap between the avatar's right edge and the
+ * badge, and lets the Online ID follow the badge — it does not hold the label on
+ * a fixed line. `hw-focused-card-orange.png` shows both states in one frame: the
+ * avatar's right edge moves 133 -> 174 px between an unfocused row and the
+ * focused one (+41) and the badge moves 152 -> 196 (+44), leaving 18.7 px of gap
+ * unfocused and 22 px focused. ~20 px at that frame's scale is 0.0186 H.
+ *
+ * This fork holds row_label_x fixed, which is measured and is left alone, so the
+ * rule is applied as a **floor**: the badge sits at its measured place beside the
+ * Online ID *or* this far right of the avatar, whichever is further right, and
+ * the name, the second line and the comment balloon all move with it. On an
+ * unfocused row the floor never binds and nothing moves; on the focused row the
+ * avatar is 2.31x and it does, which is what stops a badge from being drawn on
+ * top of a Friend's face.
+ */
+constexpr float badge_avatar_clearance = 0.0186f;
+
+/*
+ * The focused Friend row's card (docs/BRIEF-friend-row.md, "FINAL SPEC").
+ *
+ * The console draws a glossy, theme-coloured, rounded card behind the *selected*
+ * Friend row and behind no other. Unfocused rows have no card at all — the wave
+ * shows through, as it does behind every other row in the shell.
+ *
+ * **These figures come from photographs of real hardware**, not from the
+ * firmware: `~/Pictures/ps3-reference/hw-focused-card-orange.png` (a whole
+ * column, card 803x175 px), `hw-focused-card-comment-game.png` (1063x230) and
+ * `hw-focused-card-closeup.png` (~1290x285). Three cards on three consoles
+ * wearing three theme colours. A photograph of a screen is a soft ruler, so
+ * everything here is a *ratio* between things in the same frame — which survives
+ * the photograph's scale, tilt and white balance — and nothing is quoted tighter
+ * than the evidence supports.
+ *
+ * The card is sized from the avatar rather than from the screen, because the
+ * avatar is the one thing in it this fork already has a measured size for.
+ * **A caveat worth stating:** scaled by either landmark that can be checked
+ * against our own constants (the unfocused row pitch in one photograph, the
+ * Online ID's cap height in another), the console's *focused* Friend avatar
+ * comes out at ~0.15 H, where this fork draws the selected row's icon at
+ * row_icon_size_selected = 0.1764 H. The card follows our avatar, so it is
+ * correctly proportioned to the row it decorates but sits ~18% larger on screen
+ * than the console's. Whether the Friends column enlarges its selected avatar
+ * less than the crossbar's other columns do is an open question, and it belongs
+ * to the row geometry rather than to the card.
+ */
+constexpr float friend_card_avatar_fraction = 0.93f;  // measured: 0.95, 0.92 on two cards
+constexpr float friend_card_aspect = 4.6f;            // measured: 4.59, 4.62, 4.53
+/* The avatar is inset from the card's left edge by this much of the card's
+ * height; the card is centred on the row's own centre line, which the photographs
+ * confirm — the Online ID's cap centre lands at 0.498 of the card's height. */
+constexpr float friend_card_avatar_inset = 0.035f;    // measured: 0.034, 0.040
+/* measured off the top-right and bottom-right corners of the orange card:
+ * 14 px and 18 px of run on a 175 px card. */
+constexpr float friend_card_corner_radius = 0.09f;
+
+/*
+ * The gloss. Sampling a clean column of the orange card and solving each row for
+ * "the theme colour mixed with this much white" gives 0.47 at the top edge,
+ * 0.34 a quarter down, 0.19 at halfway and 0.0 from about 0.55 down — a ramp
+ * over the top half and flat theme colour below it, not a gradient across the
+ * whole card. The red and blue channels agree to 0.01 where neither is clipped.
+ */
+constexpr float friend_card_gloss = 0.48f;
+constexpr float friend_card_gloss_end = 0.55f;
+
+/*
+ * The rim. The closeup photograph shows a lighter line around the card about
+ * 4 px wide on a 285 px card, which is where the thickness comes from. Its
+ * *colour* is **a choice**: in that frame the card's own blue channel is clipped
+ * at 255, so the photograph cannot say how much lighter the rim is, and on the
+ * orange card the fill's glossy top is already lighter than any rim would be.
+ * A third of the way to white is picked to read as an edge without becoming a
+ * second colour.
+ */
+constexpr float friend_card_border = 0.015f;
+constexpr float friend_card_border_gloss = 0.30f;
+
+/*
+ * The comment balloon, drawn for the focused row only and only when the Friend
+ * has a comment. All of these are fractions of the card's height, measured on
+ * `hw-focused-card-comment-game.png` (card 1063x230, balloon body 591x59).
+ *
+ * The balloon's left edge lands on the status badge's left edge — 508 against
+ * 506 px there, and 258 against 250 on a second console — so it is placed from
+ * the badge rather than from the name, and its tail, which sits near the left of
+ * the art, comes down on the badge. That is what the balloon points at.
+ *
+ * **Its width does not follow the text.** In that frame the balloon is 591 px
+ * wide for 181 px of comment, with 19 px of padding on the left and 391 px of
+ * empty white on the right, so it is a fixed plate rather than a fitted one. One
+ * comment on one console cannot rule out a *minimum* width that a longer comment
+ * would exceed, so the row clips its text to the balloon instead of stretching
+ * to fit: an unsourced clip is recoverable, an unsourced stretch is not.
+ */
+constexpr float friend_balloon_width = 2.57f;
+constexpr float friend_balloon_body = 0.257f;
+/* The body's bottom edge above the row's centre line; the tail hangs below it,
+ * pointing down at the badge. */
+constexpr float friend_balloon_rise = 0.196f;
+constexpr float friend_balloon_text_inset = 0.083f;  // measured: 19 px of 230
+
+/*
+ * `item_tex_CardBallon` is 120x66 and is **not** drawn by stretching the whole
+ * texture. The console's balloon keeps a crisp rounded corner at each end and a
+ * tail that stays near the left however wide the plate is — on one console the
+ * body is stretched 5.3x and the tail is still 20 px from the left edge, which a
+ * uniform stretch cannot do. So it is drawn as three slices: the left cap and
+ * the right cap at their own scale, and the middle filled from a single uniform
+ * column of the art, each clipped to its own band.
+ *
+ * The art's layout, read off the decoded PNG: an opaque body in cols 1-113 and
+ * rows 1-46, the tail in cols 14-30 below it, and a soft drop shadow reaching
+ * cols 114-119 and row 65. The caps take 44 px each, which is past the tail and
+ * past both corners.
+ */
+constexpr float balloon_art_w = 120.0f;
+constexpr float balloon_art_h = 66.0f;
+constexpr float balloon_body_x = 1.0f;
+constexpr float balloon_body_y = 1.0f;
+constexpr float balloon_body_w = 113.0f;
+constexpr float balloon_body_h = 46.0f;
+constexpr float balloon_cap = 44.0f;
+constexpr float balloon_middle_col = 60.0f;
+
+/*
+ * The frame around a Friend's picture. Every avatar on the console sits in a
+ * thin, brightly coloured rounded frame; *which* colour is friends_menu.cpp's
+ * business, because nothing sources it and the choice belongs with the row. Only
+ * the shape is here, with the rest of the column's geometry.
+ *
+ * The ring measures about 3 px around an 80 px avatar on
+ * `hw-focused-card-orange.png`, i.e. 0.0375 of the picture, and that measurement
+ * is what the thickness is now set from. It was drawn at 0.055 for a while on the
+ * theory that a heavier line reads better at a distance; on screen it read as a
+ * band rather than a frame and ate an eighth of the picture's width between the
+ * two sides, so the measured number wins (Brett, 2026-08-15).
+ *
+ * **The rules the picture and its outline obey, so every row looks the same:**
+ *
+ *  1. The frame's slot is a **true square** — `friend_avatar_fit` of the row's
+ *     icon quad, the same length in both axes on screen whatever the window's
+ *     shape.
+ *  2. The **outline is that square exactly**. It is never inset, never outset, so
+ *     it cannot drift out of register with the block everything else is placed
+ *     from.
+ *  3. The picture sits **inside** the outline rather than under it — see
+ *     `friend_picture_size` in main_menu.cpp. The frame is a rounded shape and a
+ *     photograph is not, so a picture filling the square edge to edge pushed its
+ *     four square corners out past the frame's curves while the frame covered the
+ *     middle of each edge. Shrinking the picture until its corners meet the
+ *     frame's inner curve fixes both at once: nothing of the picture is hidden,
+ *     and nothing of it escapes.
+ *  4. The picture keeps its own aspect and is centred, so a non-square provider
+ *     image is letterboxed inside the slot rather than stretched.
+ *  5. Every *visible* outline is the same size, because the only rows that draw
+ *     one are the unfocused ones, and every unfocused row's square is identical.
+ *
+ * One consequence worth knowing rather than hiding: the console's stock account
+ * icons are transparent-background art in three different silhouettes — a
+ * circle, a floating figure, a rounded square — so inside a square outline they
+ * fill differently from one another. That is the art, not the layout; anything
+ * full-bleed fills the square exactly.
+ *
+ * **The corners are square, and there is a hard reason they have to be.** The
+ * outline is one filled rounded shape drawn four times, each clipped to one band
+ * of itself, because nothing here subtracts one shape from another — so the
+ * line's *outer* edge is rounded by this radius while its *inner* edge is the
+ * clip, which is a sharp rectangle. Along the diagonal the rounded outer edge
+ * starts r(sqrt2-1) from the corner and the sharp inner edge ends b*sqrt2 from
+ * it, so the line's width at the corner is `b*sqrt2 - r*(sqrt2-1)`: it equals
+ * the edge width when r = b, and thins as r grows past it. At r = 0.10 with a
+ * line 0.0375 thick it came out at a third of its width and read as four holes
+ * in the frame (Brett, 2026-08-15). **Keep r <= avatar_frame_thickness or the
+ * corners pinch.** Zero is the value that also lets a square picture meet the
+ * line all the way round with no gap at all, which is why it is the one here.
+ */
+constexpr float avatar_frame_radius = 0.0f;     // of the frame's height; see above
+
+/*
+ * ...and the framed block is a little smaller than the row's icon quad, because
+ * that quad does not fit the column.
+ *
+ * row_icon_size (0.0764 H) is *larger* than row_pitch (0.0743 H), so unframed
+ * avatars in this column already overlap by 3 px and a frame turns the overlap
+ * into one continuous painted strip. The console's own Friends column has a
+ * clear gap: `hw-focused-card-orange.png` measures a 75 px avatar on an 80 px
+ * pitch, i.e. 0.94 of the pitch.
+ *
+ * row_icon_size is not touched — it is measured, it serves every column, and it
+ * was template-matched against category art that carries its own transparent
+ * margin, which is the likeliest reason it comes out bigger than the pitch. A
+ * Friend's picture has no such margin once the asset script has trimmed it, so
+ * this column alone scales its avatar block to what the console shows:
+ *
+ *     0.94 x row_pitch / row_icon_size
+ *
+ * As a bonus, it lands the *selected* avatar on 0.161 H, where the console's own
+ * focused Friend avatar measures ~0.15 H by two independent landmarks — closer
+ * than the unscaled quad's 0.1764 H. The card follows the block, so the card's
+ * measured proportions are unaffected.
+ */
+constexpr float friend_avatar_fit = 0.94f*row_pitch/row_icon_size;
+
+/*
+ * The outline's thickness — **one thickness on every row**, like the badge, and
+ * for the same reason: the console's frames measure about 3 px whether the row
+ * is focused or not, on avatars of 75 px and 165 px. Drawn as a fraction of the
+ * avatar it would double on the selected row and stop looking like the same
+ * frame. 0.0375 of an unfocused block — the console's own ratio — is where it is
+ * set from.
+ */
+constexpr float avatar_frame_thickness = 0.0375f*row_icon_size*friend_avatar_fit;
+
+/*
+ * The crossbar interrupts the column, so the rows either side of it are pushed
+ * out further than the pitch. All three gaps are measured rather than derived,
+ * because no model tried here reproduces them from the pitch and the icon size.
+ */
+constexpr float row_gap_selected = 0.1944f;  // measured: bar centre -> selected row, 140 px
+constexpr float row_gap_below = 0.1667f;     // measured: selected row -> the next one, 120 px
+constexpr float row_gap_above = 0.1560f;     // measured: bar centre -> the row above it, 112.5 px
+
+/*
+ * Type, as em sizes in fractions of screen height.
+ *
+ * measured: every row label on both captures solves to 21 px @720p, and the
+ * *selected* row's label solves to 21 px as well. The console does not enlarge
+ * it — it draws it white with a glow where the others are grey. §5.4's 27 px /
+ * 1.227x is a mis-measurement; see IMPLEMENTATION-NOTES.md for the crops.
+ */
+constexpr float row_label_size = 0.0292f;    // measured: 21 px @720p
+constexpr float row_subtitle_size = 0.0167f; // measured: 12 px @720p, selected row only
+
+/*
+ * The format plate at the right of a game row's subtitle line, measured off the
+ * 4K reference (docs/DIGITAL-GAMES.md §11). Its right edge is a fixed column on
+ * the console, not a margin from the text beside it.
+ */
+/*
+ * Where a folder row's inset art sits inside the firmware's folder frame,
+ * measured off the 4K reference (docs/DIGITAL-GAMES.md §14): the art is just
+ * inside the rim at the sides and bottom, and clear of the tab at the top.
+ */
+/*
+ * **A folder row, measured off the real console** — `ps3-folder-2-titles-4k.png`
+ * in ~/Pictures/ps3-reference, at 3840x2160:
+ *
+ *     silver frame   391 x 264   aspect 1.4811
+ *     art inside     376 x 207   aspect 1.8164  (a game tile's own aspect)
+ *
+ * The art is **the size a normal game tile is**, and the frame is drawn *around*
+ * it — 1/0.9616 wider and proportionally taller, with the extra height going to
+ * the tab above. Sizing the frame to the tile instead (and shrinking the art to
+ * fit inside it) is what put an oversized translucent slab around every folder.
+ */
+/*
+ * **A folder is 0.657 the height of a selected game tile.** Measured on the
+ * console: the selected tile is ~728x402 and the selected folder frame 391x264
+ * (docs/DIGITAL-GAMES.md §18). Drawing the folder at tile size — which is what
+ * §15 concluded from comparing the folder only against itself — made it about
+ * twice too big.
+ */
+constexpr float folder_scale = 0.657f;
+constexpr float folder_frame_aspect = 1.4811f;
+constexpr float folder_art_width    = 0.9616f;   // art / frame width
+constexpr float folder_art_height   = 0.7841f;   // art / frame height
+constexpr float folder_art_dy       = 0.0549f;   // art centre below frame centre
+
+constexpr float row_badge_right = 0.65078f;
+constexpr float row_badge_size = row_subtitle_size;
+constexpr float row_badge_height = 0.0162f;
+constexpr float row_badge_pad_x = 0.0075f;
+constexpr float row_badge_pad_y = 0.0030f;
+constexpr float row_badge_plate_alpha = 0.22f;
+constexpr float row_subtitle_gap = 0.0306f;  // measured: 22 px cap-top to cap-top
+constexpr float category_label_size = 0.0194f; // measured: 13-15 px @720p on two captures
+
+/*
+ * Settings rows and their option lists (§7.3c, filmed on the console
+ * 2026-08-14; every figure below at 720p internal, i.e. a 1280x720 frame).
+ *
+ * These are fractions of screen *width*, not height, because that is what was
+ * measured: the console's layout is resolution-independent but not
+ * aspect-independent, and both figures were read off a 16:9 frame.
+ *
+ * A setting's row is two columns -- icon, label and subtitle on the left, the
+ * setting's current value on the right -- and activating it opens the option
+ * list under the *value*, not under the label.
+ */
+constexpr float setting_label_x = 0.3273f;   // measured: 419/1280 W
+constexpr float option_column_x = 0.6648f;   // measured: 851/1280 W; value and list share it
+
+/*
+ * measured: 27 px @720p. This is almost exactly half the 0.0743 H settings row
+ * pitch above (0.0375 against 0.0372, ~1%), but the two were measured
+ * independently and neither is derived from the other.
+ */
+constexpr float option_row_pitch = 0.0372f;
+
+/*
+ * Opening a submenu slides the parent column left and dims it to a ghost. The
+ * distance is measured: the Settings toolbox icon moves from x 565 to x 300 at
+ * 1080p (§7.3c), i.e. 0.2943 W -> 0.1563 W. The start agrees with column_x
+ * (0.5215 H = 0.2933 W) to a pixel, which is the cross-check that this is the
+ * same landmark. Stored as a delta in height units for the crossbar's own
+ * coordinate system, at 16:9: (0.2943 - 0.1563) * 16/9.
+ */
+constexpr float submenu_column_shift = 0.2453f;
+
+/*
+ * A submenu row's label is the *same size* as a crossbar row's — 10.77 px of
+ * advance per character at 720p on both, identical to two decimals by §5.4's
+ * method (§7.3c). A submenu is the same list at the same size, moved; it is not
+ * typeset smaller. So submenu rows use row_label_size above, unscaled.
+ *
+ * An option list's entries are smaller, at 0.7-0.8x the row label — 8.56 and
+ * 7.58 px per character for *Normal* and *Full Screen*. That is deliberately a
+ * range and not a number: two strings of different letter composition disagree,
+ * so neither pins it. 0.75 is a range-derived choice, not a measurement.
+ */
+constexpr float option_label_size = 0.75f*row_label_size;
+
+/*
+ * The row's value, weaker still: one short string (*Off*) at 5.78 px per
+ * character, i.e. 0.537x the row label. The same ratio method puts the subtitle
+ * at 0.577x against the 0.572x measured directly for it, which is the only
+ * check available that the method transfers — so this is derived, on one
+ * string, and should be re-measured before anything is built on it.
+ */
+constexpr float row_value_size = 0.537f*row_label_size;
+
+/*
+ * What a parent column's rows fade to once you are inside one of them.
+ *
+ * Brett's call, 2026-08-15, and deliberately not the console's own value: the
+ * console ghosts these against the Classic theme's near-black field, where a
+ * pale translucent shape reads perfectly, and the same treatment over this
+ * fork's bright wave washes out to nothing. Tinting dark instead of light keeps
+ * the silhouettes legible over the wave's light bands, which is the property
+ * the console's own ghosts have against their background.
+ *
+ * The RGB darkens the art and the alpha thins it; both multiply what the icon
+ * already carries.
+ */
+constexpr glm::vec4 row_ghost_colour{0.25f, 0.25f, 0.28f, 0.55f};
+
+/*
+ * measured: inside a list the selected option peaks at 183 against 160 for the
+ * others -- a far smaller contrast than the ~2x between setting rows, because
+ * within a list the glow does the work rather than brightness. Expressed
+ * relative to the selected option, which is drawn white.
+ */
+constexpr float option_alpha = 160.0f/183.0f;
+
+/*
+ * The plate an option list sits on.
+ *
+ * Sourced from a hardware photograph of the console's Account Management row
+ * with its △ list open (Brett, 2026-08-16): the list is not naked text over the
+ * wave, it sits inside a **translucent panel filling the right-hand band of the
+ * screen, top edge to bottom edge**, with a brighter hairline down its left
+ * side. The photo puts that edge at ~0.68 W, which lands just left of
+ * option_column_x — the panel is anchored to the option column, with the labels
+ * inset a little from its edge, and that is how it is expressed here so the two
+ * cannot drift apart.
+ *
+ * This supersedes the earlier reading in §7.3c that a list is drawn inline over
+ * the shell with no plate. That was inferred from a 720p capture where the
+ * panel's wash is nearly invisible against a pale background; the photograph is
+ * direct evidence and outranks it (docs/RESEARCH.md §8).
+ *
+ * The plate is **frosted glass**: the background behind it is really blurred,
+ * through shell::request_blur_region, and this colour is only the tint laid
+ * over the blur. So the alpha here is low — it is a wash on top of a blur, not
+ * a wash standing in for one.
+ *
+ * A deliberate divergence, on Brett's call (2026-08-16). §7.3c measured the
+ * console with a list open and found *no* blur — edge energy against contrast²
+ * unchanged from baseline — so the hardware composites a flat translucent
+ * plate. The glass reads better on a 1440p panel than the console's flat wash
+ * does, and this fork would rather look right than match a measurement. Noted
+ * here so nobody "fixes" it back.
+ */
+constexpr float option_panel_inset = 0.0200f;   // labels sit this far in from the edge
+constexpr float option_panel_x = option_column_x - option_panel_inset;
+constexpr glm::vec4 option_panel_colour{0.87f, 0.89f, 0.93f, 0.10f};
+constexpr glm::vec4 option_panel_edge_colour{1.0f, 1.0f, 1.0f, 0.30f};
+constexpr float option_panel_edge_w = 0.0012f;
+
+/*
+ * The button-prompt row's left edge and baseline; see shell::render_controller_buttons
+ * and docs/BRIEF-prompt-row.md. Named here because the option list has to stop
+ * short of it.
+ */
+constexpr float button_row_x = 0.05f;
+constexpr float button_row_y = 0.833f;
+
+/*
+ * draw_text's `scale` is one line height in NDC, and NDC spans 2 across the
+ * screen, so a scale of s draws one line height at s/2 of screen height. Rodin
+ * puts its line height at 1.035 em (hhea 780/-193 plus 62 of line gap, upem
+ * 1000), so an em of `em` fractions of screen height is:
+ */
+constexpr float text_scale(float em) { return 2.0f * 1.035f * em; }
+
+/*
+ * The aspect a PS3 game tile is drawn at, width over height.
+ *
+ * Measured off the firmware: `game_tex_default_ps3` in
+ * explore_category_game.rco is 232x128 = 1.8125, and every digital title's
+ * ICON0.PNG is 320x176 = 1.818. The same ratio, from two independent places.
+ */
+constexpr float ps3_game_icon_aspect = 1.8125f;
+/* The firmware's folder frame, `item_tex_plain_folder` cropped to its own
+ * bounds: 195x133. Taller than a game tile because of the tab. */
+constexpr float ps3_folder_icon_aspect = 1.4662f;
+
+/* Rodin's cap height, 780/1000 em (§5.1). draw_text's y is the cap top, so
+ * centring a label on a row costs half of this. */
+constexpr float cap_height = 0.780f;
 
 /* Position easing: fast departure, gentle settle. RetroArch's XMB_EASING_XY. */
 constexpr float ease_out_quad(float t) {
@@ -217,11 +810,59 @@ constexpr float ease_out_quad(float t) {
     return t * (2.0f - t);
 }
 
+/* Symmetric ease in *and* out — soft at both ends. Used to scroll an overlong
+ * comment so it eases away from a dwell and eases into the next one, never
+ * starting or stopping with a jerk. */
+constexpr float smoothstep01(float t) {
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 /* Fade easing, which holds full brightness longer than a quad would.
  * RetroArch's XMB_EASING_ALPHA. */
 inline float ease_out_circ(float t) {
     t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
     return std::sqrt(1.0f - (t - 1.0f) * (t - 1.0f));
+}
+
+/*
+ * Centre of the row `k` rows from the selection, in screen-height units.
+ *
+ * The crossbar interrupts the column, so the rows either side of the selection
+ * sit further out than the pitch — 140 px down to the selected row, 120 px on
+ * to the next, 112.5 px up to the one above the bar. Piecewise linear so all
+ * three measured gaps are exact at rest and nothing jumps while `k` is moving.
+ *
+ * A submenu's rows sit on the same lines: §7.6 records that the 0.0743 H pitch
+ * measured on the Settings column and the 0.0735 H recorded for submenu rows
+ * are the same figure, and §7.3c has the submenu taking the column's place
+ * rather than opening its own geometry.
+ */
+constexpr float row_center_y(float k) {
+    const float selected = crossbar_y + row_gap_selected;
+    const float above = crossbar_y - row_gap_above;
+    if(k >= 1.0f)  return selected + row_gap_below + (k - 1.0f)*row_pitch;
+    if(k >= 0.0f)  return selected + k*row_gap_below;
+    if(k >= -1.0f) return selected - k*(above - selected);
+    return above + (k + 1.0f)*row_pitch;
+}
+
+/* The selected row's label is white with a soft glow where the others are
+ * grey; the console's glow is static, so this does not pulse. */
+inline void draw_glowing_text(dreamrender::gui_renderer& renderer, std::string_view text,
+    float x, float y, float scale, float strength)
+{
+    const float px = 1.3f/static_cast<float>(renderer.frame_size.width);
+    const float py = 1.3f/static_cast<float>(renderer.frame_size.height);
+    for(int ring = 1; ring <= 2; ring++) {
+        const glm::vec4 color(1.0f, 1.0f, 1.0f, (ring == 1 ? 0.09f : 0.05f)*strength);
+        const float ox = px*static_cast<float>(ring);
+        const float oy = py*static_cast<float>(ring);
+        for(auto o : {glm::vec2{ox,0}, {-ox,0}, {0,oy}, {0,-oy},
+                      {ox,oy}, {-ox,oy}, {ox,-oy}, {-ox,-oy}}) {
+            renderer.draw_text(text, x+o.x, y+o.y, scale, color);
+        }
+    }
 }
 
 }

@@ -23,6 +23,7 @@
 
 module;
 
+#include <chrono>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -173,11 +174,54 @@ export class component {
         virtual void render(dreamrender::gui_renderer& renderer, app::shell* xmb) = 0;
         virtual result tick(app::shell* xmb) { return result::success; }
         [[nodiscard]] virtual bool is_opaque() const { return true; }
+        /*
+         * True for an overlay that is part of the shell's own layout rather
+         * than a panel floating over it -- the settings option list, which the
+         * console draws *inside* the column it belongs to (§7.3c). The shell
+         * fades itself out behind an ordinary overlay; behind an inline one it
+         * stays up, and the menu dims the row the list belongs to and drops
+         * its siblings' text instead.
+         */
+        [[nodiscard]] virtual bool is_inline() const { return false; }
+        /*
+         * Whether holding this action down should **auto-repeat** it.
+         *
+         * Directions always repeat, everywhere — that is the crossbar's own
+         * behaviour and the shell handles it without asking. This is for the
+         * rest, and it defaults to *no* because holding ✕ on a menu row must not
+         * activate it over and over.
+         *
+         * The on-screen keyboard is the case that needs it: on the console,
+         * holding a key types it repeatedly and holding Backspace deletes
+         * repeatedly, both at the same 300 ms / 50 ms the crossbar uses
+         * (docs/CLOCK-AND-REPEAT.md §8).
+         */
+        [[nodiscard]] virtual bool repeats(action /*a*/) const { return false; }
+        /*
+         * How long this overlay takes to settle, coming and going. Two figures,
+         * not one: on the console opening is consistently ~2.3x slower than
+         * closing (§7.3c). The default pair is the shell's own long-standing
+         * 400 ms, unsourced but left alone for overlays nobody has filmed.
+         */
+        [[nodiscard]] virtual std::chrono::milliseconds fade_duration(bool in) const {
+            return std::chrono::milliseconds(400);
+        }
         [[nodiscard]] virtual bool do_fade_in() const { return false; }
         [[nodiscard]] virtual bool do_fade_out() const { return false; }
+        /*
+         * How much of the shell to draw underneath this overlay, 0 to 1, or a
+         * negative value to leave the shell's own fade in charge — which is the
+         * default, and means the shell is hidden while an overlay is up.
+         *
+         * The boot splash uses it to have the crossbar drawn at full strength
+         * under its black, so that black lifting *is* the cross-fade, rather
+         * than the shell fading the menu in separately once the splash has
+         * gone.
+         */
+        [[nodiscard]] virtual float shell_visibility() const { return -1.0f; }
         [[nodiscard]] virtual bool enable_cursor() const { return false; }
     protected:
-        void render_controller_buttons(app::shell* xmb, dreamrender::gui_renderer& renderer, float x, float y, std::span<const std::pair<::action, std::string_view>> buttons) const;
+        void render_controller_buttons(app::shell* xmb, dreamrender::gui_renderer& renderer, std::span<const std::pair<::action, std::string_view>> buttons) const;
 };
 
 }

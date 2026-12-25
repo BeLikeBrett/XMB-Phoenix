@@ -442,7 +442,9 @@ void video_player::render(dreamrender::gui_renderer& renderer, class shell* xmb)
         return;
     }
 
-    render_controller_buttons(xmb, renderer, 0.5f, 0.95f, std::array{
+    // Left-aligned at y ~= 0.833 H (docs/PS3-XMB-REFERENCE.md §7.3a); see
+    // main_menu.cpp's render() for the x-margin citation.
+    render_controller_buttons(xmb, renderer, std::array{
         std::pair{action::ok, state == play_state::playing ? std::string_view{"Pause"} : std::string_view{"Play"}},
         std::pair{action::up, std::string_view{"Zoom In"}},
         std::pair{action::down, std::string_view{"Zoom Out"}},

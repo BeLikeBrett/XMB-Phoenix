@@ -50,6 +50,16 @@ export enum class result {
     cancel_sound   = (1<<8),
     back_sound     = (1<<9),
     question_sound = (1<<10),
+    /*
+     * The on-screen keyboard's own two sounds. `osk_plugin.rco` ships exactly
+     * these and nothing else — accepting the whole entry and cancelling it — while
+     * moving between keys and pressing one use the crossbar's shared samples
+     * (docs/PS3-XMB-REFERENCE.md §7.5). They are separate flags rather than reusing
+     * confirm/back because they are *different sounds on the console*, and the OSK
+     * was playing the generic pair (§7.5g).
+     */
+    osk_enter_sound  = (1<<11),
+    osk_cancel_sound = (1<<12),
 };
 export inline result operator|(result a, result b) {
     return static_cast<result>(static_cast<int>(a) | static_cast<int>(b));
@@ -68,6 +78,28 @@ export enum class action {
     cancel = 6,
     options = 7,
     extra = 8,
+    /*
+     * **L1 and R1.** The console pages with them wherever a screen has more than
+     * one page of the same thing — the Friend profile's detail strip is the first
+     * user here (§7.7h), and `tex_l1` / `tex_r1` are the glyphs it prints. They
+     * are their own actions rather than reusing left/right because a screen can
+     * want both at once: the profile's option row walks on left/right *while*
+     * the panel above it pages on L1/R1.
+     */
+    page_left = 9,
+    page_right = 10,
+
+    /*
+     * The four pad buttons the on-screen keyboard prints above its function keys
+     * and nothing else in the shell had a name for (§7.5's pad map): L2 is the
+     * accent table, R2 is the case toggle, SELECT is Input Mode and START is
+     * Enter. Named for the buttons rather than for a meaning, because the meaning
+     * is the keyboard's and another screen may want them for something else.
+     */
+    l2 = 11,
+    r2 = 12,
+    select_button = 13,
+    start_button = 14,
 
     _length,
 };

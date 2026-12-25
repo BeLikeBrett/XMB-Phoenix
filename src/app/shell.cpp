@@ -27,9 +27,12 @@ module;
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <map>
 #include <memory>
 #include <ranges>
 #include <optional>
+#include <set>
 #include <span>
 #include <string_view>
 #include <tuple>
@@ -57,6 +60,8 @@ import openxmb.config;
 import openxmb.constants;
 import openxmb.render;
 import openxmb.debug;
+import openxmb.friends;
+import openxmb.messages;
 import openxmb.utils;
 import :startup_overlay;
 import :message_overlay;
@@ -310,7 +315,14 @@ namespace app
             splash = true;
         }
 
-        if(!win->config.headless) {
+        /* Sounds normally load only with a window. `DREAMRENDER_HEADLESS_AUDIO=1`
+         * pairs with the engine's hook of the same name so a headless run can be
+         * recorded with its audio (docs/TESTING.md). */
+        bool want_sound = !win->config.headless;
+        if(const char* c = std::getenv("DREAMRENDER_HEADLESS_AUDIO"); c && std::string_view{c} == "1") {
+            want_sound = true;
+        }
+        if(want_sound) {
             ok_sound = sdl::mix::unique_chunk{sdl::mix::LoadWAV((config::CONFIG.asset_directory/"sounds/ok.wav").string().c_str())};
             if(!ok_sound) {
                 spdlog::warn("sdl::mix::LoadWAV: {}", sdl::mix::GetError());
@@ -336,6 +348,94 @@ namespace app
             load_sound_multi(confirm_sound,  {"NSE.ui.Confirm.wav",   "NSE.ui.Confirm.ogg"});
             load_sound_multi(cancel_sound,   {"NSE.ui.Cancel.wav",    "NSE.ui.Cancel.ogg"});
             load_sound_multi(back_sound,     {"NSE.clicker.Cancel.wav","NSE.clicker.Cancel.ogg"});
+            /* The keyboard's own two, extracted from `osk_plugin.rco` by
+             * scripts/fetch-ps3-assets.sh. Without a firmware tree these fall back
+             * through load_sound_multi to the generic pair, which is what the OSK
+             * used to play unconditionally (§7.5g). */
+            /* The trophy jingle, `system_plugin/snd_trophy` — the only sound a
+             * notification makes (see shell::notify). No fallback: without a
+             * firmware tree there is simply no trophy sound, and silence is
+             * better than the wrong noise. */
+            {
+                auto path = (config::CONFIG.asset_directory/"sounds/trophy.wav").string();
+                trophy_sound = sdl::mix::unique_chunk{sdl::mix::LoadWAV(path.c_str())};
+                if(!trophy_sound) {
+                    spdlog::debug("No trophy sound at {}: {}", path, sdl::mix::GetError());
+                }
+            }
+            load_sound_multi(osk_enter_sound,  {"snd_oskenter.wav",  "NSE.ui.Confirm.wav"});
+            load_sound_multi(osk_cancel_sound, {"snd_oskcancel.wav", "NSE.clicker.Cancel.wav"});
+        }
+
+        /*
+         * The keyboard's skin, from `assets/ps3/osk/` (scripts/fetch-ps3-assets.sh).
+         * Loaded outside the `!headless` guard above because textures are wanted in
+         * a frame dump too — only *audio* is pointless without a window.
+         *
+         * Names are the firmware's own, so the mapping from key to texture stays
+         * legible against docs/PS3-XMB-REFERENCE.md §7.5f: the grid is
+         * BUTTON_BASE_WHITE, the character-set keys BUTTON_BASE_E, the cursor
+         * BUTTON_FORCUS. Anything missing is simply absent from the map and the
+         * overlay draws that element itself.
+         */
+        {
+            const auto osk_dir = config::CONFIG.asset_directory / "osk";
+            std::error_code ec;
+            if(std::filesystem::is_directory(osk_dir, ec) && !ec) {
+                for(const auto& entry : std::filesystem::directory_iterator(osk_dir, ec)) {
+                    if(!entry.is_regular_file() || entry.path().extension() != ".png") {
+                        continue;
+                    }
+                    auto tex = std::make_unique<dreamrender::texture>(device, allocator);
+                    loader->loadTexture(tex.get(), entry.path());
+                    oskTextures.emplace(entry.path().stem().string(), std::move(tex));
+                }
+                spdlog::debug("OSK skin: {} texture(s) from {}", oskTextures.size(), osk_dir.string());
+            }
+
+            /* The message screens' art, the same way. */
+            const auto msg_dir = config::CONFIG.asset_directory / "msg";
+            if(std::filesystem::is_directory(msg_dir, ec) && !ec) {
+                for(const auto& entry : std::filesystem::directory_iterator(msg_dir, ec)) {
+                    if(!entry.is_regular_file() || entry.path().extension() != ".png") {
+                        continue;
+                    }
+                    auto tex = std::make_unique<dreamrender::texture>(device, allocator);
+                    loader->loadTexture(tex.get(), entry.path());
+                    msgTextures.emplace(entry.path().stem().string(), std::move(tex));
+                }
+                spdlog::debug("Message art: {} texture(s) from {}", msgTextures.size(), msg_dir.string());
+            }
+
+            /* The friend profile screen's art, from `profile_plugin`. */
+            const auto prof_dir = config::CONFIG.asset_directory / "prof";
+            if(std::filesystem::is_directory(prof_dir, ec) && !ec) {
+                for(const auto& entry : std::filesystem::directory_iterator(prof_dir, ec)) {
+                    if(!entry.is_regular_file() || entry.path().extension() != ".png") {
+                        continue;
+                    }
+                    auto tex = std::make_unique<dreamrender::texture>(device, allocator);
+                    loader->loadTexture(tex.get(), entry.path());
+                    profTextures.emplace(entry.path().stem().string(), std::move(tex));
+                }
+                spdlog::debug("Profile art: {} texture(s) from {}", profTextures.size(), prof_dir.string());
+            }
+
+            /* The notification toasts' art, from `system_plugin` — the plate
+             * and its icon set (§7.2). */
+            const auto notif_dir = config::CONFIG.asset_directory / "notif";
+            if(std::filesystem::is_directory(notif_dir, ec) && !ec) {
+                for(const auto& entry : std::filesystem::directory_iterator(notif_dir, ec)) {
+                    if(!entry.is_regular_file() || entry.path().extension() != ".png") {
+                        continue;
+                    }
+                    auto tex = std::make_unique<dreamrender::texture>(device, allocator);
+                    loader->loadTexture(tex.get(), entry.path());
+                    notifTextures.emplace(entry.path().stem().string(), std::move(tex));
+                }
+                spdlog::debug("Notification art: {} texture(s) from {}",
+                    notifTextures.size(), notif_dir.string());
+            }
 
             /* The console's background ambience. It is a separate mixer track
              * from the UI chunks, so navigation sounds play over it rather
@@ -380,6 +480,146 @@ namespace app
          * cannot check, so OPENXMB_HEADLESS_SPLASH=1 forces it on. */
         if(splash) {
             emplace_overlay<app::startup_overlay>();
+        }
+
+        /* The OSK harness hook; see openxmb::debug::osk_demo. Pushed last so it
+         * sits on top of the splash if both are on. */
+        if(openxmb::debug::osk_demo) {
+            emplace_overlay<app::osk_overlay>(
+                std::string{"Message"}, std::string{},
+                [](std::string entered) {
+                    spdlog::info("OSK demo: accepted \"{}\"", entered);
+                },
+                []() { spdlog::info("OSK demo: cancelled"); });
+        }
+
+        /* The compose-card harness hook; see openxmb::debug::compose_demo. Filled
+         * in as a reply would be — a recipient and a "Re:" subject — so the demo
+         * shows the screen in the state the Reply path actually produces. Its
+         * sender logs and nothing else. */
+        /* The same hook in **read** mode, so the screen the hardware capture shows
+         * can be rendered and compared. Nothing here can send: `message_view` in
+         * read mode has no sender at all. */
+        if(openxmb::debug::message_demo) {
+            ::messages::message_info m{};
+            m.correspondent_name = "Kestrel";
+            m.subject = "";
+            m.body = "Thanks for the game earlier - same time tomorrow?\n"
+                     "Bring the good controller this time.";
+            emplace_overlay<app::message_view>(std::move(m),
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{});
+        }
+
+        /* The friend-profile harness hook; see openxmb::debug::profile_demo. The
+         * cast is chosen to exercise the row's conditions: a Friend in a game,
+         * with messages both ways, so the row shows Menu(...), Message List,
+         * Create Message, Compare Trophies, Start New Chat and Add to Block
+         * List — six of the nine at once. */
+        if(openxmb::debug::profile_demo) {
+            app::friend_profile::info who{};
+            who.id = "demo-id";
+            who.online_id = "onlineBOB";
+            who.comment = "Hello!";
+            who.status = ::friends::friend_status::in_game;
+            who.game_title = "Travel the Solar System";
+            who.received = 12;
+            who.sent = 9;
+            /* Level 1, no trophy count — the defaults, because OpenXMB has no
+             * trophy store and the demo must not imply one. Pages 2 and 3 are
+             * given just enough to be *looked at*: the grade counts stay unknown
+             * (they draw blank, which is the case that matters), while About Me,
+             * Languages and the game lines are filled so the third page's layout
+             * can be judged. */
+            /* Long on purpose: the About Me slot marquees anything that does not
+             * fit, and a short string would never exercise it. */
+            who.about_me = "She's been through much worse, followed always by a thin "
+                           "trail from a bleeding wound she never could completely repair";
+            who.steam_name = "brett";
+            who.played = "8/19/2026 2:14 AM";
+            who.game_info = {"Chapter 3 - 42%"};
+            emplace_overlay<app::friend_profile>(std::move(who),
+                std::shared_ptr<dreamrender::texture>{},
+                [](app::friend_profile::option opt, const app::friend_profile::info& f) {
+                    spdlog::info("Profile demo: chose option {} for {}",
+                        static_cast<int>(opt), f.online_id);
+                });
+        }
+
+        /* The toast harness hook; see openxmb::debug::notify_demo. One of each
+         * shape and a spread of icons, queued — which also exercises the queue,
+         * since only one is on screen at a time. */
+        if(openxmb::debug::notify_demo) {
+            using kind = app::notification_center::kind;
+            notify(kind::friend_, "AcidBurn is now online.");
+            notify(kind::friend_, std::vector<std::string>{
+                "A message has been received.", "Sender: AcidBurn",
+                "Subject: you around later?"});
+            notify(kind::info, "Download completed.");
+            notify(kind::caution, "The battery for controller 1 is low.");
+            /* `system_plugin/msg_trophy_obtain` — and the console's trophy toast
+             * is **two** lines, the label then the trophy's name, which is what
+             * the hardware capture in §3a shows word for word. */
+            notify(kind::trophy_gold, std::vector<std::string>{
+                "You have earned a trophy.", "Does everything a spider can!"});
+            /* A burst, to exercise the policy: twenty at once, of which the
+             * duplicates collapse and the rest hit the rolling-minute cap. */
+            for(int i = 0; i < 20; i++) {
+                notify(kind::info, std::format("Burst {}", i % 4));
+            }
+        }
+
+        /* The Comment screen's harness hook; see openxmb::debug::comment_demo.
+         * Pre-filled, because an empty field says nothing about where the text
+         * sits in it, and its OK only logs — nothing is published. */
+        if(openxmb::debug::comment_demo) {
+            emplace_overlay<app::comment_view>(std::string{"Hello Youtube !"},
+                [this](std::string title, std::string current,
+                    std::function<void(std::string)> done,
+                    std::function<void(const std::string&)> live,
+                    std::function<void()> cancelled) {
+                    std::string original = current;
+                    emplace_overlay<app::osk_overlay>(std::move(title), std::move(current),
+                        [done](std::string v) { done(std::move(v)); },
+                        [live, original, cancelled]() {
+                            live(original);
+                            if(cancelled) { cancelled(); }
+                        },
+                        512, live);
+                },
+                [](const std::string& v) {
+                    spdlog::info("Comment demo: would publish \"{}\"", v);
+                });
+        }
+
+        if(openxmb::debug::compose_demo) {
+            emplace_overlay<app::message_view>(
+                app::message_view::compose_init{
+                    "demo-id", "onlineBOB", "Re: Good game", std::string{}},
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{},
+                std::shared_ptr<dreamrender::texture>{},
+                [this](std::string title, std::string current,
+                    std::function<void(std::string)> done,
+                    std::function<void(const std::string&)> live,
+                    std::function<void()> cancelled) {
+                    std::string original = current;
+                    emplace_overlay<app::osk_overlay>(std::move(title), std::move(current),
+                        [done](std::string v) { done(std::move(v)); },
+                        [live, original, cancelled]() {
+                            live(original);
+                            if(cancelled) { cancelled(); }
+                        },
+                        512, live);
+                },
+                [](const std::string& id, const std::string& name,
+                    const std::string& subject, const std::string& body) {
+                    spdlog::info("Compose demo: would send to {} ({}) subject \"{}\" body \"{}\"",
+                        name, id, subject, body);
+                });
         }
     }
 
@@ -730,9 +970,22 @@ namespace app
         }
         double blur_background_progress = utils::progress(now, last_blur_background_change, blur_background_transition_duration);
         const bool use_blur_background = blur_background || blur_background_progress < 1.0;
+        /* What the last frame's components asked for; see request_blur_region.
+         * Taken before the GUI draws, so this frame composites last frame's
+         * request and this frame's request lands on the next one. */
+        blur_region = next_blur_region;
+        next_blur_region.reset();
+        /* Whole-screen blur wins: if the background is already blurred there is
+         * nothing left for a region to frost. */
+        const bool use_blur_region = blur_region.has_value() && !use_blur_background;
         vk::ImageView compositedBackgroundView = backgroundResolve[frame]->imageView.get();
-        if(use_blur_background) {
-            compositedBackgroundView = blurFrame.fullDst->imageView.get();
+        if(use_blur_background || use_blur_region) {
+            /* A region blur runs the same pass but leaves the composited
+             * background sharp — only the plate's rectangle is drawn from the
+             * blurred copy, further down. */
+            if(use_blur_background) {
+                compositedBackgroundView = blurFrame.fullDst->imageView.get();
+            }
             commandBuffer.pipelineBarrier(
                 vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader,
                 vk::PipelineStageFlagBits::eTransfer,
@@ -791,7 +1044,12 @@ namespace app
 
             // Decide path: full-res separable Gaussian for small radius; downsampled pipeline for larger
             BlurConstants constants{};
-            const int targetRadius = static_cast<int>(20 * (blur_background ? blur_background_progress : (1.0 - blur_background_progress)));
+            /* A region blur is not a transition — the plate is either there or
+             * it is not — so it asks for the full radius outright rather than
+             * riding the background fade. */
+            const int targetRadius = use_blur_region
+                ? 23
+                : static_cast<int>(20 * (blur_background ? blur_background_progress : (1.0 - blur_background_progress)));
 
             if(targetRadius <= 4) {
                 int groupCountX = static_cast<int>(std::ceil(blurFrame.fullSrc->width/16.0));
@@ -1240,6 +1498,26 @@ namespace app
             image_render->renderImageSized(commandBuffer, frame, shellRenderPass.get(), compositedBackgroundView,
                 0.0f, 0.0f, static_cast<int>(win->swapchainExtent.width), static_cast<int>(win->swapchainExtent.height));
 
+            /*
+             * The frosted plate: the same rectangle of the blurred background,
+             * drawn straight over the sharp one. Screen fractions and texture
+             * coordinates are the same numbers here because the blurred copy is
+             * the whole frame at the same size. Drawn before the GUI so every
+             * label and icon lands on top of it.
+             *
+             * renderImage divides scaleX by the aspect ratio internally, so the
+             * width is handed over pre-multiplied by it.
+             */
+            if(use_blur_region) {
+                const auto r = *blur_region;
+                const auto aspect = static_cast<float>(win->swapchainExtent.width)
+                                  / static_cast<float>(win->swapchainExtent.height);
+                image_render->renderImage(commandBuffer, frame, shellRenderPass.get(),
+                    blurFrame.fullDst->imageView.get(),
+                    r.x, r.y, r.z*aspect, r.w, glm::vec4(1.0f),
+                    glm::vec4(r.x, r.y, r.x + r.z, r.y + r.w));
+            }
+
             gui_renderer ctx(commandBuffer, frame, shellRenderPass.get(), win->swapchainExtent, font_render.get(), image_render.get(), simple_render.get());
             // Interface/FX debug overlays: draw font atlas for verification
             if(openxmb::debug::interfacefx_debug) {
@@ -1350,6 +1628,18 @@ namespace app
             auto local_now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
 #endif
             /*
+             * The option list takes the right-hand band of the screen and the
+             * clock sits in it, so the clock stands down while one is open. See
+             * shell::has_inline_overlay.
+             *
+             * **A notification stands it down too.** The console's toast lands in
+             * the clock's own corner — top edge 0.075 against a bar occupying
+             * 0.069..0.123 — and in every frame of every capture where a toast is
+             * up, there is no clock behind it (docs/NOTIFICATIONS.md §3a). Two
+             * things do share that corner; the notification simply wins it.
+             */
+            if(!has_inline_overlay() && !notifications.visible()) {
+            /*
              * The clock, on the console's glass bar.
              *
              * Re-measured off a cleaner reference (Brett, 2026-08-15, a 623x114
@@ -1373,87 +1663,208 @@ namespace app
              */
             const auto clock_text = std::vformat("{:"+config::CONFIG.dateTimeFormat+"}",
                 std::make_format_args(local_now));
-            constexpr float clock_em = 0.021296296f*2.5f;
             const float aspect = static_cast<float>(renderer.aspect_ratio);
-            const float text_w = renderer.measure_text(clock_text, clock_em).x;
-            const float line_h = clock_em/2.0f;
-
-            constexpr float clock_glyph = 0.0236f;
-            constexpr float clock_right_margin = 0.0104f;
-            /*
-             * The bar is much longer than the thing inside it. On the reference
-             * the content occupies under half the panel and everything sits
-             * hard right, so the left half is simply empty glass — which is why
-             * a bar sized snugly to its text read as cramped and let the glyph
-             * crowd the time.
-             *
-             *   pad_left  panel edge -> the time  (the long empty run)
-             *   text_gap  the time -> the glyph
-             *   pad_right the glyph -> panel edge
-             */
-            constexpr float clock_pad_left = 0.0760f;
-            constexpr float glyph_text_gap = 0.0300f;
-            constexpr float clock_pad_right = 0.0240f;
-            const float plate_h = 1.9f*line_h;
-            const float plate_y = 0.086111111f - (plate_h - line_h)/2.0f;
-            const float plate_r = 1.0f - clock_right_margin/aspect;
-            const float plate_w = (clock_pad_left + glyph_text_gap + clock_glyph + clock_pad_right)/aspect
-                + text_w;
-            const float plate_x = plate_r - plate_w;
             const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
             const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
 
-            /* The rounded corners, approximated by stepping the ends of each
-             * edge in by a pixel per row. r is in pixels; the reference's four
-             * on a 58-pixel bar scales with the panel rather than being fixed,
-             * so it stays a radius rather than becoming a notch at 4K. */
-            const int r = std::max(2, static_cast<int>(plate_h/static_cast<float>(py)/14.0f));
-            const auto inset = [&](int row) {
-                const float t = 1.0f - static_cast<float>(row)/static_cast<float>(r);
-                return static_cast<float>(r)*(1.0f - std::sqrt(std::max(0.0f, 1.0f - t*t)));
+            /*
+             * Every figure below is measured off the real console under RPCS3 —
+             * see docs/CLOCK-AND-REPEAT.md, which records the method and the
+             * evidence for each one. The bar this replaced was drawn from a
+             * photograph and was wrong in five separate ways (§2.6): a hard
+             * bright rim where the console has a soft gradient, a blue fill
+             * three times too strong where the console's is near-black, a dark
+             * line outside the rim that does not exist, a closed right end, and
+             * the wrong corner radius.
+             */
+            constexpr float bar_top    = 0.06944f;    // 75 of 1080
+            constexpr float bar_h      = 0.05370f;    // 58
+            constexpr float bar_left   = 0.69219f;    // 1329 of 1920
+            constexpr float bar_radius = 0.086f;      // 5 px on a 58 px bar
+            /*
+             * **The bar has no right end.** At the top and bottom rows the rim
+             * runs unbroken to the last column of the frame; there is no cap and
+             * no rounded right corner anywhere on screen. It is anchored off the
+             * right edge and clipped by it, so it is drawn past 1.0 and the
+             * right-hand corners simply never appear.
+             */
+            const float bar_y = bar_top;
+            const float bar_x = bar_left;
+            const float bar_w = 1.0f - bar_left + 8.0f*px;   // deliberately overshoot
+
+            /*
+             * **Two layers, nine numbers** — the console's bar decomposes into a
+             * black fill with a white glow over it, and §2.4 solves both per row.
+             *
+             * The glow is emphatically **not a linear ramp**. It falls away
+             * steeply, and an earlier attempt here that ramped 0.353 linearly
+             * over eight pixels put roughly twice the light through the middle
+             * of the gradient — which is what made the bar read as a lit tube
+             * rather than as glass (Brett: *"the outline glass refraction looks
+             * weird as fuck"*). These are the measured figures.
+             *
+             * The fill does **not** cover the outermost row: §2.4 solves it to
+             * s = -0.0005 there, i.e. the rim sits outside the fill.
+             */
+            /*
+             * **In linear light, not sRGB.** §2.4's figures are sRGB alphas from
+             * a console that blended in sRGB; this renderer's shaders blend in
+             * linear because the swapchain is sRGB and converts on write. Handing
+             * 0.3529 straight to a linear blend puts 166 of 255 on screen where
+             * the console puts 90 — the bar glowed like a lit tube.
+             *
+             * A single draw cannot match an sRGB blend over every background, so
+             * this matches the one that matters: **over black**. §2.2 shows the
+             * fill is completely invisible at night and the rim is the only part
+             * of the bar there is, and §2.4 notes the night frame is a direct
+             * readout of the module's premultiplied white — so the console's
+             * alpha *is* its over-black value, and converting that through
+             * sRGB->linear makes the night case exact.
+             */
+            const auto to_linear = [](float c) {
+                return c <= 0.04045f ? c/12.92f
+                                     : std::pow((c + 0.055f)/1.055f, 2.4f);
+            };
+            const std::array<float, 9> glow{
+                to_linear(0.3529f), to_linear(0.2659f), to_linear(0.1910f),
+                to_linear(0.1275f), to_linear(0.0776f), to_linear(0.0408f),
+                to_linear(0.0129f), to_linear(0.0055f), to_linear(0.0051f),
+            };
+            constexpr float fill_alpha = 0.049f;
+
+            const float r_px = bar_radius*bar_h/py;
+            const auto corner_inset = [&](float from_edge_px) {
+                if(from_edge_px >= r_px) { return 0.0f; }
+                const float t = 1.0f - from_edge_px/r_px;
+                return r_px*(1.0f - std::sqrt(std::max(0.0f, 1.0f - t*t)));
             };
 
-            const glm::vec4 rim = srgb_colour(113, 120, 138, 0.92f);
-            const glm::vec4 shade = srgb_colour(30, 42, 66, 0.16f);
-            const glm::vec4 shadow(0.0f, 0.0f, 0.0f, 0.30f);
+            /* Rounded, not truncated: 0.05370 H is 57.996 px at 1080p and
+             * truncation drew a 57 px bar against the console's 58. */
+            const int rows = static_cast<int>(std::lround(bar_h/py));
+            constexpr int depth = 8;
 
-            /* Body: a whisper of shade, inset at the corners so the rounding
-             * reads through it. */
-            for(int row = 0; row < static_cast<int>(plate_h/py); row++) {
-                const int from_edge = std::min(row, static_cast<int>(plate_h/py) - 1 - row);
-                const float in = from_edge < r ? inset(from_edge)*px : 0.0f;
-                renderer.draw_rect(glm::vec2{plate_x + in, plate_y + static_cast<float>(row)*py},
-                    glm::vec2{plate_w - 2.0f*in, py}, shade);
-            }
+            for(int row = 0; row < rows; row++) {
+                /*
+                 * Distance to the nearest edge. Vertical is the distance to the
+                 * top or bottom, whichever is closer; horizontal is the column's
+                 * own offset from the left cap. **The rim follows the smaller of
+                 * the two**, which is what makes the corners carry the same
+                 * falloff as the edges instead of the two gradients stacking and
+                 * doubling up where they meet.
+                 */
+                const int v = std::min(row, rows - 1 - row);
+                const float in = corner_inset(static_cast<float>(v))*px;
+                const float y  = bar_y + static_cast<float>(row)*py;
+                const float x0 = bar_x + in;
+                const float w  = bar_w - in;   // the right end runs off frame
 
-            /* Rim: two pixels, even all the way round, following the same
-             * corner curve, with a thin dark line just outside it. */
-            for(int row = 0; row < static_cast<int>(plate_h/py); row++) {
-                const int h = static_cast<int>(plate_h/py);
-                const int from_edge = std::min(row, h - 1 - row);
-                const float in = from_edge < r ? inset(from_edge)*px : 0.0f;
-                const float y = plate_y + static_cast<float>(row)*py;
-                const float x0 = plate_x + in;
-                const float w = plate_w - 2.0f*in;
-                renderer.draw_rect(glm::vec2{x0 - px, y}, glm::vec2{px, py}, shadow);
-                renderer.draw_rect(glm::vec2{x0 + w, y}, glm::vec2{px, py}, shadow);
-                if(from_edge < 2) {
-                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{w, py}, rim);
-                } else {
-                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{2.0f*px, py}, rim);
-                    renderer.draw_rect(glm::vec2{x0 + w - 2.0f*px, y}, glm::vec2{2.0f*px, py}, rim);
+                /* The fill, everywhere but the outermost ring. */
+                if(v > 0) {
+                    renderer.draw_rect(glm::vec2{x0 + px, y}, glm::vec2{w - px, py},
+                        glm::vec4(0.0f, 0.0f, 0.0f, fill_alpha));
+                }
+
+                /* The glow this row carries away from the left cap. */
+                const float base = v < depth ? glow[static_cast<std::size_t>(v)] : 0.0f;
+                if(base > 0.0f) {
+                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{w, py},
+                        glm::vec4(1.0f, 1.0f, 1.0f, base));
+                }
+
+                /*
+                 * The left cap's own gradient, for the columns nearer the cap
+                 * than they are to the top or bottom. Composited *over* the row
+                 * glow already laid down, so the extra alpha is solved rather
+                 * than assumed: source-over of a over b gives 1-(1-a)(1-b), so
+                 * reaching a target t from a base b needs (t-b)/(1-b).
+                 */
+                for(int c = 0; c < depth; c++) {
+                    if(c >= v) { break; }          // the row glow already covers it
+                    const float target = glow[static_cast<std::size_t>(c)];
+                    const float extra = (target - base)/(1.0f - base);
+                    if(extra <= 0.0f) { continue; }
+                    renderer.draw_rect(glm::vec2{x0 + static_cast<float>(c)*px, y},
+                        glm::vec2{px, py}, glm::vec4(1.0f, 1.0f, 1.0f, extra));
                 }
             }
 
-            const float glyph_x = plate_r - (clock_pad_right + clock_glyph)/aspect;
-            if(clockTexture && clockTexture->loaded) {
-                renderer.draw_image(*clockTexture, glyph_x,
-                    plate_y + (plate_h - clock_glyph)/2.0f, clock_glyph, clock_glyph);
+            /*
+             * The type: Rodin Regular at 0.023611 H. The fit closes three ways
+             * (§3) — it reproduces the measured ink box to zero error, it is the
+             * same 17 px at 720p that §5.4 reached from an unrelated capture,
+             * and 20/25.5 = 0.784 em against Rodin's documented 0.780 cap.
+             *
+             * The glyph is 32 px square, centred on the bar's centre, 12 px right
+             * of the text's ink. Both are laid out from the *right*, because the
+             * console anchors this module to the frame's right edge.
+             */
+            constexpr float glyph_size   = 0.02963f;                  // 32 of 1080
+            constexpr float glyph_right  = 0.940104f;                 // 1805 of 1920
+            constexpr float text_gap     = 0.00625f;                  // 12 of 1920
+            /*
+             * **Twice the measured em**, because this renderer's `scale` is not
+             * the em: `font_renderer::text_bounds` returns `scale * 0.5` as the
+             * height, so a scale of s draws an em of s/2 in screen-height
+             * fractions. The console's face is 0.023611 H (25.5 px at 1080p,
+             * §3), so the scale that produces it is 0.047222. Passing the
+             * measured figure straight in drew the clock at half size.
+             */
+            constexpr float clock_em     = 2.0f*0.023611f;
+
+            const float text_w = renderer.measure_text(clock_text, clock_em).x;
+            const float glyph_x = glyph_right - glyph_size/aspect;
+            const float glyph_y = bar_y + (bar_h - glyph_size)/2.0f;
+            const float text_x  = glyph_x - text_gap - text_w
+                + static_cast<float>(config::CONFIG.dateTimeOffset);
+            /*
+             * **The measured ink top**, not a computed centre. `draw_text`
+             * takes the top of the ink rather than a baseline or a centre, and
+             * deriving this from the bar's middle minus half the em put the
+             * clock 15 px high — the em is not the cap band. §3 measures the
+             * string's ink at y 94..115 of 1080, whose top is this fraction, and
+             * that lands the 20 px cap band centred on the bar's own centre
+             * (104) to within the one pixel the console itself sits low.
+             */
+            constexpr float text_ink_top = 0.087037f;   // y = 94 of 1080
+            const float text_y = text_ink_top;
+
+            /*
+             * The shadow is a **soft halo, not an offset copy** (§4): offset
+             * +4,+4, reaching about 8 px, surrounding every glyph rather than
+             * trailing it.
+             *
+             * **Black, not the firmware's 0.25 grey.** The RCO declares
+             * `shadowRed/Green/Blue="0.25"` at α 1, and §7 records that neither
+             * capture fits it: over black the halo measures 0.07..0.30 of 255,
+             * i.e. *invisible*, while over the day background it darkens by a
+             * flat ~18. A 0.25 grey cannot do the first — drawn over a black
+             * XMB corner it *lightens*, which is exactly the grey ghost this
+             * replaced. Source-over black reproduces the invisibility exactly
+             * and the darkening in the right direction; the flatness across
+             * channels is the part §7 leaves open, and a darken blend this
+             * renderer does not have is the hypothesis for it.
+             *
+             * Three passes rather than a blur, weighted to the measured radial
+             * profile (peak two pixels out, gone by eight).
+             */
+            {
+                constexpr std::array<std::tuple<float, float, float>, 3> halo{{
+                    {2.0f, 2.0f, 0.05f}, {4.0f, 4.0f, 0.10f}, {6.0f, 6.0f, 0.04f},
+                }};
+                for(const auto& [ox, oy, a] : halo) {
+                    renderer.draw_text(clock_text, text_x + ox*px, text_y + oy*py,
+                        clock_em, glm::vec4(0.0f, 0.0f, 0.0f, a));
+                }
             }
-            renderer.draw_text(clock_text,
-                glyph_x - glyph_text_gap/aspect - text_w
-                    + static_cast<float>(config::CONFIG.dateTimeOffset),
-                0.086111111f, clock_em);
+
+            if(clockTexture && clockTexture->loaded) {
+                renderer.draw_image(*clockTexture, glyph_x, glyph_y,
+                    glyph_size, glyph_size);
+            }
+            renderer.draw_text(clock_text, text_x, text_y, clock_em,
+                glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+            }
 
             /* No news ticker. The PS3's XMB carries only the clock up here, and
              * a marquee scrolling through a narrow clip window reads as a
@@ -1506,6 +1917,11 @@ namespace app
             }
         }
 
+        /* **Last, over everything.** A toast is not on the overlay stack: it
+         * outlives the screen that raised it and belongs on top of whatever is
+         * up, exactly as the clock bar does (docs/NOTIFICATIONS.md §5.1). */
+        notifications.render(renderer, this);
+
         float debug_y = 0.0;
         if(config::CONFIG.showFPS) {
             renderer.draw_text("FPS: {:.2f}"_(win->currentFPS), 0, debug_y, 0.05f, glm::vec4(0.7f, 0.7f, 0.7f, 1.0f));
@@ -1522,6 +1938,165 @@ namespace app
             auto b = static_cast<double>(budget)/mb;
             renderer.draw_text("Video Memory: {:.2f}/{:.2f} MB"_(u, b), 0, debug_y, 0.05f, glm::vec4(0.7f, 0.7f, 0.7f, 1.0f));
             debug_y += 0.025f;
+        }
+    }
+
+    /*
+     * Watch the providers for the two things the console notifies about.
+     *
+     * The firmware states its own trigger list, in the text for the setting that
+     * turns these off: *"Sets whether or not to notify when Friends are online
+     * or when a message has been received from a Friend"*
+     * (`sysconf_plugin/msg_notification_message_explanation`). Those two, and
+     * nothing else invented alongside them.
+     *
+     * Cheap enough to run every tick: both providers answer `revision()` with a
+     * counter, and the snapshot is only taken when that counter moves.
+     *
+     * **Each trigger has its own switch**, under Settings > System Settings >
+     * Notification Messages. The snapshot is still taken and the seen-sets still
+     * updated when a switch is off — only the toast is skipped — so turning one
+     * back on does not then announce everything that happened while it was off.
+     */
+    void shell::poll_notifications() {
+        using kind = app::notification_center::kind;
+
+        /* A Friend coming online. Offline -> anything-else is the transition;
+         * going the other way is not (Sony's manual lists sign-out too, but the
+         * firmware's own setting text does not — docs/NOTIFICATIONS.md §5.3). */
+        auto& friends_provider = ::friends::current();
+        if(const auto rev = friends_provider.revision(); rev != friends_revision_seen) {
+            friends_revision_seen = rev;
+
+            std::map<std::string, bool, std::less<>> now;
+            for(const auto& f : friends_provider.list()) {
+                /*
+                 * **Never toast yourself.** The provider's list carries your own
+                 * record alongside the Friends (`is_me`, docs/FRIENDS.md §1.4c),
+                 * and it transitions exactly like theirs — so signing in, or
+                 * setting your own status to Offline from the Status screen, was
+                 * announcing "Brett is now online." to Brett (2026-08-20).
+                 *
+                 * The firmware's trigger list is *"when Friends are online"*
+                 * (§1.4); you are not one of your own Friends. Skipped before the
+                 * seen-map is written as well as before the toast, so your row can
+                 * never hold a transition for a later pass to find.
+                 */
+                if(f.is_me) {
+                    continue;
+                }
+                const bool online = f.status != ::friends::friend_status::offline;
+                now.emplace(f.id, online);
+
+                if(!friends_seeded) {
+                    continue;
+                }
+                const auto it = friend_was_online.find(f.id);
+                if(it == friend_was_online.end() || it->second == online) {
+                    continue;
+                }
+                /*
+                 * **Going offline is a notification too.** Sony's manual lists
+                 * signing out as a trigger while the setting's own text mentions
+                 * only coming online, and that conflict was left open — until
+                 * `msg_friend_offline` ("%1 is now offline.") turned up beside
+                 * `msg_friend_online` in `system_plugin`. The console would not
+                 * ship the string if it never drew it.
+                 */
+                if(!online) {
+                    if(config::CONFIG.notifyFriendOffline) {
+                        notify(kind::friend_, f.display_name + " is now offline.");
+                    }
+                    continue;
+                }
+                if(!config::CONFIG.notifyFriendOnline) {
+                    continue;
+                }
+                /*
+                 * **Sony's own words**, `system_plugin/msg_friend_online` —
+                 * found 2026-08-20 in the very RCO the toast art comes from,
+                 * after an earlier pass here guessed "%1 has signed in." and
+                 * said so. It is "%1 is now online."
+                 */
+                notify(kind::friend_, f.display_name + " is now online.");
+            }
+            friend_was_online = std::move(now);
+            friends_seeded = true;
+        }
+
+        /* A message arriving. New id in the Received box, unread. */
+        auto& messages_provider = ::messages::current();
+        if(const auto rev = messages_provider.revision(); rev != messages_revision_seen) {
+            messages_revision_seen = rev;
+
+            std::set<std::string, std::less<>> now;
+            for(const auto& m : messages_provider.list()) {
+                if(m.which != ::messages::box::received) {
+                    continue;
+                }
+                now.insert(m.id);
+
+                if(!messages_seeded || m.read || messages_seen.contains(m.id)
+                    || !config::CONFIG.notifyMessage) {
+                    continue;
+                }
+                /*
+                 * **`system_plugin/msg_got_msg`, verbatim — and it is literally
+                 * three lines**, which is what `notification_b`'s three labels
+                 * are *for*:
+                 *
+                 *     A message has been received.
+                 *     Sender: %1
+                 *     Subject: %2
+                 *
+                 * Ours used to invent "Message received" / name / subject, which
+                 * was the right shape by luck and the wrong words.
+                 */
+                notify(kind::friend_, std::vector<std::string>{
+                    "A message has been received.",
+                    "Sender: " + m.correspondent_name,
+                    "Subject: " + m.subject});
+            }
+            messages_seen = std::move(now);
+            messages_seeded = true;
+        }
+    }
+
+    /*
+     * Raise a toast, and make the sound the console makes. `snd_system_ok` is
+     * the console's own 301 ms beep and is already installed; which of the three
+     * system samples a *notification* plays is an assumption until a capture
+     * with audio settles it (docs/NOTIFICATIONS.md §1.3).
+     */
+    void shell::notify(app::notification_center::kind icon, std::string line) {
+        notify(icon, std::vector<std::string>{std::move(line)});
+    }
+
+    void shell::notify(app::notification_center::kind icon, std::vector<std::string> lines) {
+        using kind = app::notification_center::kind;
+        const bool was_idle = !notifications.busy();
+        notifications.raise(icon, std::move(lines));
+
+        /*
+         * **Only a trophy makes a noise** (Brett, 2026-08-20: *"turn off sounds
+         * for when people come online as well. it should only have a sound for
+         * trophies"*).
+         *
+         * `snd_trophy` is the console's own, straight out of `system_plugin.rco`
+         * — and it is verifiably the right sample: its partials come out at 524,
+         * 784, 1049, 1571 and 2099 Hz, and a reference recording of a real PS3
+         * trophy pop has the same five to the hertz. Nothing was downloaded; the
+         * firmware had it.
+         *
+         * A queued toast makes its noise when it *comes up*, not when it was
+         * asked for — hence `was_idle`.
+         */
+        const bool is_trophy = icon == kind::trophy_bronze || icon == kind::trophy_silver
+            || icon == kind::trophy_gold || icon == kind::trophy_platinum;
+        if(is_trophy && was_idle && notifications.busy() && trophy_sound) {
+            if(sdl::mix::PlayChannel(-1, trophy_sound.get(), 0) == -1) {
+                spdlog::debug("PlayChannel(trophy): {}", sdl::mix::GetError());
+            }
         }
     }
 
@@ -1594,6 +2169,20 @@ namespace app
             std::filesystem::path icon_name = config::CONFIG.asset_directory / "icons" / std::format("icon_button_{}_{}.png", controller_type, name);
             std::filesystem::path fallback_icon = config::CONFIG.asset_directory / "icons" / std::format("icon_button_default_{}.png", name);
 
+            /*
+             * Not every action has a face on the pad. The shoulder and
+             * Start/Select actions the on-screen keyboard uses have no prompt
+             * art in the icon set — nothing draws a prompt for them — so asking
+             * the loader for one only produced four "Failed to load image"
+             * errors at every start (Brett, 2026-08-20). Leave the slot null,
+             * which is what the fallback would have amounted to anyway.
+             */
+            std::error_code ec;
+            if(!std::filesystem::is_regular_file(icon_name, ec)
+                && !std::filesystem::is_regular_file(fallback_icon, ec)) {
+                continue;
+            }
+
             buttonTextures[i] = std::make_unique<texture>(device, allocator);
             loader->loadTexture(buttonTextures[i].get(), existing_asset_or_fallback(std::move(icon_name), std::move(fallback_icon)));
         }
@@ -1628,6 +2217,7 @@ namespace app
             return;
         }
 
+        poll_notifications();
         tick_hold();
 
         for(unsigned int i=0; i<2; i++) {
@@ -1825,21 +2415,37 @@ namespace app
             }
         }
         if(result & result::ok_sound) {
+            spdlog::debug("sound: ok");
             if(ok_sound && sdl::mix::PlayChannel(-1, ok_sound.get(), 0) == -1) {
                 spdlog::error("sdl::mix::PlayChannel: {}", sdl::mix::GetError());
             }
         }
         if(result & result::confirm_sound) {
+            spdlog::debug("sound: confirm");
             if(confirm_sound && sdl::mix::PlayChannel(-1, confirm_sound.get(), 0) == -1) {
                 spdlog::debug("PlayChannel(confirm): {}", sdl::mix::GetError());
             }
         }
         if(result & result::cancel_sound) {
+            spdlog::debug("sound: cancel");
             if(cancel_sound && sdl::mix::PlayChannel(-1, cancel_sound.get(), 0) == -1) {
                 spdlog::debug("PlayChannel(cancel): {}", sdl::mix::GetError());
             }
         }
+        if(result & result::osk_enter_sound) {
+            spdlog::debug("sound: oskenter");
+            if(osk_enter_sound && sdl::mix::PlayChannel(-1, osk_enter_sound.get(), 0) == -1) {
+                spdlog::debug("PlayChannel(oskenter): {}", sdl::mix::GetError());
+            }
+        }
+        if(result & result::osk_cancel_sound) {
+            spdlog::debug("sound: oskcancel");
+            if(osk_cancel_sound && sdl::mix::PlayChannel(-1, osk_cancel_sound.get(), 0) == -1) {
+                spdlog::debug("PlayChannel(oskcancel): {}", sdl::mix::GetError());
+            }
+        }
         if(result & result::back_sound) {
+            spdlog::debug("sound: back");
             if(back_sound && sdl::mix::PlayChannel(-1, back_sound.get(), 0) == -1) {
                 spdlog::debug("PlayChannel(back): {}", sdl::mix::GetError());
             }
@@ -1864,6 +2470,9 @@ namespace app
         if(auto dir = direction_for_key(key.sym)) {
             end_hold(*dir);
         }
+        if(key.sym == sdl::KeyCode::SDLK_RETURN) {
+            end_hold(action::ok);
+        }
         dispatch(event{
             action::none,
             events::key_up{static_cast<unsigned int>(std::to_underlying(key.scancode))}
@@ -1881,7 +2490,13 @@ namespace app
 
         switch(key.sym) {
             case sdl::KeyCode::SDLK_RETURN:
-                dispatch(event{action::ok, events::key_down{sc}});
+                /* Typing in the OSK repeats while held; a menu row does not.
+                 * `action_repeats` asks whatever is on top. */
+                if(action_repeats(action::ok)) {
+                    begin_hold(action::ok, event{action::ok, events::key_down{sc}}, false);
+                } else {
+                    dispatch(event{action::ok, events::key_down{sc}});
+                }
                 break;
             case sdl::KeyCode::SDLK_ESCAPE:
                 dispatch(event{action::cancel, events::key_down{sc}});
@@ -1891,6 +2506,30 @@ namespace app
                 break;
             case sdl::KeyCode::SDLK_CAPSLOCK:
                 dispatch(event{action::extra, events::key_down{sc}});
+                break;
+            /* L1 / R1 on the keyboard. Q and E because they sit where the
+             * shoulder buttons do on a pad held in two hands. */
+            case sdl::KeyCode::SDLK_q:
+                dispatch(event{action::page_left, events::key_down{sc}});
+                break;
+            case sdl::KeyCode::SDLK_e:
+                dispatch(event{action::page_right, events::key_down{sc}});
+                break;
+            /* L2, R2, SELECT and START. The function keys they drive are
+             * printed with these very glyphs on the keyboard's own band, so
+             * without a binding the print is a lie. F1-F4 on a keyboard because
+             * nothing else claims them and the harness can drive them. */
+            case sdl::KeyCode::SDLK_F1:
+                dispatch(event{action::l2, events::key_down{sc}});
+                break;
+            case sdl::KeyCode::SDLK_F2:
+                dispatch(event{action::r2, events::key_down{sc}});
+                break;
+            case sdl::KeyCode::SDLK_F3:
+                dispatch(event{action::select_button, events::key_down{sc}});
+                break;
+            case sdl::KeyCode::SDLK_F4:
+                dispatch(event{action::start_button, events::key_down{sc}});
                 break;
             default:
                 dispatch(event{action::none, events::key_down{sc}});
@@ -1907,7 +2546,7 @@ namespace app
         return std::nullopt;
     }
 
-    void shell::begin_hold(action direction, const event& source)
+    void shell::begin_hold(action direction, const event& source, bool is_direction)
     {
         /* Already held means this is the compositor's own auto-repeat for a
          * key we are already repeating ourselves. Ours supersedes it, so that
@@ -1917,8 +2556,22 @@ namespace app
         }
         held_direction = direction;
         held_event = source;
+        held_is_direction = is_direction;
         next_repeat_time = std::chrono::steady_clock::now() + repeat_delay;
         dispatch(source);
+    }
+
+    /*
+     * Whether the thing on top wants this non-direction action repeated while it
+     * is held. Only the on-screen keyboard says yes, and only for typing and
+     * Backspace — holding ✕ on a menu row must not activate it over and over.
+     */
+    bool shell::action_repeats(action a) const
+    {
+        if(overlays.empty()) {
+            return false;
+        }
+        return overlays.back()->repeats(a);
     }
 
     void shell::end_hold(action direction)
@@ -1940,9 +2593,17 @@ namespace app
         if(now < next_repeat_time) {
             return;
         }
-        const auto interval =
-            (*held_direction == action::left || *held_direction == action::right)
-                ? repeat_interval_horizontal : repeat_interval_vertical;
+        /*
+         * Horizontal movement, the keyboard's keys and spinners all repeat at
+         * 3 frames; only vertical movement in a column is slower, at 4
+         * (docs/CLOCK-AND-REPEAT.md §8.5). A non-direction hold is a keyboard
+         * key, so it takes the fast one.
+         */
+        const bool vertical = held_is_direction
+            && (*held_direction == action::up || *held_direction == action::down);
+        const auto interval = vertical
+            ? std::chrono::duration_cast<std::chrono::steady_clock::duration>(repeat_interval_vertical)
+            : std::chrono::duration_cast<std::chrono::steady_clock::duration>(repeat_interval_horizontal);
 
         /* Advance from the deadline rather than from now, so the rate does not
          * drift with frame timing. If a hitch left us more than one interval
@@ -1975,13 +2636,28 @@ namespace app
         if(auto dir = direction_for_button(button)) {
             begin_hold(*dir, event{*dir, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::A) {
-            dispatch(event{action::ok, events::controller_button_down{to_logical_button(button)}});
+            /* ✕ types in the OSK and repeats while held there; everywhere else
+             * it activates once. See component::repeats. */
+            const event e{action::ok, events::controller_button_down{to_logical_button(button)}};
+            if(action_repeats(action::ok)) { begin_hold(action::ok, e, false); }
+            else { dispatch(e); }
         } else if(button == sdl::GameControllerButtonValues::B) {
             dispatch(event{action::cancel, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::Y) {
             dispatch(event{action::options, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::X) {
-            dispatch(event{action::extra, events::controller_button_down{to_logical_button(button)}});
+            /* □ is Backspace on the OSK, and holding it deletes repeatedly. */
+            const event e{action::extra, events::controller_button_down{to_logical_button(button)}};
+            if(action_repeats(action::extra)) { begin_hold(action::extra, e, false); }
+            else { dispatch(e); }
+        } else if(button == sdl::GameControllerButtonValues::LEFTSHOULDER) {
+            dispatch(event{action::page_left, events::controller_button_down{to_logical_button(button)}});
+        } else if(button == sdl::GameControllerButtonValues::RIGHTSHOULDER) {
+            dispatch(event{action::page_right, events::controller_button_down{to_logical_button(button)}});
+        } else if(button == sdl::GameControllerButtonValues::START) {
+            dispatch(event{action::start_button, events::controller_button_down{to_logical_button(button)}});
+        } else if(button == sdl::GameControllerButtonValues::BACK) {
+            dispatch(event{action::select_button, events::controller_button_down{to_logical_button(button)}});
         } else {
             dispatch(event{action::none, events::controller_button_down{to_logical_button(button)}});
         }
@@ -1993,6 +2669,9 @@ namespace app
         if(auto dir = direction_for_button(button)) {
             end_hold(*dir);
         }
+        /* Release the OSK's typing/Backspace repeats too. */
+        if(button == sdl::GameControllerButtonValues::A) { end_hold(action::ok); }
+        if(button == sdl::GameControllerButtonValues::X) { end_hold(action::extra); }
         dispatch(event{action::none, events::controller_button_up{to_logical_button(button)}});
     }
     void shell::axis_motion(sdl::GameController* controller, sdl::GameControllerAxis axis, int16_t value)
@@ -2018,6 +2697,34 @@ namespace app
                 stick_index = 1;
                 controller_axis_position[1].y = v;
                 break;
+            /*
+             * **L2 and R2 are analogue triggers**, which is why binding them as
+             * buttons did nothing (Brett, 2026-08-20). SDL reports them as axes
+             * running 0..32767, so a press has to be latched: fire once when the
+             * pull passes 60%, and do not re-arm until it falls back under 30%.
+             * The gap between the two is what stops a trigger held near the edge
+             * from chattering a stream of presses.
+             */
+            case sdl::GameControllerAxisValues::TRIGGERLEFT:
+            case sdl::GameControllerAxisValues::TRIGGERRIGHT: {
+                const bool left = axis == sdl::GameControllerAxisValues::TRIGGERLEFT;
+                const std::size_t which = left ? 0 : 1;
+                constexpr float on = 0.60f;
+                constexpr float off = 0.30f;
+                if(!trigger_held[which] && v >= on) {
+                    trigger_held[which] = true;
+                    /* No logical *button* for a trigger — the enum is SDL's
+                     * button set and L2/R2 are not in it — so the payload says
+                     * `invalid` rather than naming a button that was not pressed.
+                     * Nothing downstream reads it for these two. */
+                    dispatch(event{left ? action::l2 : action::r2,
+                        events::controller_button_down{
+                            events::logical_controller_button::invalid}});
+                } else if(trigger_held[which] && v <= off) {
+                    trigger_held[which] = false;
+                }
+                return;
+            }
             default:
                 break;
         }

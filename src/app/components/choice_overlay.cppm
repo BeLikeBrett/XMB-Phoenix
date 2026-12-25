@@ -55,6 +55,18 @@ export class choice_overlay : public component, public action_receiver {
         [[nodiscard]] bool is_opaque() const override { return false; }
         [[nodiscard]] bool do_fade_in() const override { return true; }
         [[nodiscard]] bool do_fade_out() const override { return true; }
+        /* The console draws an option list inside the column, under the value it
+         * belongs to, rather than in a dialog that takes the screen -- so the
+         * shell must not dim or blur behind it. It does sit on a translucent
+         * plate down the right-hand band, which the list draws itself; see
+         * option_panel_* in main_menu.cppm and §7.3c. */
+        [[nodiscard]] bool is_inline() const override { return true; }
+        /* Settling times off the console, 60 fps capture: an option list takes
+         * 250 ms to open and 100 ms to close (§7.3c). Not durations of a tween
+         * -- how long the move takes to stop moving. */
+        [[nodiscard]] std::chrono::milliseconds fade_duration(bool in) const override {
+            return std::chrono::milliseconds(in ? 250 : 100);
+        }
     private:
         using time_point = std::chrono::time_point<std::chrono::system_clock>;
 
@@ -64,11 +76,24 @@ export class choice_overlay : public component, public action_receiver {
 
         bool select_relative(action dir);
 
+        /* Where the list starts, and how many of its rows fit above the button
+         * prompts. Both in screen-height units, from the column's geometry. */
+        static float list_top();
+        static unsigned int visible_rows();
+
         unsigned int selection_index = 0;
         unsigned int last_selection_index = 0;
         time_point last_selection_time = std::chrono::system_clock::now();
 
         constexpr static auto transition_duration = std::chrono::milliseconds(100);
+
+        /* Index of the first option drawn. A list only ever gets the space
+         * between the setting row and the button prompts, and the console's own
+         * kit has a Scroll widget for lists (§7.3b), so a long one scrolls
+         * rather than running off the bottom. How the console picks the window
+         * is not filmed; this keeps the selection inside it and moves as little
+         * as possible. */
+        unsigned int first_visible = 0;
 
         std::vector<glm::vec3> swatches;
 };

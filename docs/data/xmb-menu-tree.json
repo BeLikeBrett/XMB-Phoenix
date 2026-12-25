@@ -1,0 +1,4477 @@
+[
+ {
+  "depth": 0,
+  "path": [
+   "seg_photo_playlist",
+   "mgmt"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_playlist_mgmt",
+  "key": "mgmt",
+  "kind": "item",
+  "mode": "playlistmgmt",
+  "type": "photo",
+  "column": "category_avc_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Ignore"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_fixed_items",
+  "key": "Ignore",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_IgnoreList",
+  "icon_notation": "WNT_XmbItemFriendBlock",
+  "title_rsc": "msg_ignore_list",
+  "str_noitem": "msg_error_not_registered",
+  "title_fo": "1",
+  "column": "category_friend.xml",
+  "title": "Block List",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "new_friend"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_fixed_items",
+  "key": "new_friend",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewFriend",
+  "icon_notation": "WNT_XmbItemFriendAdd",
+  "title_rsc": "msg_friend_register",
+  "module_name": "friendim_plugin",
+  "module_action": "new_friend",
+  "start_factor_play": "disable",
+  "column": "category_friend.xml",
+  "title": "Add a Friend",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "176x176"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Played"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_fixed_items",
+  "key": "Played",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_Players",
+  "icon_notation": "WNT_XmbItemFriendPlayer",
+  "title_rsc": "msg_play_with",
+  "str_noitem": "msg_error_no_player",
+  "title_fo": "1",
+  "column": "category_friend.xml",
+  "title": "Players Met",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full",
+   "explore_plugin_np"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_new_chat",
+   "new_chat"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_new_chat",
+  "key": "new_chat",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewAvc",
+  "icon_notation": "WNT_XmbItemChat",
+  "title_rsc": "msg_start_new_chat2",
+  "module_name": "avc2_text_plugin",
+  "module_action": "new_chat",
+  "start_factor_play": "disable",
+  "column": "category_friend.xml",
+  "title": "Start New Chat",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_avcroom",
+   "chat_room"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_avcroom",
+  "key": "chat_room",
+  "kind": "item",
+  "icon_rsc": "item_tex_ChatRoomText",
+  "icon_notation": "WNT_XmbItemChatRoomText",
+  "title_rsc": "msg_text_chatroom",
+  "column": "category_friend.xml",
+  "title": "Chat Room (Text Only)",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_message_box",
+   "message_box"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_message_box",
+  "key": "message_box",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_Messages",
+  "icon_notation": "WNT_XmbItemFriendMessageBox",
+  "title_rsc": "msg_msg_box",
+  "child": "segment",
+  "column": "category_friend.xml",
+  "title": "Message Box",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_message_box",
+   "message_box",
+   "message_box",
+   "ReceiveMessage"
+  ],
+  "file": "category_friend.xml",
+  "view": "message_boxes",
+  "key": "ReceiveMessage",
+  "kind": "item",
+  "icon_rsc": "item_tex_InBox",
+  "icon_notation": "WNT_XmbItemFriendMessageBoxReceived",
+  "title_rsc": "msg_received_box",
+  "info": "",
+  "column": "category_friend.xml",
+  "title": "Received",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_message_box",
+   "message_box",
+   "message_box",
+   "SendMessage"
+  ],
+  "file": "category_friend.xml",
+  "view": "message_boxes",
+  "key": "SendMessage",
+  "kind": "item",
+  "icon_rsc": "item_tex_OutBox",
+  "icon_notation": "WNT_XmbItemFriendMessageBoxSent",
+  "title_rsc": "msg_sent_box",
+  "info": "",
+  "column": "category_friend.xml",
+  "title": "Sent",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_message_box",
+   "message_box",
+   "seg_message_box",
+   "new_message"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_new_message",
+  "key": "new_message",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewMessage",
+  "icon_notation": "WNT_XmbItemFriendMessageCreate",
+  "title_rsc": "msg_new_msg",
+  "module_name": "friendim_plugin",
+  "module_action": "new_message",
+  "start_factor_play": "disable",
+  "column": "category_friend.xml",
+  "title": "Create Message",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_nas"
+  ],
+  "file": "category_friend.xml",
+  "view": "root",
+  "key": "seg_nas",
+  "kind": "folder",
+  "predicate": "nplogin",
+  "focus_priority": "-1",
+  "column": "category_friend.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_nas",
+   "me"
+  ],
+  "file": "category_friend.xml",
+  "view": "seg_nas",
+  "key": "me",
+  "kind": "item",
+  "info": "",
+  "column": "category_friend.xml",
+  "title": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Ignore"
+  ],
+  "file": "category_friend_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "Ignore",
+  "kind": "item",
+  "icon_rsc": "item_tex_IgnoreList",
+  "icon_notation": "WNT_XmbItemFriendBlock",
+  "title_rsc": "msg_ignore_list",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_friend_shop.xml",
+  "title": "Block List",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "new_friend"
+  ],
+  "file": "category_friend_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "new_friend",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewFriend",
+  "icon_notation": "WNT_XmbItemFriendAdd",
+  "title_rsc": "msg_friend_register",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_friend_shop.xml",
+  "title": "Add a Friend",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "176x176"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Played"
+  ],
+  "file": "category_friend_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "Played",
+  "kind": "item",
+  "icon_rsc": "item_tex_Players",
+  "icon_notation": "WNT_XmbItemFriendPlayer",
+  "title_rsc": "msg_play_with",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_friend_shop.xml",
+  "title": "Players Met",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full",
+   "explore_plugin_np"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Chat"
+  ],
+  "file": "category_friend_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "Chat",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewAvc",
+  "icon_notation": "WNT_XmbItemChat",
+  "title_rsc": "msg_start_new_chat2",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_friend_shop.xml",
+  "title": "Start New Chat",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_friend",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "Message"
+  ],
+  "file": "category_friend_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "Message",
+  "kind": "item",
+  "icon_rsc": "item_tex_Messages",
+  "icon_notation": "WNT_XmbItemFriendMessageBox",
+  "title_rsc": "msg_msg_box",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_friend_shop.xml",
+  "title": "Message Box",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_friend"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_psp2appdata",
+   "psp2appdata"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_psp2appdata",
+  "key": "psp2appdata",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "icon_notation": "WNT_XmbItemAlbum",
+  "title_rsc": "msg_vita_application_utility",
+  "str_noitem": "msg_error_no_content",
+  "action": "exec_psp2appdata",
+  "column": "category_game.xml",
+  "title": "PS Vita System Application Utility",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gamedata",
+   "gamedata"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_gamedata",
+  "key": "gamedata",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "icon_notation": "WNT_XmbItemAlbum",
+  "title_rsc": "msg_gamedata_utility",
+  "str_noitem": "msg_error_no_gamedata",
+  "action": "exec_game",
+  "column": "category_game.xml",
+  "title": "Game Data Utility",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_mcutility",
+   "sdvmc"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_mcutility",
+  "key": "sdvmc",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ps12util",
+  "icon_notation": "WNT_XmbItemSavePS12",
+  "title_rsc": "msg_memory_card_utility",
+  "action": "exec_vmcsavedata",
+  "child": "segment",
+  "vmc": "promote",
+  "column": "category_game.xml",
+  "title": "Memory Card Utility",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "146x146"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_mcutility",
+   "sdvmc",
+   "seg_newvmc"
+  ],
+  "file": "category_game.xml",
+  "view": "sdvmc_2nd",
+  "key": "seg_newvmc",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-1",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 2,
+  "path": [
+   "seg_mcutility",
+   "sdvmc",
+   "seg_newvmc",
+   "new_vmc"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_newvmc",
+  "key": "new_vmc",
+  "kind": "item",
+  "title_rsc": "msg_new_vmc",
+  "info": "",
+  "column": "category_game.xml",
+  "title": "Create New Internal Memory Card",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_mcutility",
+   "sdvmc",
+   "sdvmc"
+  ],
+  "file": "category_game.xml",
+  "view": "sdvmc_2nd",
+  "key": "sdvmc",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ps12util",
+  "action": "exec_vmcsavedata",
+  "focus_priority": "-2",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "146x146"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sdps2",
+   "sdps2"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_sdps2",
+  "key": "sdps2",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ps3util",
+  "icon_notation": "WNT_XmbItemSavePS3",
+  "title_rsc": "msg_savedata_utility_ps2",
+  "action": "exec_sdps2",
+  "ms_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps2&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_MS+AGL+StorageMedia:StorageMedia.type %xCB_MEDIA_TYPE_MS_STD %xCB_MEDIA_TYPE_MS_IOX+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "sd_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps2&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_SD+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "cf_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps2&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_CF+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "mass_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps2&sort=+StorageMedia:StorageMedia.sortOrder+StorageMedia:StorageMedia.timeInserted&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+AGL+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_USBMASS %xCB_DEVICE_TYPE_USBWM+An+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_ETHER+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "data_connection": "host://localhost/q?path=",
+  "column": "category_game.xml",
+  "title": "Saved Data Utility (PS2)",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sdpsp",
+   "sdpsp"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_sdpsp",
+  "key": "sdpsp",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_psputil",
+  "icon_notation": "WNT_XmbItemSavedataMinis",
+  "title_rsc": "msg_savedata_utility_minis_psp",
+  "action": "exec_pspsavedata",
+  "ms_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_MS+AGL+StorageMedia:StorageMedia.type %xCB_MEDIA_TYPE_MS_STD %xCB_MEDIA_TYPE_MS_IOX+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "sd_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_SD+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "cf_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_CF+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "mass_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder+StorageMedia:StorageMedia.timeInserted&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+AGL+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_USBMASS %xCB_DEVICE_TYPE_USBWM+An+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_ETHER+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "data_connection": "xcb://localhost/query?limit=2048&ssort=root.sort_selected.savedata_psp_all",
+  "column": "category_game.xml",
+  "title": "Saved Data Utility (minis/PSP\u2122)",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_game"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sdps3",
+   "sdps3"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_sdps3",
+  "key": "sdps3",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ps3util",
+  "icon_notation": "WNT_XmbItemSavePS3",
+  "title_rsc": "msg_savedata_utility_ps3",
+  "action": "exec_ps3savedata",
+  "ms_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_MS+AGL+StorageMedia:StorageMedia.type %xCB_MEDIA_TYPE_MS_STD %xCB_MEDIA_TYPE_MS_IOX+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "sd_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_SD+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "cf_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_CF+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "mass_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder+StorageMedia:StorageMedia.timeInserted&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+AGL+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_USBMASS %xCB_DEVICE_TYPE_USBWM+An+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_ETHER+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "data_connection": "xcb://localhost/query?limit=2048&ssort=root.sort_selected.savedata_ps3_all",
+  "column": "category_game.xml",
+  "title": "Saved Data Utility (PS3\u2122)",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_game.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "-1",
+  "custom_priority": "game=-80",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_game.xml",
+  "view": "seg_gameexit&type=game",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_manual"
+  ],
+  "file": "path=category_game.xml",
+  "view": "seg_manual&type=manual",
+  "key": "seg_manual",
+  "kind": "missing",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_device"
+  ],
+  "file": "category_game.xml",
+  "view": "root",
+  "key": "seg_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-5",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_add_content_device"
+  ],
+  "file": "category_game.xml",
+  "view": "root",
+  "key": "seg_add_content_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-4",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_game.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-3",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir2"
+  ],
+  "file": "category_game.xml",
+  "view": "root",
+  "key": "gameDir2",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "-2",
+  "column": "category_game.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_psp2appdata",
+   "psp2appdata"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_psp2appdata",
+  "key": "psp2appdata",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "icon_notation": "WNT_XmbItemAlbum",
+  "title_rsc": "msg_vita_application_utility",
+  "str_noitem": "msg_error_no_content",
+  "action": "exec_psp2appdata",
+  "column": "category_game_tool2.xml",
+  "title": "PS Vita System Application Utility",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gamedata",
+   "gamedata"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_gamedata",
+  "key": "gamedata",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "icon_notation": "WNT_XmbItemAlbum",
+  "title_rsc": "msg_gamedata_utility",
+  "str_noitem": "msg_error_no_gamedata",
+  "action": "exec_game",
+  "column": "category_game_tool2.xml",
+  "title": "Game Data Utility",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sdpsp",
+   "sdpsp"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_sdpsp",
+  "key": "sdpsp",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_psputil",
+  "icon_notation": "WNT_XmbItemSavedataMinis",
+  "title_rsc": "msg_savedata_utility_minis_psp",
+  "action": "exec_pspsavedata",
+  "ms_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_MS+AGL+StorageMedia:StorageMedia.type %xCB_MEDIA_TYPE_MS_STD %xCB_MEDIA_TYPE_MS_IOX+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "sd_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_SD+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "cf_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_CF+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "mass_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdpsp&sort=+StorageMedia:StorageMedia.sortOrder+StorageMedia:StorageMedia.timeInserted&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+AGL+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_USBMASS %xCB_DEVICE_TYPE_USBWM+An+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_ETHER+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "data_connection": "xcb://localhost/query?limit=2048&ssort=root.sort_selected.savedata_psp_all",
+  "column": "category_game_tool2.xml",
+  "title": "Saved Data Utility (minis/PSP\u2122)",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_game"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sdps3",
+   "sdps3"
+  ],
+  "file": "category_game.xml",
+  "view": "seg_sdps3",
+  "key": "sdps3",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ps3util",
+  "icon_notation": "WNT_XmbItemSavePS3",
+  "title_rsc": "msg_savedata_utility_ps3",
+  "action": "exec_ps3savedata",
+  "ms_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_MS+AGL+StorageMedia:StorageMedia.type %xCB_MEDIA_TYPE_MS_STD %xCB_MEDIA_TYPE_MS_IOX+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "sd_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_SD+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "cf_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+Ae+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_CF+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "mass_connection": "xcb://localhost/query?table=MMS_MEDIA_TYPE_SYSTEM&subclass=x-xcb/storagemedia-sdps3&sort=+StorageMedia:StorageMedia.sortOrder+StorageMedia:StorageMedia.timeInserted&genre=Game&cond=Ae+StorageMedia:StorageMedia.stat.mediaStatus %xCB_MEDIA_INSERTED+AGL+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_USBMASS %xCB_DEVICE_TYPE_USBWM+An+StorageMedia:StorageMedia.deviceType %xCB_DEVICE_TYPE_ETHER+Ae+StorageMedia:StorageMedia.mediaFormat %xCB_MEDIA_FORMAT_DATA",
+  "data_connection": "xcb://localhost/query?limit=2048&ssort=root.sort_selected.savedata_ps3_all",
+  "column": "category_game_tool2.xml",
+  "title": "Saved Data Utility (PS3\u2122)",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "-1",
+  "custom_priority": "game=-80",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gamedebug",
+   "game_debug"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "seg_gamedebug",
+  "key": "game_debug",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "title_rsc": "msg_tool_app_home_ps3_game",
+  "child": "segment",
+  "column": "category_game_tool2.xml",
+  "title": "\u2605 /app_home/PS3_GAME/",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_package_files",
+   "host_device"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "seg_package_files",
+  "key": "host_device",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_album_icon",
+  "title_rsc": "msg_tool_install_file",
+  "child": "segment",
+  "ingame": "disable",
+  "column": "category_game_tool2.xml",
+  "title": "\u2605 Install Package Files",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_game.xml",
+  "view": "seg_gameexit&type=game",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_manual"
+  ],
+  "file": "path=category_game.xml",
+  "view": "seg_manual&type=manual",
+  "key": "seg_manual",
+  "kind": "missing",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_device"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "root",
+  "key": "seg_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-5",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_add_content_device"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "root",
+  "key": "seg_add_content_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-4",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-3",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir2"
+  ],
+  "file": "category_game_tool2.xml",
+  "view": "root",
+  "key": "gameDir2",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "-2",
+  "column": "category_game_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_scan"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_dlna_scan",
+  "kind": "folder",
+  "predicate": "isdlna",
+  "focus_priority": "4",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_dlna_scan",
+   "scan"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_dlna_scan",
+  "key": "scan",
+  "kind": "item",
+  "icon_rsc": "item_tex_dlna_scan",
+  "icon_notation": "WNT_XmbItemMediaServerSearch",
+  "title_rsc": "msg_scan_mediaserver",
+  "module_name": "dlna_plugin",
+  "module_action": "dlna_scan",
+  "bar_action": "hide",
+  "column": "category_music.xml",
+  "title": "Search for Media Servers",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_photo",
+   "explore_category_video"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_music.xml",
+  "view": "seg_gameexit&type=music",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "2",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_device"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_dlna_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "1",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_sacd_device"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_sacd_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-50",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_cdda_device"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_cdda_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-49",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dsd_device"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_dsd_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-48",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_data_device"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_data_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-47",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_playlist_mgmt"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_playlist_mgmt",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "5",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_playlist_mgmt",
+   "mgmt"
+  ],
+  "file": "category_music.xml",
+  "view": "seg_playlist_mgmt",
+  "key": "mgmt",
+  "kind": "item",
+  "mode": "playlistmgmt",
+  "type": "music",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_contents"
+  ],
+  "file": "category_music.xml",
+  "view": "root",
+  "key": "seg_hdd_contents",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "0",
+  "column": "category_music.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_manual",
+   "manual"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_manual",
+  "key": "manual",
+  "kind": "item",
+  "icon_rsc": "tex_onlinemanual",
+  "icon_notation": "WNT_XmbItemOnlineManual",
+  "title_rsc": "msg_onlinemanual",
+  "column": "category_network.xml",
+  "title": "Online Instruction Manuals",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_premo",
+   "PRemo"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_premo",
+  "key": "PRemo",
+  "kind": "item",
+  "column": "category_network.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_browser"
+  ],
+  "file": "category_network.xml",
+  "view": "root",
+  "key": "seg_browser",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-1",
+  "column": "category_network.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_browser",
+   "browser"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_browser",
+  "key": "browser",
+  "kind": "item",
+  "icon_rsc": "tex_browser",
+  "icon_notation": "WNT_XmbItemBrowser",
+  "title_rsc": "msg_browser",
+  "column": "category_network.xml",
+  "title": "Internet Browser",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_kensaku",
+   "kensaku"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_kensaku",
+  "key": "kensaku",
+  "kind": "item",
+  "icon_rsc": "tex_kensaku",
+  "icon_notation": "WNT_XmbItemInetSearch",
+  "title_rsc": "msg_internet_search",
+  "module_name": "kensaku_plugin",
+  "module_action": "kensaku_google",
+  "bar_action": "none",
+  "column": "category_network.xml",
+  "title": "Internet Search",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_network.xml",
+  "view": "seg_gameexit&type=network",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_network.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_manual",
+   "manual"
+  ],
+  "file": "category_network_shop.xml",
+  "view": "seg_manual",
+  "key": "manual",
+  "kind": "item",
+  "icon_rsc": "tex_onlinemanual",
+  "icon_notation": "WNT_XmbItemOnlineManual",
+  "title_rsc": "msg_onlinemanual",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_network_shop.xml",
+  "title": "Online Instruction Manuals",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_premo",
+   "premo"
+  ],
+  "file": "category_network_shop.xml",
+  "view": "seg_premo",
+  "key": "premo",
+  "kind": "item",
+  "icon_rsc": "tex_premo",
+  "icon_notation": "WNT_XmbItemPRemo",
+  "title_rsc": "msg_psp_connection",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_network_shop.xml",
+  "title": "Remote Play",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_browser"
+  ],
+  "file": "category_network_shop.xml",
+  "view": "root",
+  "key": "seg_browser",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-1",
+  "column": "category_network_shop.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_browser",
+   "browser"
+  ],
+  "file": "category_network_shop.xml",
+  "view": "seg_browser",
+  "key": "browser",
+  "kind": "item",
+  "icon_rsc": "tex_browser",
+  "icon_notation": "WNT_XmbItemBrowser",
+  "title_rsc": "msg_browser",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_network_shop.xml",
+  "title": "Internet Browser",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_kensaku",
+   "kensaku"
+  ],
+  "file": "category_network_shop.xml",
+  "view": "seg_kensaku",
+  "key": "kensaku",
+  "kind": "item",
+  "icon_rsc": "tex_album_icon",
+  "icon_notation": "WNT_XmbItemInetSearch",
+  "title_rsc": "msg_internet_search",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_network_shop.xml",
+  "title": "Internet Search",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "178x178"
+  ],
+  "icon_rcos": [
+   "explore_category_game",
+   "explore_category_music",
+   "explore_category_network",
+   "explore_category_photo",
+   "explore_category_psn",
+   "explore_category_tv",
+   "explore_category_video",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_manual",
+   "manual"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_manual",
+  "key": "manual",
+  "kind": "item",
+  "icon_rsc": "tex_onlinemanual",
+  "icon_notation": "WNT_XmbItemOnlineManual",
+  "title_rsc": "msg_onlinemanual",
+  "column": "category_network_tool2.xml",
+  "title": "Online Instruction Manuals",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_premo",
+   "PRemo"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_premo",
+  "key": "PRemo",
+  "kind": "item",
+  "column": "category_network_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_browser"
+  ],
+  "file": "category_network_tool2.xml",
+  "view": "root",
+  "key": "seg_browser",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-1",
+  "column": "category_network_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_browser",
+   "browser"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_browser",
+  "key": "browser",
+  "kind": "item",
+  "icon_rsc": "tex_browser",
+  "icon_notation": "WNT_XmbItemBrowser",
+  "title_rsc": "msg_browser",
+  "column": "category_network_tool2.xml",
+  "title": "Internet Browser",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_kensaku",
+   "kensaku"
+  ],
+  "file": "category_network.xml",
+  "view": "seg_kensaku",
+  "key": "kensaku",
+  "kind": "item",
+  "icon_rsc": "tex_kensaku",
+  "icon_notation": "WNT_XmbItemInetSearch",
+  "title_rsc": "msg_internet_search",
+  "module_name": "kensaku_plugin",
+  "module_action": "kensaku_google",
+  "bar_action": "none",
+  "column": "category_network_tool2.xml",
+  "title": "Internet Search",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_network"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_network.xml",
+  "view": "seg_gameexit&type=network",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_network_tool2.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_scan"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_dlna_scan",
+  "kind": "folder",
+  "predicate": "isdlna",
+  "focus_priority": "4",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_dlna_scan",
+   "scan"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_dlna_scan",
+  "key": "scan",
+  "kind": "item",
+  "icon_rsc": "item_tex_dlna_scan",
+  "icon_notation": "WNT_XmbItemMediaServerSearch",
+  "title_rsc": "msg_scan_mediaserver",
+  "module_name": "dlna_plugin",
+  "module_action": "dlna_scan",
+  "bar_action": "hide",
+  "column": "category_photo.xml",
+  "title": "Search for Media Servers",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_photo",
+   "explore_category_video"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hakoniwa",
+   "hakoniwa"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_hakoniwa",
+  "key": "hakoniwa",
+  "kind": "item",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_screenshot"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_screenshot",
+  "kind": "folder",
+  "predicate": "screenshot",
+  "focus_priority": "3",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_screenshot",
+   "screenshot"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_screenshot",
+  "key": "screenshot",
+  "kind": "item",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_photo.xml",
+  "view": "seg_gameexit&type=photo",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "2",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_device"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_dlna_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "1",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_data_device"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_data_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-50",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_playlist_mgmt"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_playlist_mgmt",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "3",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_playlist_mgmt",
+   "mgmt"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_playlist_mgmt",
+  "key": "mgmt",
+  "kind": "item",
+  "mode": "playlistmgmt",
+  "type": "photo",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_contents"
+  ],
+  "file": "category_photo.xml",
+  "view": "root",
+  "key": "seg_hdd_contents",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "0",
+  "column": "category_photo.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_psn.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "-80",
+  "column": "category_psn.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_trophy",
+   "trophy"
+  ],
+  "file": "category_psn.xml",
+  "view": "seg_trophy",
+  "key": "trophy",
+  "kind": "item",
+  "icon_rsc": "item_tex_trophy",
+  "title_rsc": "msg_trophy_collection",
+  "data_connection": "xcb://localhost/query?limit=2048",
+  "column": "category_psn.xml",
+  "title": "Trophy Collection",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_psn",
+   "explore_plugin_ft",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_psn.xml",
+  "view": "seg_gameexit&type=psn",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_psn.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_plus",
+   "plus"
+  ],
+  "file": "category_psn.xml",
+  "view": "seg_plus",
+  "key": "plus",
+  "kind": "item",
+  "column": "category_psn.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_commerce_new",
+   "commerce_new"
+  ],
+  "file": "category_psn.xml",
+  "view": "seg_commerce_new",
+  "key": "commerce_new",
+  "kind": "item",
+  "info": "",
+  "column": "category_psn.xml",
+  "title": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "update"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "update",
+  "kind": "item",
+  "icon_rsc": "tex_update",
+  "title_rsc": "msg_update",
+  "info_rsc": "msg_update_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "System Update",
+  "info": "Updates the system software on this system.",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "edy"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "edy",
+  "kind": "item",
+  "icon_rsc": "tex_edyviewer",
+  "title_rsc": "msg_edyviewer",
+  "info_rsc": "msg_edyviewer_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Edy Viewer",
+  "info": "Edy\u30ae\u30d5\u30c8\u306e\u53d7\u3051\u53d6\u308a\u3084\u30aa\u30f3\u30e9\u30a4\u30f3\u6b8b\u9ad8\u7167\u4f1a\u306a\u3069\u306e\u30b5\u30fc\u30d3\u30b9\u3092\u5229\u7528\u3067\u304d\u307e\u3059\u3002\u3053\u306e\u6a5f\u80fd\u3092\u4f7f\u3046\u306b\u306f\u3001\u672c\u6a5f\u3092\u30a4\u30f3\u30bf\u30fc\u30cd\u30c3\u30c8\u306b\u63a5\u7d9a\u3057\u3001\u975e\u63a5\u89e6IC\u30ab\u30fc\u30c9\u30ea\u30fc\u30c0\u30fb\u30e9\u30a4\u30bf\u3092\u7528\u610f\u3057\u3066\u304f\u3060\u3055\u3044\u3002",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "game"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "game",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_game",
+  "title_rsc": "msg_game_setting",
+  "info_rsc": "msg_game_setting_explanation",
+  "fo_lbl2_alpha": "0",
+  "item_type": "systop",
+  "child": "segment",
+  "ch_pos": "1",
+  "column": "category_sysconf.xml",
+  "title": "Game Settings",
+  "info": "Adjusts settings for games.",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_game",
+   "explore_category_sysconf",
+   "explore_plugin_full",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_upper",
+   "game_psp_emu_viewmode"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_upper",
+  "key": "game_psp_emu_viewmode",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_viewmode_psp_emu",
+  "info_rsc": "msg_viewmode_psp_emu_explanation",
+  "bar_action": "game_pspemu_viewmode",
+  "column": "category_sysconf.xml",
+  "title": "PSP\u2122 Remaster - Screen Mode",
+  "info": "Sets the display size of the screen during gameplay. This setting can only be used when outputting video to an HD TV.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_upper",
+   "game_psp_emu_3d"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_upper",
+  "key": "game_psp_emu_3d",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_3d_display_psp_emu",
+  "info_rsc": "msg_3d_display_psp_emu_explanation",
+  "bar_action": "game_pspemu_3d",
+  "column": "category_sysconf.xml",
+  "title": "PSP\u2122 Remaster - 3D Display",
+  "info": "Sets whether or not to display images in 3D. You can also adjust the depth of 3D images. This setting can only be used when playing a stereoscopic 3D game using a 3D TV.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_middle",
+   "game_psp_emu_adhoc_ch"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_middle",
+  "key": "game_psp_emu_adhoc_ch",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_adhoc_mode_channel_psp_emu",
+  "info_rsc": "msg_adhoc_mode_channel_psp_emu_explanation",
+  "bar_action": "game_pspemu_adhoc_ch",
+  "column": "category_sysconf.xml",
+  "title": "PSP\u2122 Remaster - Ad Hoc Mode Channel",
+  "info": "Set a channel for use in ad hoc mode. Choose the same channel as the person you want to connect with.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_middle",
+   "game_psp_emu_adhoc_mode"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_middle",
+  "key": "game_psp_emu_adhoc_mode",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_adhoc_mode_psp_emu",
+  "info_rsc": "msg_adhoc_mode_psp_emu_explanation",
+  "bar_action": "game_pspemu_adhoc_mode",
+  "column": "category_sysconf.xml",
+  "title": "PSP\u2122 Remaster - Ad Hoc Mode",
+  "info": "Sets whether or not to use ad hoc mode over a wireless LAN.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_lower",
+   "game_ps_emu_upcon"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_lower",
+  "key": "game_ps_emu_upcon",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_ps_upconvert",
+  "info_rsc": "msg_upconvert_explanation",
+  "bar_action": "game_psemu_upcon",
+  "column": "category_sysconf.xml",
+  "title": "PS - Upscaler",
+  "info": "Converts SD resolution video and displays it in HD resolution. This setting can only be used when outputting video to an HD TV.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "game",
+   "seg_game_fixed_lower",
+   "game_ps_emu_smooth"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_game_fixed_lower",
+  "key": "game_ps_emu_smooth",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_ps_smoothing",
+  "info_rsc": "msg_ps_ps2_smoothing_explanation",
+  "bar_action": "game_psemu_smooth",
+  "column": "category_sysconf.xml",
+  "title": "PS - Smoothing",
+  "info": "Reduces the roughness of the displayed image.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "bd_dvd"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "bd_dvd",
+  "kind": "item",
+  "icon_rsc": "tex_bddvd",
+  "title_rsc": "msg_video_setting",
+  "info_rsc": "msg_video_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Video Settings",
+  "info": "Adjusts settings for video.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "music"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "music",
+  "kind": "item",
+  "icon_rsc": "tex_music",
+  "title_rsc": "msg_music_setting",
+  "info_rsc": "msg_music_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Music Settings",
+  "info": "Adjusts settings for music.",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_sysconf",
+   "explore_plugin_full",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "chat"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "chat",
+  "kind": "item",
+  "icon_rsc": "tex_chat",
+  "title_rsc": "msg_chat_setting",
+  "info_rsc": "msg_chat_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Chat Settings",
+  "info": "Adjusts settings for chat.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "console"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "console",
+  "kind": "item",
+  "icon_rsc": "tex_console",
+  "title_rsc": "msg_console_setting",
+  "info_rsc": "msg_console_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "System Settings",
+  "info": "Adjusts settings for this PS3\u2122 system.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "theme"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "theme",
+  "kind": "item",
+  "icon_rsc": "tex_thema",
+  "title_rsc": "msg_theme_settings",
+  "info_rsc": "msg_theme_settings_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Theme Settings",
+  "info": "Adjusts settings related to the appearance of the XMB\u2122 screen.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "date_time"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "date_time",
+  "kind": "item",
+  "icon_rsc": "tex_datetime",
+  "title_rsc": "msg_datetime_setting",
+  "info_rsc": "msg_datetime_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Date and Time Settings",
+  "info": "Adjusts date and time settings.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "power"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "power",
+  "kind": "item",
+  "icon_rsc": "tex_power",
+  "title_rsc": "msg_power_saving_setting",
+  "info_rsc": "msg_power_saving_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Power Save Settings",
+  "info": "Adjusts settings to reduce power usage by this system.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "device"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "device",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_pd",
+  "title_rsc": "msg_pd_setting",
+  "info_rsc": "msg_pd_setting_explanation",
+  "fo_lbl2_alpha": "0",
+  "item_type": "systop",
+  "child": "segment",
+  "ch_pos": "1",
+  "column": "category_sysconf.xml",
+  "title": "Accessory Settings",
+  "info": "Adjusts settings for accessories that are connected to this system.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_calibrate_motion_controller"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_calibrate_motion_controller",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_calibrate_motion_controller",
+  "info_rsc": "msg_calibrate_motion_controller_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Calibrate Motion Controller",
+  "info": "Calibrates the magnetic sensor of a motion controller. Use this setting when the motion controller does not control on-screen movement as expected.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_pad_assign"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_pad_assign",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_controller_assign2",
+  "info_rsc": "msg_controller_assign2_explanation",
+  "bar_action": "pad_assign",
+  "column": "category_sysconf.xml",
+  "title": "Reassign Controllers",
+  "info": "Change the number assigned to the controller that is currently in use.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_pad_vibration"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_pad_vibration",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_controller_vibration_function2",
+  "info_rsc": "msg_controller_vibration_function2_explanation",
+  "bar_action": "pad_vibration",
+  "column": "category_sysconf.xml",
+  "title": "Controller Vibration Function",
+  "info": "Sets whether or not to use the vibration function. This setting will be applied to all controllers that support the vibration function.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_bdremote_reg"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_bdremote_reg",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_bdremote_registration",
+  "info_rsc": "msg_bdremote_registration_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Register BD Remote Control",
+  "info": "Register a BD remote control for use with the PS3\u2122 system.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_bt_utility"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_bt_utility",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_bt_device_utility",
+  "info_rsc": "msg_bt_device_utility_explanation",
+  "bar_action": "bt_device_utility",
+  "column": "category_sysconf.xml",
+  "title": "Manage Bluetooth\u00ae Devices",
+  "info": "Register or manage Bluetooth\u00ae devices such as headsets, keyboards and mouse devices.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_camera"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_camera",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_camera_device_setting",
+  "info_rsc": "msg_camera_device_setting_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Camera Device Settings",
+  "info": "Tests the image from a camera that is connected to the system using a USB cable. You can adjust settings to reduce flickering for some cameras.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_upper",
+   "pd_audio_setting"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_upper",
+  "key": "pd_audio_setting",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_audio_device_setting",
+  "info_rsc": "msg_audio_device_setting_explanation",
+  "bar_action": "audio_setting",
+  "column": "category_sysconf.xml",
+  "title": "Audio Device Settings",
+  "info": "Sets the audio input and output devices for voice/video chat and other communication features.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_usbheadset",
+   "pd_usbhdset_setting"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_usbheadset",
+  "key": "pd_usbhdset_setting",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_sce_wireless_stereo_headset_setting",
+  "info_rsc": "msg_sce_wireless_stereo_headset_setting_explanation",
+  "bar_action": "usb_headset",
+  "column": "category_sysconf.xml",
+  "title": "Stereo Headset Audio Extension",
+  "info": "Sets whether or not to output all audio to the headset. To output only chat audio to the headset and output other audio to the speakers, set this option to [Off].",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_middle",
+   "pd_voice_changer"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_middle",
+  "key": "pd_voice_changer",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_voice_changer",
+  "info_rsc": "msg_voice_changer_explanation",
+  "bar_action": "voice_changer",
+  "column": "category_sysconf.xml",
+  "title": "Voice Changer",
+  "info": "You can change the voice that is input using an audio input device.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_middle",
+   "pd_keyboard_type"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_middle",
+  "key": "pd_keyboard_type",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keyboardtype",
+  "info_rsc": "msg_keyboardtype_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Keyboard Type",
+  "info": "Sets the type for a connected keyboard.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_kbim_hantai",
+   "pd_keyboard_input"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_kbim_hantai",
+  "key": "pd_keyboard_input",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keyboard_input_mode",
+  "info_rsc": "msg_keyboard_input_mode_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Keyboard Entry Method",
+  "info": "Sets the text entry method for a connected keyboard.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_kbim_kana",
+   "pd_keyboard_input"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_kbim_kana",
+  "key": "pd_keyboard_input",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keyboard_input_mode",
+  "info_rsc": "msg_keyboard_input_mode_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Keyboard Entry Method",
+  "info": "Sets the text entry method for a connected keyboard.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_kbim_kana",
+   "pd_keybind"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_kbim_kana",
+  "key": "pd_keybind",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keybind",
+  "info_rsc": "msg_keybind_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Key Binding",
+  "info": "\u304b\u306a\u6f22\u5b57\u5909\u63db\u65b9\u5f0f\u3092\u8a2d\u5b9a\u3057\u307e\u3059\u3002\u5916\u4ed8\u30ad\u30fc\u30dc\u30fc\u30c9\u3084\u753b\u9762\u30ad\u30fc\u30dc\u30fc\u30c9\u306b\u6709\u52b9\u306a\u8a2d\u5b9a\u3067\u3059\u3002",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_lower",
+   "pd_keyrepeat_start"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_lower",
+  "key": "pd_keyrepeat_start",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keyrepeat_starttime",
+  "info_rsc": "msg_keyrepeat_starttime_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Key Repeat Interval",
+  "info": "Sets the amount of time before a character is repeated when a key is held down. This setting is used only for a connected keyboard.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_lower",
+   "pd_keyrepeat_speed"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_lower",
+  "key": "pd_keyrepeat_speed",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_keyboard_speed",
+  "info_rsc": "msg_keyboard_speed_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Key Repeat Speed",
+  "info": "Sets the speed at which a character is repeated when a key is held down. This setting is used only for a connected keyboard.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_lower",
+   "pd_mouse_type"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_lower",
+  "key": "pd_mouse_type",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_mouse_type",
+  "info_rsc": "msg_mouse_type_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Mouse Type",
+  "info": "Sets the mouse type. Set this option based on which hand you use to operate the mouse.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "device",
+   "seg_device_fixed_lower",
+   "pd_pointer_speed"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_device_fixed_lower",
+  "key": "pd_pointer_speed",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_pointer_speed",
+  "info_rsc": "msg_pointer_speed_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Pointer Speed",
+  "info": "Sets the speed at which the mouse pointer moves. The mouse pointer is displayed in the Internet browser and in games and other software that support use of a mouse.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "print"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "print",
+  "kind": "item",
+  "icon_rsc": "tex_printer",
+  "title_rsc": "msg_printer_settings",
+  "info_rsc": "msg_printer_settings_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Printer Settings",
+  "info": "Adjusts settings for printers that are connected to this system.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "display"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "display",
+  "kind": "item",
+  "icon_rsc": "tex_display",
+  "title_rsc": "msg_display_setting",
+  "info_rsc": "msg_display_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Display Settings",
+  "info": "Adjusts settings for video output.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "sound"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "sound",
+  "kind": "item",
+  "icon_rsc": "tex_sound",
+  "title_rsc": "msg_sound_setting",
+  "info_rsc": "msg_sound_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Sound Settings",
+  "info": "Adjusts settings for audio output.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "security"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "security",
+  "kind": "item",
+  "icon_rsc": "tex_security",
+  "title_rsc": "msg_security_setting",
+  "info_rsc": "msg_security_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Security Settings",
+  "info": "Adjusts parental control settings.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "remote"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "remote",
+  "kind": "item",
+  "icon_rsc": "tex_remote",
+  "title_rsc": "msg_remoteplay_setting",
+  "info_rsc": "msg_remoteplay_setting_explanation",
+  "item_type": "systop",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Remote Play Settings",
+  "info": "Adjusts settings for remote play. Remote play enables you to use a device that supports remote play (such as a PS Vita or a PSP\u2122 system) to operate this system over a network.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "network"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "network",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_network",
+  "title_rsc": "msg_net_setting",
+  "info_rsc": "msg_net_setting_explanation",
+  "fo_lbl2_alpha": "0",
+  "item_type": "systop",
+  "child": "segment",
+  "ch_pos": "1",
+  "column": "category_sysconf.xml",
+  "title": "Network Settings",
+  "info": "Adjusts settings for the Internet connection.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "network",
+   "seg_network_fixed",
+   "net_netlist"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_network_fixed",
+  "key": "net_netlist",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_netlist_current",
+  "info_rsc": "msg_netlist_current_explanation",
+  "bar_action": "net_netlist",
+  "column": "category_sysconf.xml",
+  "title": "Settings and Connection Status List",
+  "info": "Displays current network settings and the Internet connection status.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "network",
+   "seg_network_fixed",
+   "net_internet"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_network_fixed",
+  "key": "net_internet",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_internet_connect",
+  "info_rsc": "msg_internet_connect_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Internet Connection",
+  "info": "Sets whether or not to connect this system to the Internet. Select this option if you want to temporarily disable the Internet connection.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "network",
+   "seg_network_fixed",
+   "net_internet_setting"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_network_fixed",
+  "key": "net_internet_setting",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_internet_connect_setting",
+  "info_rsc": "msg_internet_connect_setting_with_wlan_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Internet Connection Settings",
+  "info": "Sets the method for connecting the system to the Internet. Select this option to connect to a wireless LAN or to change the settings.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "network",
+   "seg_network_fixed",
+   "net_internet_test"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_network_fixed",
+  "key": "net_internet_test",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_internet_connect_test",
+  "info_rsc": "msg_internet_connect_test_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Internet Connection Test",
+  "info": "Tests the Internet connection and displays the results.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "network",
+   "seg_network_dlnaconf",
+   "net_media_server"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_network_dlnaconf",
+  "key": "net_media_server",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_mediaserver_connection",
+  "info_rsc": "msg_mediaserver_connection_explanation",
+  "bar_action": "none",
+  "column": "category_sysconf.xml",
+  "title": "Media Server Connection",
+  "info": "Sets whether or not to connect to media servers.",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "console_qa"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_fixed_items",
+  "key": "console_qa",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "tex_update",
+  "title_rsc": "msg_tool_debug_settings",
+  "fo_lbl2_alpha": "0",
+  "item_type": "systop",
+  "child": "segment",
+  "ch_pos": "1",
+  "column": "category_sysconf.xml",
+  "title": "\u2605 Debug Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_fixed_items",
+   "console_qa",
+   "seg_console_qa_fixed",
+   "qa_fake_freespace"
+  ],
+  "file": "category_sysconf.xml",
+  "view": "seg_console_qa_fixed",
+  "key": "qa_fake_freespace",
+  "kind": "item",
+  "icon_rsc": "tex_sett",
+  "title_rsc": "msg_tool_fake_free_space",
+  "bar_action": "qa_fake_free_space",
+  "column": "category_sysconf.xml",
+  "title": "Fake Free Space",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "update"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "update",
+  "kind": "item",
+  "icon_rsc": "tex_update",
+  "title_rsc": "msg_update",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "System Update",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "edy"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "edy",
+  "kind": "item",
+  "icon_rsc": "tex_edyviewer",
+  "title_rsc": "msg_edyviewer",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Edy Viewer",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "game"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "game",
+  "kind": "item",
+  "icon_rsc": "tex_game",
+  "title_rsc": "msg_game_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Game Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_game",
+   "explore_category_sysconf",
+   "explore_plugin_full",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "bd_dvd"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "bd_dvd",
+  "kind": "item",
+  "icon_rsc": "tex_bddvd",
+  "title_rsc": "msg_video_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Video Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "music"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "music",
+  "kind": "item",
+  "icon_rsc": "tex_music",
+  "title_rsc": "msg_music_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Music Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_sysconf",
+   "explore_plugin_full",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "chat"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "chat",
+  "kind": "item",
+  "icon_rsc": "tex_chat",
+  "title_rsc": "msg_chat_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Chat Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "console"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "console",
+  "kind": "item",
+  "icon_rsc": "tex_console",
+  "title_rsc": "msg_console_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "System Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "theme"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "theme",
+  "kind": "item",
+  "icon_rsc": "tex_thema",
+  "title_rsc": "msg_theme_settings",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Theme Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "date_time"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "date_time",
+  "kind": "item",
+  "icon_rsc": "tex_datetime",
+  "title_rsc": "msg_datetime_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Date and Time Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "power"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "power",
+  "kind": "item",
+  "icon_rsc": "tex_power",
+  "title_rsc": "msg_power_saving_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Power Save Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "device"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "device",
+  "kind": "item",
+  "icon_rsc": "tex_pd",
+  "title_rsc": "msg_pd_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Accessory Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "print"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "print",
+  "kind": "item",
+  "icon_rsc": "tex_printer",
+  "title_rsc": "msg_printer_settings",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Printer Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "display"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "display",
+  "kind": "item",
+  "icon_rsc": "tex_display",
+  "title_rsc": "msg_display_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Display Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "sound"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "sound",
+  "kind": "item",
+  "icon_rsc": "tex_sound",
+  "title_rsc": "msg_sound_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Sound Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "security"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "security",
+  "kind": "item",
+  "icon_rsc": "tex_security",
+  "title_rsc": "msg_security_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Security Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "remote"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "remote",
+  "kind": "item",
+  "icon_rsc": "tex_remote",
+  "title_rsc": "msg_remoteplay_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Remote Play Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "network"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "network",
+  "kind": "item",
+  "icon_rsc": "tex_network",
+  "title_rsc": "msg_net_setting",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "Network Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_sysconf",
+   "xmb_ingame"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "console_qa"
+  ],
+  "file": "category_sysconf_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "console_qa",
+  "kind": "item",
+  "icon_rsc": "tex_update",
+  "title_rsc": "msg_tool_debug_settings",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_sysconf_shop.xml",
+  "title": "\u2605 Debug Settings",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "46x46"
+  ],
+  "icon_rcos": [
+   "autodownload_plugin",
+   "explore_category_sysconf"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_tv.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "2",
+  "custom_priority": "tv=-80",
+  "column": "category_tv.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_tv.xml",
+  "view": "seg_gameexit&type=tv",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_tv.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_poweroff",
+   "poweroff"
+  ],
+  "file": "category_user.xml",
+  "view": "seg_poweroff",
+  "key": "poweroff",
+  "kind": "item",
+  "column": "category_user.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_poweroff",
+   "poweroff"
+  ],
+  "file": "category_user_login.xml",
+  "view": "seg_poweroff",
+  "key": "poweroff",
+  "kind": "item",
+  "column": "category_user_login.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "poweroff"
+  ],
+  "file": "category_user_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "poweroff",
+  "kind": "item",
+  "icon_rsc": "tex_power_off",
+  "icon_notation": "WNT_XmbItemPowerOff",
+  "title_rsc": "msg_power_off_console2",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_user_shop.xml",
+  "title": "Turn Off System",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_user"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_fixed_items",
+   "create_user"
+  ],
+  "file": "category_user_shop.xml",
+  "view": "seg_fixed_items",
+  "key": "create_user",
+  "kind": "item",
+  "icon_rsc": "item_tex_NewUser",
+  "icon_notation": "WNT_XmbItemUser",
+  "title_rsc": "msg_new_user_create",
+  "module_name": "explore_plugin",
+  "module_action": "NotifyErrorNoExecute",
+  "bar_action": "none",
+  "lbl_half": "1",
+  "column": "category_user_shop.xml",
+  "title": "Create New User",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "176x176"
+  ],
+  "icon_rcos": [
+   "explore_category_user",
+   "explore_plugin_full"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_bddata_mgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_bddata_mgmt",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "6",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_bddata_mgmt",
+   "bddatamgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "seg_bddatamgmt",
+  "key": "bddatamgmt",
+  "kind": "item",
+  "mode": "mgmt",
+  "genre": "BdData",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_scan"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_dlna_scan",
+  "kind": "folder",
+  "predicate": "isdlna",
+  "focus_priority": "5",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_dlna_scan",
+   "scan"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_dlna_scan",
+  "key": "scan",
+  "kind": "item",
+  "icon_rsc": "item_tex_dlna_scan",
+  "icon_notation": "WNT_XmbItemMediaServerSearch",
+  "title_rsc": "msg_scan_mediaserver",
+  "module_name": "dlna_plugin",
+  "module_action": "dlna_scan",
+  "bar_action": "hide",
+  "column": "category_video.xml",
+  "title": "Search for Media Servers",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_photo",
+   "explore_category_video"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_editingvideo_mgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_editingvideo_mgmt",
+  "kind": "folder",
+  "predicate": "videoedit",
+  "focus_priority": "4",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_editingvideo_mgmt",
+   "mgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "seg_editingvideo_mgmt",
+  "key": "mgmt",
+  "kind": "item",
+  "mode": "editingvideomgmt",
+  "type": "video",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_video.xml",
+  "view": "seg_gameexit&type=video",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "3",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "2",
+  "custom_priority": "video=-80",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_device"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_dlna_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "1",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_bdmav_device"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_bdmav_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-50",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_avchd_device"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_avchd_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-49",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dvdv_device"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_dvdv_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-48",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_data_device"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_data_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-47",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_install"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_hdd_install",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-46",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_contents"
+  ],
+  "file": "category_video.xml",
+  "view": "root",
+  "key": "seg_hdd_contents",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "0",
+  "column": "category_video.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_bddata_mgmt"
+  ],
+  "file": "category_video_bdponly.xml",
+  "view": "root",
+  "key": "seg_bddata_mgmt",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "6",
+  "column": "category_video_bdponly.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_bddata_mgmt",
+   "bddatamgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "seg_bddatamgmt",
+  "key": "bddatamgmt",
+  "kind": "item",
+  "mode": "mgmt",
+  "genre": "BdData",
+  "column": "category_video_bdponly.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_bdmav_device"
+  ],
+  "file": "category_video_bdponly.xml",
+  "view": "root",
+  "key": "seg_bdmav_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-50",
+  "column": "category_video_bdponly.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_avchd_device"
+  ],
+  "file": "category_video_bdponly.xml",
+  "view": "root",
+  "key": "seg_avchd_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-49",
+  "column": "category_video_bdponly.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dvdv_device"
+  ],
+  "file": "category_video_bdponly.xml",
+  "view": "root",
+  "key": "seg_dvdv_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_detect": "enable",
+  "focus_priority": "-48",
+  "column": "category_video_bdponly.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_scan"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_dlna_scan",
+  "kind": "folder",
+  "predicate": "isdlna",
+  "focus_priority": "5",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_dlna_scan",
+   "scan"
+  ],
+  "file": "category_photo.xml",
+  "view": "seg_dlna_scan",
+  "key": "scan",
+  "kind": "item",
+  "icon_rsc": "item_tex_dlna_scan",
+  "icon_notation": "WNT_XmbItemMediaServerSearch",
+  "title_rsc": "msg_scan_mediaserver",
+  "module_name": "dlna_plugin",
+  "module_action": "dlna_scan",
+  "bar_action": "hide",
+  "column": "category_video_bdu.xml",
+  "title": "Search for Media Servers",
+  "info": "",
+  "icon_sizes": [
+   "128x128"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_photo",
+   "explore_category_video"
+  ]
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_editingvideo_mgmt"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_editingvideo_mgmt",
+  "kind": "folder",
+  "predicate": "videoedit",
+  "focus_priority": "4",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_editingvideo_mgmt",
+   "mgmt"
+  ],
+  "file": "category_video.xml",
+  "view": "seg_editingvideo_mgmt",
+  "key": "mgmt",
+  "kind": "item",
+  "mode": "editingvideomgmt",
+  "type": "video",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_gameexit"
+  ],
+  "file": "path=category_video.xml",
+  "view": "seg_gameexit&type=video",
+  "key": "seg_gameexit",
+  "kind": "missing",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "gameDir"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "gameDir",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "3",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_welcome"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_welcome",
+  "kind": "folder",
+  "predicate": "welcome",
+  "focus_priority": "2",
+  "custom_priority": "video=-80",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_dlna_device"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_dlna_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "1",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_data_device"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_data_device",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-47",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_install"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_hdd_install",
+  "kind": "folder",
+  "predicate": null,
+  "focus_priority": "-46",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_hdd_contents"
+  ],
+  "file": "category_video_bdu.xml",
+  "view": "root",
+  "key": "seg_hdd_contents",
+  "kind": "folder",
+  "predicate": "ex",
+  "focus_priority": "0",
+  "column": "category_video_bdu.xml",
+  "title": "",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_widget_control",
+   "widget_control"
+  ],
+  "file": "category_widget.xml",
+  "view": "seg_widget_control",
+  "key": "widget_control",
+  "kind": "item",
+  "info": "",
+  "column": "category_widget.xml",
+  "title": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ },
+ {
+  "depth": 0,
+  "path": [
+   "seg_rss_key"
+  ],
+  "file": "category_widget.xml",
+  "view": "root",
+  "key": "seg_rss_key",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "item_tex_ms_icon",
+  "title": "",
+  "column": "category_widget.xml",
+  "info": "",
+  "icon_sizes": [
+   "128x128",
+   "146x146"
+  ],
+  "icon_rcos": [
+   "explore_category_music",
+   "explore_category_photo",
+   "explore_category_video",
+   "explore_plugin_full",
+   "explore_plugin_game"
+  ]
+ },
+ {
+  "depth": 1,
+  "path": [
+   "seg_rss_key",
+   "site_rss_2"
+  ],
+  "file": "category_widget.xml",
+  "view": "sites_rss",
+  "key": "site_rss_2",
+  "kind": "folder",
+  "predicate": null,
+  "icon_rsc": "dummy",
+  "icon_notation": "WNT_XmbItemBrowser",
+  "title": "",
+  "column": "category_widget.xml",
+  "info": "",
+  "icon_sizes": [],
+  "icon_rcos": []
+ }
+]

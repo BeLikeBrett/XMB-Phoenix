@@ -34,6 +34,7 @@ module;
 
 module openxmb.app;
 import :choice_overlay;
+import :main_menu; // the column's measured geometry, shared with the option list
 
 import dreamrender;
 import glm;
@@ -105,19 +106,42 @@ bool choice_overlay::select_relative(action dir) {
     return true;
 }
 
-void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) {
-    (void)xmb;
+/*
+ * The list's first row is centred on the setting row's own centre line — it
+ * takes the place of the value rather than opening underneath it.
+ *
+ * Measured on the console's own frame (`31-optionlist-open.png`, the *PS -
+ * Upscaler* list): the first option's centre solves to 0.4668 H against 0.4667 H
+ * for the row's icon, i.e. the same line to within a pixel at 1080p.
+ *
+ * The capture cannot distinguish this from "the *selected* option lands on the
+ * row line", because the setting's value there was the list's first option. This
+ * takes the simpler reading; a capture of a setting sitting on a later option
+ * would settle it.
+ */
+float choice_overlay::list_top() {
+    return row_center_y(0.0f);
+}
 
-    // Sidebar gradient that adapts to the current theme colour (slightly lighter/darker)
-    glm::vec3 base = utils::xmb_resolve_theme_colour(std::chrono::system_clock::now()).shaded_colour;
-    glm::vec4 leftCol  = glm::vec4(glm::clamp(base*1.10f, 0.0f, 1.0f), 1.0f);
-    glm::vec4 rightCol = glm::vec4(glm::clamp(base*0.35f, 0.0f, 1.0f), 0.0f);
-    renderer.draw_quad(std::array{
-        dreamrender::simple_renderer::vertex_data{{0.65f, 0.0f}, leftCol,  {0.0f, 0.0f}},
-        dreamrender::simple_renderer::vertex_data{{0.65f, 1.0f}, leftCol,  {0.0f, 1.0f}},
-        dreamrender::simple_renderer::vertex_data{{0.90f, 0.0f}, rightCol, {1.0f, 0.0f}},
-        dreamrender::simple_renderer::vertex_data{{0.90f, 1.0f}, rightCol, {1.0f, 1.0f}},
-    }, dreamrender::simple_renderer::params{});
+unsigned int choice_overlay::visible_rows() {
+    /* A list has the room between its first row and the button prompts. That
+     * bound is ours: §7.3c fixes the pitch and the column but never filmed a
+     * list long enough to need scrolling. */
+    const float span = button_row_y - option_row_pitch - list_top();
+    const auto rows = static_cast<int>(span/option_row_pitch) + 1;
+    return static_cast<unsigned int>(std::max(1, rows));
+}
+
+void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) {
+    if(choices.empty()) {
+        return;
+    }
+
+    /* Frost what is behind the plate. Asked for every frame the list is drawn,
+     * so it ends the moment the list does — see shell::request_blur_region. */
+    if(xmb != nullptr) {
+        xmb->request_blur_region({option_panel_x, 0.0f, 1.0f - option_panel_x, 1.0f});
+    }
 
     auto now = std::chrono::system_clock::now();
     double selected = selection_index;
@@ -128,39 +152,58 @@ void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xm
         selected = last_selection_index + (selected - last_selection_index) * p;
     }
 
-    const bool compact = choices.size() > 8;
-    const double base_size = compact ? 0.058 : 0.070;
-    const double item_height = compact ? 0.046 : 0.058;
-    constexpr glm::vec2 base_pos = {0.675f, 0.425f};
+    const unsigned int visible = std::min<unsigned int>(visible_rows(),
+        static_cast<unsigned int>(choices.size()));
+    if(selection_index < first_visible) {
+        first_visible = selection_index;
+    } else if(selection_index >= first_visible + visible) {
+        first_visible = selection_index - visible + 1;
+    }
+    if(first_visible + visible > choices.size()) {
+        first_visible = static_cast<unsigned int>(choices.size()) - visible;
+    }
 
-    double offsetY = -selected*item_height;
+    /*
+     * The panel the list sits on: the right-hand band of the screen, full
+     * height, with a hairline down its left edge. Drawn first so every label
+     * lands on top of it. See option_panel_* in main_menu.cppm for the source.
+     */
+    renderer.draw_rect({option_panel_x, 0.0f}, {1.0f - option_panel_x, 1.0f},
+        option_panel_colour);
+    renderer.draw_rect({option_panel_x, 0.0f}, {option_panel_edge_w, 1.0f},
+        option_panel_edge_colour);
 
-    for(size_t i=0; i<choices.size(); i++) {
-        double focus = 1.0 - std::clamp(std::abs(static_cast<double>(i) - selected), 0.0, 1.0);
+    const float top = list_top();
+    const float scale = text_scale(option_label_size);
+    /* draw_text's y is the cap top, so a row's text sits half a cap height
+     * above its centre line -- the same correction the column's labels make. */
+    const float cap_offset = cap_height*option_label_size/2.0f;
+
+    for(unsigned int i = first_visible; i < first_visible + visible; i++) {
+        const double d = std::abs(static_cast<double>(i) - selected);
+        double focus = 1.0 - std::clamp(d, 0.0, 1.0);
         focus = focus * focus * (3.0 - 2.0 * focus);
 
-        double size = base_size * glm::mix(0.74, 1.0, focus);
-        float alpha = static_cast<float>(glm::mix(0.58, 1.0, focus));
+        const float y = top + option_row_pitch*static_cast<float>(i - first_visible);
+        const float alpha = static_cast<float>(glm::mix<double>(option_alpha, 1.0, focus));
 
-        // Optional colour swatch square
-        float y = base_pos.y + offsetY + item_height*i;
+        // Optional colour swatch square, to the left of the option's label.
         if(i < swatches.size()) {
-            glm::vec3 c = swatches[i];
-            float sq = size*0.6f; // square size relative to text size
-            glm::vec2 swatch_pos{base_pos.x - 0.032f/static_cast<float>(renderer.aspect_ratio), y - sq/2.0f};
-            glm::vec2 swatch_size{sq/static_cast<float>(renderer.aspect_ratio), sq};
-            renderer.draw_rect(swatch_pos - glm::vec2{0.0015f, 0.0015f}, swatch_size + glm::vec2{0.003f, 0.003f}, glm::vec4(0.0f, 0.0f, 0.0f, 0.34f));
-            renderer.draw_rect(swatch_pos, swatch_size, glm::vec4(c, alpha));
+            const float sq = option_label_size*cap_height;
+            const glm::vec2 pos{option_column_x - (sq + option_label_size*0.4f)/static_cast<float>(renderer.aspect_ratio),
+                                y - sq/2.0f};
+            const glm::vec2 size{sq/static_cast<float>(renderer.aspect_ratio), sq};
+            renderer.draw_rect(pos - glm::vec2{0.0015f, 0.0015f}, size + glm::vec2{0.003f, 0.003f},
+                glm::vec4(0.0f, 0.0f, 0.0f, 0.34f));
+            renderer.draw_rect(pos, size, glm::vec4(swatches[i], alpha));
         }
+
         const std::string& entry = choices[i];
         if(focus > 0.02) {
-            float px = 1.2f / static_cast<float>(renderer.frame_size.width);
-            float py = 1.2f / static_cast<float>(renderer.frame_size.height);
-            glm::vec4 glow(1.0f, 1.0f, 1.0f, static_cast<float>(0.12 * focus));
-            renderer.draw_text(entry, base_pos.x + px, y + py, size, glow, false, true);
-            renderer.draw_text(entry, base_pos.x - px, y - py, size, glow * 0.65f, false, true);
+            draw_glowing_text(renderer, entry, option_column_x, y - cap_offset, scale,
+                static_cast<float>(focus));
         }
-        renderer.draw_text(entry, base_pos.x, y, size, glm::vec4(1, 1, 1, alpha), false, true);
+        renderer.draw_text(entry, option_column_x, y - cap_offset, scale, glm::vec4(1, 1, 1, alpha));
     }
 }
 

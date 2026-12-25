@@ -314,17 +314,29 @@ set(XMS_SOURCES
   src/app/components/choice_overlay.cpp
   src/app/components/main_menu.cpp
   src/app/components/message_overlay.cpp
+  src/app/components/comment_view.cpp
+  src/app/components/notification.cpp
+  src/app/components/friend_profile.cpp
+  src/app/components/message_view.cpp
   src/app/components/news_display.cpp
+  src/app/components/osk_overlay.cpp
   src/app/components/progress_overlay.cpp
   src/app/components/startup_overlay.cpp
   src/app/layers/blur_layer.cpp
   src/menu/applications_menu.cpp
   src/menu/files_menu.cpp
+  src/menu/friends_menu.cpp
+  src/menu/message_box_menu.cpp
   src/menu/games_menu.cpp
+  src/menu/psn_menu.cpp
   src/menu/settings_menu.cpp
   src/menu/users_menu.cpp
   src/render/shaders.cpp
   src/config.cpp
+  src/friends.cpp
+  src/friends_socket.cpp
+  src/messages.cpp
+  src/messages_socket.cpp
   src/layout.cpp
   src/library.cpp
   src/session.cpp
@@ -339,19 +351,29 @@ set(XMS_MODULE_SOURCES
   src/app/components/choice_overlay.cppm
   src/app/components/main_menu.cppm
   src/app/components/message_overlay.cppm
+  src/app/components/comment_view.cppm
+  src/app/components/notification.cppm
+  src/app/components/friend_profile.cppm
+  src/app/components/message_view.cppm
   src/app/components/news_display.cppm
+  src/app/components/osk_overlay.cppm
   src/app/components/progress_overlay.cppm
   src/app/components/startup_overlay.cppm
   src/app/layers/blur_layer.cppm
   src/config.cppm
   src/constants.cppm
+  src/friends.cppm
+  src/messages.cppm
   src/layout.cppm
   src/library.cppm
   src/session.cppm
   src/menu/applications_menu.cppm
   src/menu/base.cppm
   src/menu/files_menu.cppm
+  src/menu/friends_menu.cppm
+  src/menu/message_box_menu.cppm
   src/menu/games_menu.cppm
+  src/menu/psn_menu.cppm
   src/menu/settings_menu.cppm
   src/menu/users_menu.cppm
   src/menu/utils.cppm
@@ -366,6 +388,7 @@ set(XMS_MODULE_SOURCES
   src/render/components/original_particles.cppm
   src/render/ps3_spline.cppm
   src/render/components/spline_renderer.cppm
+  src/render/components/video_background.cppm
   src/utils.cppm
 )
 list(APPEND XMS_MODULE_SOURCES src/debug.cppm)
@@ -408,6 +431,7 @@ set(XMS_SHADERS
   shaders/original_particles.vert
   shaders/original_particles.frag
   shaders/spline_bg.frag
+  shaders/video_bg.frag
   shaders/spline_wave.vert
   shaders/spline_wave.frag
   shaders/spline_particles.vert
@@ -542,6 +566,14 @@ set(OPENXMB_ICON_ASSET_MAP
   settings300.png icon_settings_controller-analog-stick.png
   settings300.png icon_settings_show-fps.png
   settings300.png icon_settings_show-mem.png
+  # icon_settings_generic is the plain wrench every *leaf* settings row carries
+  # on the console; icon_settings_sound is Sound Settings' own wrench+speaker.
+  # Both come from firmware when it is present (scripts/fetch-ps3-assets.sh);
+  # these are the placeholders for a build without it.
+  settings300.png icon_settings_generic.png
+  settings300.png icon_settings_sound.png
+  network300.png  icon_network_browser.png
+  network300.png  icon_network_search.png
   game300.png     icon_category_game.png
   game300.png     icon_category_application.png
   network300.png  icon_category_network.png
@@ -670,6 +702,8 @@ if(UNIX)
     openxmb_install_file_if_exists("${CMAKE_CURRENT_SOURCE_DIR}/layout.json" "${OPENXMB_SHELL_INSTALL_DIR}")
     openxmb_install_file_if_exists("${_snd_dir}/NSE.startup.ogg" "${OPENXMB_SHELL_INSTALL_DIR}/sounds" RENAME startup.ogg)
     openxmb_install_file_if_exists("${_snd_dir}/NSE.startup.GameBoot.wav" "${OPENXMB_SHELL_INSTALL_DIR}/sounds" RENAME startup.wav)
+    # Background ambience, gitignored (see .gitignore); absent is fine.
+    openxmb_install_file_if_exists("${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/background.flac" "${OPENXMB_SHELL_INSTALL_DIR}/sounds")
     # Category icons mapping (use existing as placeholders where needed)
     set(_icon_src_dir "${CMAKE_CURRENT_SOURCE_DIR}/interfaceFX/GraphicsServer/HomeMenu")
     list(LENGTH OPENXMB_ICON_ASSET_MAP _icon_map_len)
@@ -740,6 +774,11 @@ if(UNIX)
     endforeach()
     openxmb_configure_copy_if_exists("${_snd_dir}/NSE.startup.ogg" "${_dev_shell_dir}/sounds/startup.ogg")
     openxmb_configure_copy_if_exists("${_snd_dir}/NSE.startup.GameBoot.wav" "${_dev_shell_dir}/sounds/startup.wav")
+    # Background ambience, gitignored (see .gitignore); absent is fine.
+    openxmb_configure_copy_if_exists(
+      "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/background.flac"
+      "${_dev_shell_dir}/sounds/background.flac"
+    )
     # Icons (map available HomeMenu and settings placeholders)
     foreach(_icon_index RANGE 0 ${_icon_map_last} 2)
       math(EXPR _icon_name_index "${_icon_index} + 1")

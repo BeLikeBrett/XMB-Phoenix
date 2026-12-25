@@ -34,6 +34,7 @@ module;
 #include <version>
 
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -58,7 +59,10 @@ export namespace config
                 original, wave, color, image,
                 /* The PS3's own background: per-month gradient plus the spline
                  * wave. See src/render/ps3_spline.cppm. */
-                spline
+                spline,
+                /* The console's background played back from a recording of it.
+                 * See src/render/components/video_background.cppm. */
+                video
             };
 
 #if __linux__
@@ -100,17 +104,47 @@ export namespace config
             double                          maxFPS = 60;
             std::chrono::duration<double>   frameTime = std::chrono::duration<double>(std::chrono::seconds(1))/maxFPS;
 
+            /* The *ambient* background blur, the one the user chooses. It is
+             * deliberately not the whole story: opening a settings submenu
+             * blurs regardless, and turning this off must never take that away
+             * (Brett, 2026-08-15). See main_menu::render. */
+            bool backgroundBlur = false;
+            /* "borderless" (SDL's FULLSCREEN_DESKTOP) is what this shell has
+             * always done when told to go fullscreen; "on" is real
+             * mode-setting fullscreen; "off" is a plain window. */
+            std::string fullscreenMode = "borderless";
+            /* Ingame mode draws the shell over a transparent surface. It was a
+             * debug toggle with no persistence; it is a setting now. */
+            bool ingameMode = false;
             bool showFPS    = false;
             bool showMemory = false;
-            bool iconGlassRefraction = false;
+            /* On by default (Brett, 2026-08-15). It is what gives the flat
+             * icon art its moulded, lit look -- see image_renderer.glass.frag.
+             * It was off because the effect used to be a radial blur that made
+             * icons worse, and because the glass path aliased its descriptors
+             * and drew every icon as the same texture. Both are fixed. */
+            bool iconGlassRefraction = true;
 
             std::filesystem::path   fontPath;
             background_type			backgroundType = background_type::spline;
             /* "monthly" follows current firmware, whose gradient changes with
              * the month; "original" is the dark launch-era background. */
-            std::string             splineGradientStyle = "monthly";
+            std::string             splineGradientStyle = "classic";
             glm::vec3               backgroundColor{};
             std::filesystem::path   backgroundImage;
+            /* Read once at startup, when background-type is "video". */
+            std::filesystem::path   backgroundVideo;
+            /* Where the recording belongs on screen, as x, y, width, height in
+             * screen fractions. The captures are a crop of the console's frame
+             * rather than a whole one, so stretching them over the screen
+             * magnifies the wave; this puts the crop back where it came from.
+             * {0,0,1,1} fills the screen. See docs/RESEARCH.md §9. */
+            glm::vec4               backgroundVideoRect{0.0f, 0.0f, 1.0f, 1.0f};
+            /* Contrast-adaptive sharpening applied to the recording at draw
+             * time, 0 (off) to 1. The shell shows the file's pixels exactly, so
+             * anything soft is soft in the file; sharpening here costs no
+             * encode generation and can be retuned live. */
+            float                   backgroundVideoSharpness = 0.0f;
             glm::vec3               waveColor{};
             std::string             dateTimeFormat = constants::fallback_datetime_format;
             double                  dateTimeOffset = 0.0;
@@ -137,6 +171,59 @@ export namespace config
             bool hideLogin1Options = false;
             bool hidePowerOptions = false;
             bool autostart = false;
+            /* The console's background ambience, looping under the shell.
+             * Needs sounds/background.flac in the asset directory; without it
+             * this does nothing. */
+            bool backgroundMusic = true;
+
+            /*
+             * **Notification Messages** — the console's own setting, split three
+             * ways (docs/NOTIFICATIONS.md §5.5).
+             *
+             * The PS3 has one row, `msg_notification_message`, reading *"Sets
+             * whether or not to notify when Friends are online or when a message
+             * has been received from a Friend"* — one switch over both triggers.
+             * Brett wanted them separately switchable (2026-08-20), so this is
+             * one row per trigger under a submenu of the console's name. A
+             * **deliberate divergence**, and the only one on this screen: the
+             * wording, the ordering and the `Do Not Display | Display` pair are
+             * all the console's.
+             *
+             * All three default to on, which is the console's default.
+             */
+            bool notifyFriendOnline = true;
+            bool notifyFriendOffline = true;
+            bool notifyMessage = true;
+
+            /* Where the Friends column gets its Friends.
+             *
+             * "stub" is the fixed cast — no account, no network — and it is the
+             * default on purpose: the Discord path automates a user account,
+             * which violates Discord's ToS (docs/FRIENDS.md §2.0), so it is
+             * something you turn on rather than something you get.
+             *
+             * "sidecar" talks to tools/discord-friends over a Unix socket. An
+             * empty path means the default,
+             * $XDG_RUNTIME_DIR/openxmb/discord-friends.sock. */
+            std::string             friendsProvider = "stub";
+            std::filesystem::path   friendsSocket;
+
+            /*
+             * The console's **Auto Sign-In** switch, which lives under Account
+             * Management (docs/FRIENDS.md §1.1) and answers one question: does
+             * the account come up by itself, or do you sign in by hand?
+             *
+             * It is a *launch-time* setting, and the thing it governs runs in
+             * another process — the sidecar signs itself in when it starts, or
+             * waits for this column to ask. So the shell owns the value and the
+             * sidecar reads this file at startup; toggling it here changes what
+             * happens next time, never what is happening now. See
+             * docs/DISCORD-CLIENT.md §4.
+             *
+             * Defaults on, which is what the sidecar did before the switch
+             * existed.
+             */
+            bool                    friendsAutoSignIn = true;
 
             bool controllerRumble = true;
             bool controllerAnalogStick = true;
@@ -172,6 +259,9 @@ export namespace config
             void setDateTimeOffset(double offset);
             void setLanguage(const std::string& lang);
             void setVSync(bool enabled);
+            void setBackgroundBlur(bool blur);
+            void setFullscreenMode(const std::string& mode);
+            void setIngameMode(bool ingame);
             void setShowFPS(bool show);
             void setShowMemory(bool show);
             void setIconGlassRefraction(bool enabled);
@@ -182,6 +272,12 @@ export namespace config
             void setHideLogin1Options(bool hide);
             void setHidePowerOptions(bool hide);
             void setAutostart(bool enabled);
+            void setBackgroundMusic(bool enabled);
+            void setNotifyFriendOnline(bool enabled);
+            void setNotifyFriendOffline(bool enabled);
+            void setNotifyMessage(bool enabled);
+            void setFriendsAutoSignIn(bool enabled);
+            void setBackgroundVideoSharpness(float sharpness);
 
             void excludeApplication(const std::string& application, bool exclude = true);
         private:

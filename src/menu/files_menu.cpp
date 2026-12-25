@@ -749,8 +749,6 @@ namespace menu {
         if(!v.empty()) {
             return;
         }
-        v.emplace_back(action::none, "");
-        v.emplace_back(action::none, "");
         v.emplace_back(action::options, "Options"_());
         v.emplace_back(action::extra, "Sort and Filter"_());
     }

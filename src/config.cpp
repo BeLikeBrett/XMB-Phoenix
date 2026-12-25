@@ -33,6 +33,7 @@ module;
 #include <format>
 #include <system_error>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 #include <cstdlib>
@@ -252,6 +253,7 @@ namespace
         ensure_object(config, "shell");
         ensure_object(config, "controller");
         ensure_object(config, "render");
+        ensure_object(config, "sound");
 
         auto& shell = config["shell"];
         auto& controller = config["controller"];
@@ -420,6 +422,21 @@ void config::load_from_json() {
             if (shell.contains("background-image")) {
                 setBackgroundImage(expand_user_path(shell["background-image"].get<std::string>()).string());
             }
+            if (shell.contains("background-video")) {
+                backgroundVideo = expand_user_path(shell["background-video"].get<std::string>());
+            }
+            if (shell.contains("background-video-sharpness")) {
+                setBackgroundVideoSharpness(shell["background-video-sharpness"].get<float>());
+            }
+            if (shell.contains("background-video-rect")) {
+                auto rect = shell["background-video-rect"];
+                if (rect.is_array() && rect.size() == 4) {
+                    backgroundVideoRect = glm::vec4(rect[0].get<float>(), rect[1].get<float>(),
+                                                    rect[2].get<float>(), rect[3].get<float>());
+                } else {
+                    spdlog::error("Ignoring background-video-rect: expected [x, y, width, height]");
+                }
+            }
             
             if (shell.contains("font-path")) {
                 setFontPath(expand_user_path(shell["font-path"].get<std::string>()).string());
@@ -455,7 +472,10 @@ void config::load_from_json() {
             }
             if (shell.contains("spline-gradient-style")) {
                 std::string g = shell["spline-gradient-style"].get<std::string>();
-                splineGradientStyle = (g == "original") ? "original" : "monthly";
+                /* Classic is the only look the fork ships now (Brett,
+                 * 2026-08-12); the others are kept parseable so an old config
+                 * still loads rather than being rejected. */
+                splineGradientStyle = (g == "monthly" || g == "original") ? g : "classic";
             }
             if (shell.contains("theme-custom-colour")) {
                 setThemeCustomColour(shell["theme-custom-colour"].get<std::string>());
@@ -513,9 +533,37 @@ void config::load_from_json() {
         }
         
         // Load controller settings
+        if (config.contains("sound")) {
+            auto& sound = config["sound"];
+            if (sound.contains("background-music")) {
+                setBackgroundMusic(sound["background-music"].get<bool>());
+            }
+        }
+
+        if (config.contains("notifications")) {
+            auto& n = config["notifications"];
+            if (n.contains("friend-online"))  { setNotifyFriendOnline(n["friend-online"].get<bool>()); }
+            if (n.contains("friend-offline")) { setNotifyFriendOffline(n["friend-offline"].get<bool>()); }
+            if (n.contains("message"))        { setNotifyMessage(n["message"].get<bool>()); }
+        }
+
+        if (config.contains("friends")) {
+            auto& friends = config["friends"];
+
+            if (friends.contains("provider")) {
+                friendsProvider = friends["provider"].get<std::string>();
+            }
+            if (friends.contains("socket")) {
+                friendsSocket = expand_user_path(friends["socket"].get<std::string>());
+            }
+            if (friends.contains("auto-signin")) {
+                friendsAutoSignIn = friends["auto-signin"].get<bool>();
+            }
+        }
+
         if (config.contains("controller")) {
             auto& controller = config["controller"];
-            
+
             if (controller.contains("rumble")) {
                 setControllerRumble(controller["rumble"].get<bool>());
             }
@@ -561,6 +609,18 @@ void config::load_from_json() {
                 setVSync(render["vsync"].get<bool>());
             }
             
+            if (render.contains("fullscreen-mode")) {
+                setFullscreenMode(render["fullscreen-mode"].get<std::string>());
+            }
+
+            if (render.contains("ingame-mode")) {
+                setIngameMode(render["ingame-mode"].get<bool>());
+            }
+
+            if (render.contains("background-blur")) {
+                setBackgroundBlur(render["background-blur"].get<bool>());
+            }
+
             if (render.contains("show-fps")) {
                 setShowFPS(render["show-fps"].get<bool>());
             }
@@ -615,11 +675,16 @@ void config::save_to_json() {
             case background_type::color: config["shell"]["background-type"] = "color"; break;
             case background_type::image: config["shell"]["background-type"] = "image"; break;
             case background_type::spline: config["shell"]["background-type"] = "spline"; break;
+            case background_type::video: config["shell"]["background-type"] = "video"; break;
         }
         
         config["shell"]["profile-name"] = profileName;
         config["shell"]["profile-picture"] = profilePicture.string();
         config["shell"]["background-image"] = backgroundImage.string();
+        config["shell"]["background-video"] = backgroundVideo.string();
+        config["shell"]["background-video-sharpness"] = backgroundVideoSharpness;
+        config["shell"]["background-video-rect"] = {backgroundVideoRect.x, backgroundVideoRect.y,
+                                                    backgroundVideoRect.z, backgroundVideoRect.w};
         config["shell"]["font-path"] = fontPath.string();
         config["shell"]["date-time-format"] = dateTimeFormat;
         config["shell"]["date-time-x-offset"] = dateTimeOffset;
@@ -644,15 +709,29 @@ void config::save_to_json() {
         config["shell"]["theme-month-time-colours"] = themeMonthTimeColourStrings;
 
         // Controller settings
+        config["sound"]["background-music"] = backgroundMusic;
+        config["notifications"]["friend-online"]  = notifyFriendOnline;
+        config["notifications"]["friend-offline"] = notifyFriendOffline;
+        config["notifications"]["message"]        = notifyMessage;
+
         config["controller"]["rumble"] = controllerRumble;
         config["controller"]["analog-stick"] = controllerAnalogStick;
         config["controller"]["cursor-speed"] = controllerCursorSpeed;
         config["controller"]["type"] = controllerType;
+
+        // Friends. Written back like everything else: a setting the shell reads
+        // but does not write is one that any save silently erases.
+        config["friends"]["provider"] = friendsProvider;
+        config["friends"]["socket"] = friendsSocket.string();
+        config["friends"]["auto-signin"] = friendsAutoSignIn;
         
         // Render settings
         config["render"]["sample-count"] = static_cast<int>(sampleCount);
         config["render"]["max-fps"] = maxFPS;
         config["render"]["vsync"] = (preferredPresentMode == vk::PresentModeKHR::eFifoRelaxed);
+        config["render"]["fullscreen-mode"] = fullscreenMode;
+        config["render"]["ingame-mode"] = ingameMode;
+        config["render"]["background-blur"] = backgroundBlur;
         config["render"]["show-fps"] = showFPS;
         config["render"]["show-mem"] = showMemory;
         config["render"]["icon-glass-refraction"] = iconGlassRefraction;
@@ -802,6 +881,7 @@ void config::setBackgroundType(background_type type) {
         case background_type::color: value = "color"; break;
         case background_type::image: value = "image"; break;
         case background_type::spline: value = "spline"; break;
+        case background_type::video: value = "video"; break;
     }
     notifyCallbacks("background-type", value);
 }
@@ -817,6 +897,8 @@ void config::setBackgroundType(std::string_view type) {
         setBackgroundType(background_type::image);
     } else if(type == "spline") {
         setBackgroundType(background_type::spline);
+    } else if(type == "video") {
+        setBackgroundType(background_type::video);
     } else {
         spdlog::error("Ignoring invalid background-type: {}", type);
         setBackgroundType(background_type::wave);
@@ -956,12 +1038,42 @@ void config::setLanguage(const std::string& lang) {
 }
 
 void config::setVSync(bool enabled) {
-    auto desired = enabled ? vk::PresentModeKHR::eFifoRelaxed : vk::PresentModeKHR::eMailbox;
+    /* Immediate, not Mailbox -- Mailbox still presents at the refresh rate, so
+     * it does not uncap anything. See the note in settings_menu.cpp. */
+    auto desired = enabled ? vk::PresentModeKHR::eFifoRelaxed : vk::PresentModeKHR::eImmediate;
     if(preferredPresentMode == desired) {
         return;
     }
     preferredPresentMode = desired;
     notifyCallbacks("vsync", enabled ? "true" : "false");
+}
+
+void config::setFullscreenMode(const std::string& mode) {
+    /* Anything unrecognised falls back to borderless rather than throwing: a
+     * hand-edited config should not stop the shell from booting. */
+    const std::string wanted = (mode == "on" || mode == "off" || mode == "borderless")
+        ? mode : std::string{"borderless"};
+    if(fullscreenMode == wanted) {
+        return;
+    }
+    fullscreenMode = wanted;
+    notifyCallbacks("fullscreen-mode", fullscreenMode);
+}
+
+void config::setIngameMode(bool ingame) {
+    if(ingameMode == ingame) {
+        return;
+    }
+    ingameMode = ingame;
+    notifyCallbacks("ingame-mode", ingameMode ? "true" : "false");
+}
+
+void config::setBackgroundBlur(bool blur) {
+    if(backgroundBlur == blur) {
+        return;
+    }
+    backgroundBlur = blur;
+    notifyCallbacks("background-blur", backgroundBlur ? "true" : "false");
 }
 
 void config::setShowFPS(bool show) {
@@ -1053,6 +1165,53 @@ void config::setAutostart(bool enabled) {
     autostart = enabled;
     spdlog::debug("Autostart preference changed; platform service integration is not implemented yet");
     notifyCallbacks("autostart", autostart ? "true" : "false");
+}
+
+void config::setBackgroundVideoSharpness(float sharpness) {
+    float clamped = std::clamp(sharpness, 0.0f, 1.0f);
+    if(clamped != sharpness) {
+        spdlog::warn("background-video-sharpness {} is out of range, clamped to {}", sharpness, clamped);
+    }
+    if(backgroundVideoSharpness == clamped) {
+        return;
+    }
+    backgroundVideoSharpness = clamped;
+    notifyCallbacks("background-video-sharpness", std::to_string(clamped));
+}
+
+void config::setBackgroundMusic(bool enabled) {
+    if(backgroundMusic == enabled) {
+        return;
+    }
+    backgroundMusic = enabled;
+    notifyCallbacks("background-music", backgroundMusic ? "true" : "false");
+}
+
+/* One per trigger; see the note in config.cppm on why this is three and not one. */
+void config::setNotifyFriendOnline(bool enabled) {
+    if(notifyFriendOnline == enabled) { return; }
+    notifyFriendOnline = enabled;
+    notifyCallbacks("notify-friend-online", enabled ? "true" : "false");
+}
+
+void config::setNotifyFriendOffline(bool enabled) {
+    if(notifyFriendOffline == enabled) { return; }
+    notifyFriendOffline = enabled;
+    notifyCallbacks("notify-friend-offline", enabled ? "true" : "false");
+}
+
+void config::setNotifyMessage(bool enabled) {
+    if(notifyMessage == enabled) { return; }
+    notifyMessage = enabled;
+    notifyCallbacks("notify-message", enabled ? "true" : "false");
+}
+
+void config::setFriendsAutoSignIn(bool enabled) {
+    if(friendsAutoSignIn == enabled) {
+        return;
+    }
+    friendsAutoSignIn = enabled;
+    notifyCallbacks("friends-auto-signin", friendsAutoSignIn ? "true" : "false");
 }
 
 void config::excludeApplication(const std::string& application, bool exclude) {

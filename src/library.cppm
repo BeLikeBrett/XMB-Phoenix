@@ -56,6 +56,37 @@ struct game {
 
     std::filesystem::path cover;
     std::filesystem::path banner;
+    /*
+     * The full-screen backdrop, and the console's own idea rather than ours.
+     *
+     * A PS3 digital title ships a **`PIC1.PNG`, 1920x1080**, and the XMB puts it
+     * behind everything while that title is highlighted — Sony's manual says so
+     * outright ("An image is displayed when the icon is selected") and a real
+     * retail package confirms the size to the pixel (docs/DIGITAL-GAMES.md §1a).
+     * It is the single most recognisable thing about browsing a PS3 game list.
+     *
+     * Steam's `library_hero.jpg` is the same asset by another name. It is
+     * 1920x620 rather than 16:9, so it is scaled to the screen's height and
+     * centre-cropped — which is what Steam itself does with it, and why hero art
+     * is composed with its subject central (§5).
+     */
+    std::filesystem::path hero;
+
+    /*
+     * **The album this title has been filed under**, or empty.
+     *
+     * This is the console's own folder mechanism, and it is not a grouping rule
+     * — it is a field you type. On a PS3 you press △ on a game, choose
+     * `Information`, and edit its **Album**; every title sharing a name collects
+     * into that folder under `Group Content > By Album`
+     * (docs/DIGITAL-GAMES.md §4). Sony ships `msg_album` for the field,
+     * `msg_albumname_f` for the sort key and `msg_album_folder` for the grouping,
+     * which is three strings for one idea.
+     *
+     * Stored per title in OpenXMB's own config, never in the game's directory —
+     * a Steam install belongs to Steam and gets rewritten under us.
+     */
+    std::string album;
 
     /* Unix seconds; 0 means never played. Drives "recently played" ordering. */
     std::int64_t last_played = 0;
@@ -80,6 +111,34 @@ std::vector<game> scan_lutris();
 
 /* ~/.cache/openxmb/library.json */
 std::filesystem::path cache_path();
+
+/*
+ * **A folder of your own, one per title**, under the shell's config directory:
+ *
+ *     <config>/games/<id>/          e.g. games/steam_1782210/
+ *         info.json                 { "album": "..." }
+ *         PIC1.png | PIC1.jpg       your own 16:9 backdrop, if you drop one in
+ *
+ * Named `PIC1` on purpose: that is what the console calls the full-screen image
+ * a digital title shows while it is selected (docs/DIGITAL-GAMES.md §1), so the
+ * filename says what the file is for without a README next to it.
+ *
+ * Anything you put there wins over what the scanner found. A hand-picked
+ * backdrop beats Steam's hero art, which is 1920x620 and has to be cropped to
+ * fill the screen; a 16:9 image is used as-is.
+ *
+ * The id has its separator swapped — "steam:1782210" becomes "steam_1782210" —
+ * because a colon is legal in the id and awkward in a path.
+ */
+std::filesystem::path game_config_dir(const std::string& id);
+
+/* Reads `info.json` and any dropped-in `PIC1.*` for one title, filling `album`
+ * and overriding `hero`. Missing files are not an error. */
+void apply_user_overrides(game& g);
+
+/* Files a title under an album, or clears it when `album` is empty. Writes
+ * `<config>/games/<id>/info.json`, preserving anything else in that file. */
+void set_album(const game& g, const std::string& album);
 std::vector<game> load_cache();
 bool save_cache(const std::vector<game>& games);
 

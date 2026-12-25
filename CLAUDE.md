@@ -9,8 +9,14 @@ touching anything; it is the source of truth for scope and ordering.
 | --- | --- |
 | `PLAN.md` | What we are building, in what order. Source of truth. |
 | `PROGRESS.md` | Running log of what actually happened. Append an entry at the end of every milestone and every session that changed code. |
-| `docs/RESEARCH.md` | Findings and rationale, with evidence. Update when a new fact is *verified*, not when one is guessed. |
+| `docs/RESEARCH.md` | Findings and rationale about *this fork*, with evidence. Update when a new fact is *verified*, not when one is guessed. |
+| `docs/RESEARCH-PLAN.md` | What is still to be found out, and the implementation queue ordered by confidence. Says which scope decisions are settled. Sprite and background behaviour are out of its scope. |
+| `docs/PS3-XMB-REFERENCE.md` | What the *console* does — sounds, icons, fonts, geometry, themes, timings. Every claim carries a source tier. Implementation reference; put new PS3 findings here. |
 | `docs/TESTING.md` | How to run the headless harness and the test scripts, and the gotchas that have already cost time. |
+| `docs/FRIENDS.md` | The Friends category: what the console does (Part 1) and how Discord backs it (Part 2). Read Part 2 before touching the sidecar. |
+| `docs/DISCORD-CLIENT.md` | Operating the Friends sidecar: setup, the socket protocol, the status mapping, and the pacing rules that keep the account unremarkable. |
+| `UI-REPLICATION.md` | **How to match console chrome without guessing.** Grid fitting, composite-alpha solving, the linear-colour trap, difference maps. Read before changing any constant that positions, sizes or colours chrome. |
+| `docs/ref-osk/` | Console captures of the keyboard's modes, at 1080p. Ground truth for the key tables. |
 | `FORK.md` | How this fork diverges from upstream and how to sync. |
 | `README.md` | Upstream's. Left alone except for the fork banner. |
 
@@ -36,9 +42,11 @@ packages.
    limitation in app code when the seam belongs in the engine.
 5. **Never claim a milestone is done without running it.** "Compiles" is not
    "works". `PLAN.md` gives each milestone an explicit *Done when* — meet it.
-6. **Root filesystem is chronically at ~99%.** Check `df -h /` before starting
-   anything that produces a large build tree. Never start M9 (CEF) without
-   headroom.
+6. **Check `df -h` before anything that writes a lot.** Root has recovered to
+   **86% (256G free)** as of 2026-08-14 — the "chronically 99%" note is retired,
+   but it got there once and will again. `/satassd` is now the tight one at
+   **97% (72G free)**, and it holds the research tree and the 65G wave capture.
+   Never start M9 (CEF) without headroom.
 7. **Never signal a process group.** No `kill(-pgid, ...)`, no `killpg`, no
    `pkill -g`. Under a systemd user session the compositor, the bar, every
    terminal and every Steam-launched game share one process group, so a group
@@ -54,6 +62,15 @@ packages.
 9. **A regression test must be seen to fail.** When adding one for a bug, run it
    against the unfixed code and confirm it fails before trusting it.
 
+
+10. **Do not eyeball a visual difference.** Every constant that positions, sizes
+    or colours chrome is a measurement, and `UI-REPLICATION.md` says how to take
+    it: render at the reference's resolution, fit the grid sub-pixel first, solve
+    for composite alpha rather than retuning a palette, remember that shader
+    colours in this pipeline are **linear**, and work a tiled difference map
+    top-down instead of comparing screenshots side by side. Changing a number
+    because something "looks off" is how this project acquired three confidently
+    commented wrong explanations that each survived for weeks.
 ## Build
 
 ```bash
@@ -65,6 +82,22 @@ run windowed (`--no-fullscreen`) after touching window or surface creation —
 headless skips `initWindow()` entirely. Surface-provider changes also need
 `scripts/m4-layer-shell-test.sh`, which covers the second surface path.
 See `docs/TESTING.md`.
+
+**This machine is also Brett's gaming PC.** A build at `-j16` on six cores, or
+anything else that eats the box, lands on whatever he is playing — on
+2026-08-20 a rebuild plus an emulator put the machine at 29.3 GB of its 30 GB
+and killed an Overwatch session twice. Anything heavier than this project's own
+build goes through `capped` (on PATH, source at
+`/satassd/rpcs3-xmb/wave/capped.sh`), which runs it in a systemd scope with a
+memory ceiling, a CPU quota and a low CPU weight:
+
+```bash
+capped ninja -C build -j4 …          # defaults: 8G max, 400% CPU, weight 20, nice 10
+CAP_CPU=800% capped …                # when nothing else is running
+```
+
+Never start the RPCS3 rig, a long capture or a full emulator build while a game
+is running without asking first.
 
 Presets: `default` (Release), `dev` (Debug + compile_commands.json), `ci`.
 Feature flags: `ENABLE_VIDEO_PLAYER` (ON), `ENABLE_LIBRETRO`, `ENABLE_BROWSER`,
@@ -92,6 +125,12 @@ Fidelity claims need a source, and there is a hierarchy — see
    modes. `scripts/fetch-ps3-assets.sh` extracts assets.
 3. **RetroArch's XMB driver — last resort.** It is a reimplementation, not the
    thing. Anything still derived from it is provisional and must say so.
+
+**The XMB's visible icons are theme resources, not plugin RCO resources.** A
+`.p3t` supplies 63 well-known `icon_*` ids as 128×128 **RGBA8888**; the
+`explore_category_*.rco` textures the asset script currently extracts are the
+DXT5 *fallback* art, and several are not what the crossbar shows at all. See
+`docs/PS3-XMB-REFERENCE.md §1`.
 
 Assets extracted from firmware live in `assets/ps3/` and are **gitignored**.
 This fork descends from a GPLv3 project and has a remote; Sony material must

@@ -1,0 +1,198 @@
+avc_photo    mgmt                                                                                                         
+friend       Ignore                             item_tex_IgnoreList          Block List                                   128x128
+friend       new_friend                         item_tex_NewFriend           Add a Friend                                 128x128,176x176
+friend       Played                             item_tex_Players             Players Met                                  128x128,178x178
+friend       new_chat                           item_tex_NewAvc              Start New Chat                               128x128,178x178
+friend       chat_room                          item_tex_ChatRoomText        Chat Room (Text Only)                        128x128,178x178
+friend       message_box                        item_tex_Messages            Message Box                                  128x128
+friend         ReceiveMessage                     item_tex_InBox               Received                                     128x128
+friend         SendMessage                        item_tex_OutBox              Sent                                         128x128
+friend         new_message                        item_tex_NewMessage          Create Message                               128x128
+friend       seg_nas                                                                                                      
+friend         me                                                                                                           
+friend_shop  Ignore                             item_tex_IgnoreList          Block List                                   128x128
+friend_shop  new_friend                         item_tex_NewFriend           Add a Friend                                 128x128,176x176
+friend_shop  Played                             item_tex_Players             Players Met                                  128x128,178x178
+friend_shop  Chat                               item_tex_NewAvc              Start New Chat                               128x128,178x178
+friend_shop  Message                            item_tex_Messages            Message Box                                  128x128
+game         psp2appdata                        tex_album_icon               PS Vita System Application Utility           128x128,178x178
+game         gamedata                           tex_album_icon               Game Data Utility                            128x128,178x178
+game         sdvmc                              item_tex_ps12util            Memory Card Utility                          128x128,146x146
+game           seg_newvmc                                                                                                   
+game             new_vmc                                                         Create New Internal Memory Card              
+game           sdvmc                              item_tex_ps12util                                                         128x128,146x146
+game         sdps2                              item_tex_ps3util             Saved Data Utility (PS2)                     128x128,178x178
+game         sdpsp                              item_tex_psputil             Saved Data Utility (minis/PSP™)              128x128
+game         sdps3                              item_tex_ps3util             Saved Data Utility (PS3™)                    128x128,178x178
+game         seg_welcome                                                                                                  
+game         seg_gameexit                                                                                                 
+game         seg_manual                                                                                                   
+game         seg_device                                                                                                   
+game         seg_add_content_device                                                                                       
+game         gameDir                                                                                                      
+game         gameDir2                                                                                                     
+game_tool2   psp2appdata                        tex_album_icon               PS Vita System Application Utility           128x128,178x178
+game_tool2   gamedata                           tex_album_icon               Game Data Utility                            128x128,178x178
+game_tool2   sdpsp                              item_tex_psputil             Saved Data Utility (minis/PSP™)              128x128
+game_tool2   sdps3                              item_tex_ps3util             Saved Data Utility (PS3™)                    128x128,178x178
+game_tool2   seg_welcome                                                                                                  
+game_tool2   game_debug                         tex_album_icon               ★ /app_home/PS3_GAME/                        128x128,178x178
+game_tool2   host_device                        tex_album_icon               ★ Install Package Files                      128x128,178x178
+game_tool2   seg_gameexit                                                                                                 
+game_tool2   seg_manual                                                                                                   
+game_tool2   seg_device                                                                                                   
+game_tool2   seg_add_content_device                                                                                       
+game_tool2   gameDir                                                                                                      
+game_tool2   gameDir2                                                                                                     
+music        seg_dlna_scan                                                                                                
+music          scan                               item_tex_dlna_scan           Search for Media Servers                     128x128
+music        seg_gameexit                                                                                                 
+music        gameDir                                                                                                      
+music        seg_dlna_device                                                                                              
+music        seg_sacd_device                                                                                              
+music        seg_cdda_device                                                                                              
+music        seg_dsd_device                                                                                               
+music        seg_data_device                                                                                              
+music        seg_playlist_mgmt                                                                                            
+music          mgmt                                                                                                         
+music        seg_hdd_contents                                                                                             
+network      manual                             tex_onlinemanual             Online Instruction Manuals                   128x128
+network      PRemo                                                                                                        
+network      seg_browser                                                                                                  
+network        browser                            tex_browser                  Internet Browser                             128x128
+network      kensaku                            tex_kensaku                  Internet Search                              128x128
+network      seg_gameexit                                                                                                 
+network_shop manual                             tex_onlinemanual             Online Instruction Manuals                   128x128
+network_shop premo                              tex_premo                    Remote Play                                  128x128
+network_shop seg_browser                                                                                                  
+network_shop   browser                            tex_browser                  Internet Browser                             128x128
+network_shop kensaku                            tex_album_icon               Internet Search                              128x128,178x178
+network_tool2 manual                             tex_onlinemanual             Online Instruction Manuals                   128x128
+network_tool2 PRemo                                                                                                        
+network_tool2 seg_browser                                                                                                  
+network_tool2   browser                            tex_browser                  Internet Browser                             128x128
+network_tool2 kensaku                            tex_kensaku                  Internet Search                              128x128
+network_tool2 seg_gameexit                                                                                                 
+photo        seg_dlna_scan                                                                                                
+photo          scan                               item_tex_dlna_scan           Search for Media Servers                     128x128
+photo        hakoniwa                                                                                                     
+photo        seg_screenshot                                                                                               
+photo          screenshot                                                                                                   
+photo        seg_gameexit                                                                                                 
+photo        gameDir                                                                                                      
+photo        seg_dlna_device                                                                                              
+photo        seg_data_device                                                                                              
+photo        seg_playlist_mgmt                                                                                            
+photo          mgmt                                                                                                         
+photo        seg_hdd_contents                                                                                             
+psn          seg_welcome                                                                                                  
+psn          trophy                             item_tex_trophy              Trophy Collection                            128x128
+psn          seg_gameexit                                                                                                 
+psn          plus                                                                                                         
+psn          commerce_new                                                                                                 
+sysconf      update                             tex_update                   System Update                                128x128,46x46
+sysconf      edy                                tex_edyviewer                Edy Viewer                                   128x128
+sysconf      game                               tex_game                     Game Settings                                128x128,46x46
+sysconf        game_psp_emu_viewmode              tex_sett                     PSP™ Remaster - Screen Mode                  128x128
+sysconf        game_psp_emu_3d                    tex_sett                     PSP™ Remaster - 3D Display                   128x128
+sysconf        game_psp_emu_adhoc_ch              tex_sett                     PSP™ Remaster - Ad Hoc Mode Channel          128x128
+sysconf        game_psp_emu_adhoc_mode            tex_sett                     PSP™ Remaster - Ad Hoc Mode                  128x128
+sysconf        game_ps_emu_upcon                  tex_sett                     PS - Upscaler                                128x128
+sysconf        game_ps_emu_smooth                 tex_sett                     PS - Smoothing                               128x128
+sysconf      bd_dvd                             tex_bddvd                    Video Settings                               128x128
+sysconf      music                              tex_music                    Music Settings                               128x128,46x46
+sysconf      chat                               tex_chat                     Chat Settings                                128x128
+sysconf      console                            tex_console                  System Settings                              128x128
+sysconf      theme                              tex_thema                    Theme Settings                               128x128
+sysconf      date_time                          tex_datetime                 Date and Time Settings                       128x128
+sysconf      power                              tex_power                    Power Save Settings                          128x128
+sysconf      device                             tex_pd                       Accessory Settings                           128x128
+sysconf        pd_calibrate_motion_controller     tex_sett                     Calibrate Motion Controller                  128x128
+sysconf        pd_pad_assign                      tex_sett                     Reassign Controllers                         128x128
+sysconf        pd_pad_vibration                   tex_sett                     Controller Vibration Function                128x128
+sysconf        pd_bdremote_reg                    tex_sett                     Register BD Remote Control                   128x128
+sysconf        pd_bt_utility                      tex_sett                     Manage Bluetooth® Devices                    128x128
+sysconf        pd_camera                          tex_sett                     Camera Device Settings                       128x128
+sysconf        pd_audio_setting                   tex_sett                     Audio Device Settings                        128x128
+sysconf        pd_usbhdset_setting                tex_sett                     Stereo Headset Audio Extension               128x128
+sysconf        pd_voice_changer                   tex_sett                     Voice Changer                                128x128
+sysconf        pd_keyboard_type                   tex_sett                     Keyboard Type                                128x128
+sysconf        pd_keyboard_input                  tex_sett                     Keyboard Entry Method                        128x128
+sysconf        pd_keyboard_input                  tex_sett                     Keyboard Entry Method                        128x128
+sysconf        pd_keybind                         tex_sett                     Key Binding                                  128x128
+sysconf        pd_keyrepeat_start                 tex_sett                     Key Repeat Interval                          128x128
+sysconf        pd_keyrepeat_speed                 tex_sett                     Key Repeat Speed                             128x128
+sysconf        pd_mouse_type                      tex_sett                     Mouse Type                                   128x128
+sysconf        pd_pointer_speed                   tex_sett                     Pointer Speed                                128x128
+sysconf      print                              tex_printer                  Printer Settings                             128x128
+sysconf      display                            tex_display                  Display Settings                             128x128
+sysconf      sound                              tex_sound                    Sound Settings                               128x128
+sysconf      security                           tex_security                 Security Settings                            128x128
+sysconf      remote                             tex_remote                   Remote Play Settings                         128x128
+sysconf      network                            tex_network                  Network Settings                             128x128
+sysconf        net_netlist                        tex_sett                     Settings and Connection Status List          128x128
+sysconf        net_internet                       tex_sett                     Internet Connection                          128x128
+sysconf        net_internet_setting               tex_sett                     Internet Connection Settings                 128x128
+sysconf        net_internet_test                  tex_sett                     Internet Connection Test                     128x128
+sysconf        net_media_server                   tex_sett                     Media Server Connection                      128x128
+sysconf      console_qa                         tex_update                   ★ Debug Settings                             128x128,46x46
+sysconf        qa_fake_freespace                  tex_sett                     Fake Free Space                              128x128
+sysconf_shop update                             tex_update                   System Update                                128x128,46x46
+sysconf_shop edy                                tex_edyviewer                Edy Viewer                                   128x128
+sysconf_shop game                               tex_game                     Game Settings                                128x128,46x46
+sysconf_shop bd_dvd                             tex_bddvd                    Video Settings                               128x128
+sysconf_shop music                              tex_music                    Music Settings                               128x128,46x46
+sysconf_shop chat                               tex_chat                     Chat Settings                                128x128
+sysconf_shop console                            tex_console                  System Settings                              128x128
+sysconf_shop theme                              tex_thema                    Theme Settings                               128x128
+sysconf_shop date_time                          tex_datetime                 Date and Time Settings                       128x128
+sysconf_shop power                              tex_power                    Power Save Settings                          128x128
+sysconf_shop device                             tex_pd                       Accessory Settings                           128x128
+sysconf_shop print                              tex_printer                  Printer Settings                             128x128
+sysconf_shop display                            tex_display                  Display Settings                             128x128
+sysconf_shop sound                              tex_sound                    Sound Settings                               128x128
+sysconf_shop security                           tex_security                 Security Settings                            128x128
+sysconf_shop remote                             tex_remote                   Remote Play Settings                         128x128
+sysconf_shop network                            tex_network                  Network Settings                             128x128
+sysconf_shop console_qa                         tex_update                   ★ Debug Settings                             128x128,46x46
+tv           seg_welcome                                                                                                  
+tv           seg_gameexit                                                                                                 
+user         poweroff                                                                                                     
+user_login   poweroff                                                                                                     
+user_shop    poweroff                           tex_power_off                Turn Off System                              128x128
+user_shop    create_user                        item_tex_NewUser             Create New User                              128x128,176x176
+video        seg_bddata_mgmt                                                                                              
+video          bddatamgmt                                                                                                   
+video        seg_dlna_scan                                                                                                
+video          scan                               item_tex_dlna_scan           Search for Media Servers                     128x128
+video        seg_editingvideo_mgmt                                                                                        
+video          mgmt                                                                                                         
+video        seg_gameexit                                                                                                 
+video        gameDir                                                                                                      
+video        seg_welcome                                                                                                  
+video        seg_dlna_device                                                                                              
+video        seg_bdmav_device                                                                                             
+video        seg_avchd_device                                                                                             
+video        seg_dvdv_device                                                                                              
+video        seg_data_device                                                                                              
+video        seg_hdd_install                                                                                              
+video        seg_hdd_contents                                                                                             
+video_bdponly seg_bddata_mgmt                                                                                              
+video_bdponly   bddatamgmt                                                                                                   
+video_bdponly seg_bdmav_device                                                                                             
+video_bdponly seg_avchd_device                                                                                             
+video_bdponly seg_dvdv_device                                                                                              
+video_bdu    seg_dlna_scan                                                                                                
+video_bdu      scan                               item_tex_dlna_scan           Search for Media Servers                     128x128
+video_bdu    seg_editingvideo_mgmt                                                                                        
+video_bdu      mgmt                                                                                                         
+video_bdu    seg_gameexit                                                                                                 
+video_bdu    gameDir                                                                                                      
+video_bdu    seg_welcome                                                                                                  
+video_bdu    seg_dlna_device                                                                                              
+video_bdu    seg_data_device                                                                                              
+video_bdu    seg_hdd_install                                                                                              
+video_bdu    seg_hdd_contents                                                                                             
+widget       widget_control                                                                                               
+widget       seg_rss_key                        item_tex_ms_icon                                                          128x128,146x146
+widget         site_rss_2                         dummy                                                                     

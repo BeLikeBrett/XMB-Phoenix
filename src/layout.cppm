@@ -41,7 +41,8 @@ struct column_spec {
      * icon when `name` / `icon` are omitted. */
     std::string id;
 
-    /* One of: "users", "settings", "files", "applications", "placeholder". */
+    /* One of: "users", "settings", "files", "applications", "games", "psn",
+     * "friends", "placeholder". */
     std::string type;
 
     /* Display name. Empty means "use the translated default for `id`". */

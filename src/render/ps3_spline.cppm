@@ -87,6 +87,15 @@ export struct settings {
     float index_jitter = 0.006f;
     float temporal_smooth = 0.84f;
 
+    /* The layered-sine ribbons (shaders/spline_wave.frag). Defaults are the
+     * reference shader's own; centre_y places the band on screen. */
+    float ribbon_speed = 1.0f;
+    float ribbon_frequency = 1.15f;
+    float ribbon_amplitude = 0.34f;
+    float ribbon_width = 1.30f;
+    float ribbon_intensity = 0.115f;
+    float ribbon_centre_y = 0.47f;
+
     float fresnel_power = 4.0f;
     float fresnel_scale = 0.5f;
     /* The reference's 0.7 stacks ~100 overlapping mesh rows into a solid white
@@ -436,15 +445,37 @@ export constexpr glm::vec3 gradient_ambient{0.060f, 0.047f, 0.143f};
 export enum class gradient_style {
     monthly,
     original,
+    classic,
 };
 
 constexpr gradient original_gradient{
     90.0f, detail::rgb(24, 30, 46), detail::rgb(2, 2, 6)
 };
 
+/*
+ * Classic, measured off the console rather than approximated.
+ *
+ * Captured from RPCS3 running vsh.self with Classic selected, 2026-08-12, and
+ * sampled from the wave-free rows at the very top and bottom: the top 24 rows
+ * average (22.8, 49.7, 66.2) and the bottom 20 average (67.2, 49.9, 95.7). A
+ * dark teal-slate running to violet, vertically — nothing like Original's
+ * near-black, and nothing like the monthly stops either.
+ *
+ * These are the *rendered* colours, so unlike the monthly table they are not
+ * put through gradient_intensity and gradient_ambient — see gradient_for.
+ */
+constexpr gradient classic_gradient{
+    /* start is the BOTTOM here: with angle 90 the shader runs the ramp up the
+     * screen, so the teal top and violet bottom go in this order. */
+    90.0f, detail::rgb(67, 50, 96), detail::rgb(23, 50, 66)
+};
+
 export gradient gradient_for(int month, bool night, gradient_style style = gradient_style::monthly) {
     if(style == gradient_style::original) {
         return original_gradient;
+    }
+    if(style == gradient_style::classic) {
+        return classic_gradient;
     }
     const int idx = std::clamp(month, 1, 12) - 1;
     return night ? detail::night_gradients[idx] : detail::day_gradients[idx];

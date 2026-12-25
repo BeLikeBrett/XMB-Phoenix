@@ -49,6 +49,8 @@ import openxmb.app;
 import openxmb.debug;
 import openxmb.config;
 import openxmb.constants;
+import openxmb.friends;
+import openxmb.messages;
 
 #ifdef _WIN32
 namespace {
@@ -121,16 +123,23 @@ int main(int argc, char *argv[])
     spdlog::cfg::load_argv_levels(argc, argv);
 
     argparse::ArgumentParser program("OpenXMB");
+    /* Windowed default is the display this fork targets: 1440p. Fullscreen,
+     * which is the default mode, takes the output's own mode instead. */
     program.add_argument("--width")
         .help("Width of the window")
         .metavar("WIDTH")
         .scan<'i', int>()
-        .default_value(1280);
+        .default_value(2560);
     program.add_argument("--height")
         .help("Height of the window")
         .metavar("HEIGHT")
         .scan<'i', int>()
-        .default_value(800);
+        .default_value(1440);
+    program.add_argument("--display")
+        .help("Index of the display to open on (0-based, in SDL's order). Fullscreen uses that monitor's native mode.")
+        .metavar("N")
+        .scan<'i', int>()
+        .default_value(0);
     program.add_argument("--no-fullscreen").flag()
         .help("Do not start in fullscreen mode");
     program.add_argument("--background-only").flag()
@@ -155,6 +164,21 @@ int main(int argc, char *argv[])
 #endif
     program.add_argument("--interfacefx-debug").flag()
         .help("Enable interface/UI graphics debug overlays (e.g., font atlas)");
+    program.add_argument("--osk-demo").flag()
+        .help("Open the on-screen keyboard at startup and log what it returns (harness hook)");
+    program.add_argument("--compose-demo").flag()
+        .help("Open the compose card at startup, pre-filled as a reply; never sends (harness hook)");
+    program.add_argument("--message-demo").flag()
+        .help("Open the message card at startup in read mode (harness hook)");
+
+    program.add_argument("--profile-demo").flag()
+        .help("Open a Friend's profile screen at startup (harness hook)");
+
+    program.add_argument("--comment-demo").flag()
+        .help("Open the Comment screen at startup, pre-filled (harness hook)");
+
+    program.add_argument("--notify-demo").flag()
+        .help("Raise a run of notification toasts at startup (harness hook)");
 
     try {
         program.parse_args(argc, argv);
@@ -178,6 +202,60 @@ int main(int argc, char *argv[])
     }
     if(program.get<bool>("--interfacefx-debug")) {
         openxmb::debug::interfacefx_debug = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_OSK_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::osk_demo = true;
+        }
+    }
+    if(program.get<bool>("--osk-demo")) {
+        openxmb::debug::osk_demo = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_COMPOSE_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::compose_demo = true;
+        }
+    }
+    if(program.get<bool>("--compose-demo")) {
+        openxmb::debug::compose_demo = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_MESSAGE_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::message_demo = true;
+        }
+    }
+    if(program.get<bool>("--message-demo")) {
+        openxmb::debug::message_demo = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_PROFILE_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::profile_demo = true;
+        }
+    }
+    if(program.get<bool>("--profile-demo")) {
+        openxmb::debug::profile_demo = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_COMMENT_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::comment_demo = true;
+        }
+    }
+    if(program.get<bool>("--comment-demo")) {
+        openxmb::debug::comment_demo = true;
+    }
+    if(const char* e = std::getenv("OPENXMB_NOTIFY_DEMO")) {
+        std::string_view sv{e};
+        if(sv == "1" || sv == "true" || sv == "on") {
+            openxmb::debug::notify_demo = true;
+        }
+    }
+    if(program.get<bool>("--notify-demo")) {
+        openxmb::debug::notify_demo = true;
     }
     std::set_terminate([]() {
         spdlog::critical("Uncaught exception");
@@ -205,6 +283,33 @@ int main(int argc, char *argv[])
     textdomain(constants::name);
     spdlog::debug("Config loaded");
 
+    /*
+     * Where the Friends column gets its Friends. The stub is the default and
+     * needs nothing; the sidecar is opted into, because the process behind it
+     * automates a Discord account (docs/FRIENDS.md §2.0). Selecting it here
+     * costs nothing if the sidecar is not running — the provider connects on its
+     * own thread, retries with a backoff, and reports a signed-out column until
+     * it succeeds.
+     */
+    if(config::CONFIG.friendsProvider == "sidecar") {
+        auto path = config::CONFIG.friendsSocket;
+        if(path.empty()) {
+            const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+            path = std::filesystem::path(runtime != nullptr ? runtime : "/tmp")
+                 / "openxmb" / "discord-friends.sock";
+        }
+        spdlog::info("Friends: using the sidecar at {}", path.string());
+        /* Auto Sign-In is applied on the first snapshot after we connect; see
+         * the constructor's comment for why the shell's launch is the moment
+         * that matters rather than the sidecar's. */
+        friends::set_provider(std::make_unique<friends::socket_provider>(
+            path, config::CONFIG.friendsAutoSignIn));
+        /* The same sidecar serves the Message Box over the same socket, so the
+         * Friends column and the Message Box come from one Discord process. */
+        spdlog::info("Messages: using the sidecar at {}", path.string());
+        messages::set_provider(std::make_unique<messages::socket_provider>(std::move(path)));
+    }
+
     SDL_SetMainReady();
 
     dreamrender::window_config window_config;
@@ -215,7 +320,26 @@ int main(int argc, char *argv[])
     window_config.fpsLimit = config::CONFIG.maxFPS;
     window_config.width = program.get<int>("--width");
     window_config.height = program.get<int>("--height");
-    window_config.fullscreen = !program.get<bool>("--no-fullscreen");
+    /* Which monitor to open on. SDL positions the window on this display and a
+     * fullscreen-desktop surface then takes that monitor's own mode, so a 1080p
+     * screen is driven at 1080p rather than inheriting the primary's size — which
+     * is what a multi-monitor setup with different resolutions needs. */
+    window_config.display_index = static_cast<unsigned int>(std::max(0, program.get<int>("--display")));
+    /* The setting decides, unless --no-fullscreen was passed, which is the
+     * escape hatch for getting a window back when the setting has locked you
+     * into something unusable. */
+    /* The window is filled with this the instant it maps, well before the shell
+     * has drawn anything — black, because the console boots to black and the
+     * startup overlay carries straight on from it. In-game mode is the one
+     * exception: it is an overlay on a live game, so it starts invisible. */
+    if(program.get<bool>("--ingame") || config::CONFIG.ingameMode) {
+        window_config.initialColor = {0.0f, 0.0f, 0.0f, 0.0f};
+    }
+    window_config.fullscreen = program.get<bool>("--no-fullscreen")
+        ? dreamrender::fullscreen_mode::windowed
+        : (config::CONFIG.fullscreenMode == "on"  ? dreamrender::fullscreen_mode::exclusive
+         : config::CONFIG.fullscreenMode == "off" ? dreamrender::fullscreen_mode::windowed
+                                                  : dreamrender::fullscreen_mode::borderless);
 
     dreamrender::window window{window_config};
 

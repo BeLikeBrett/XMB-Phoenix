@@ -108,7 +108,8 @@ std::filesystem::path resolve_icon(const layout::column_spec& column) {
  * happen either way is stretching art to fill the quad.
  */
 void draw_icon(dreamrender::gui_renderer& renderer, const dreamrender::texture& icon,
-    float cx, float cy, float size, float aspect = 0.0f, bool force_glass = false)
+    float cx, float cy, float size, float aspect = 0.0f, bool force_glass = false,
+    bool no_glass = false)
 {
     /* A row may deliberately carry no icon — see the Sign Out row, which has no
      * console counterpart and no art worth inventing for it. An unloaded
@@ -145,11 +146,56 @@ void draw_icon(dreamrender::gui_renderer& renderer, const dreamrender::texture& 
     /* The grandparent icons keep the glass whatever the option says — the
      * crossbar's top row is glass on the console and the setting only ever
      * governs what hangs below it (Brett, 2026-08-15). */
-    if(force_glass || config::CONFIG.iconGlassRefraction) {
+    if(!no_glass && (force_glass || config::CONFIG.iconGlassRefraction)) {
         renderer.draw_image_glass(icon, x, y, w, h);
     } else {
         renderer.draw_image(icon, x, y, w, h);
     }
+}
+
+/*
+ * Like `draw_icon`, but the art **fills** the box and the overflow is cut off,
+ * rather than being letterboxed inside it.
+ *
+ * For a folder's face. The console never needs this — a PS3 `ICON0` is always
+ * 320x176, so it already matches the slot it goes in — but a Steam or Lutris
+ * title may have nothing but a portrait cover, and letterboxing a portrait into
+ * a landscape folder leaves silver bars down both sides and reads as broken.
+ *
+ * Done with the scissor rather than UVs because `draw_image` takes no texture
+ * coordinates: the art is scaled up until it covers, drawn centred, and clipped
+ * to the box. Costs one scissor change.
+ */
+void draw_icon_cover(dreamrender::gui_renderer& renderer, const dreamrender::texture& icon,
+    float cx, float cy, float size, float aspect)
+{
+    if(!icon.loaded || icon.width == 0 || icon.height == 0 || aspect <= 0.0f) {
+        return;
+    }
+    const auto ar = static_cast<float>(renderer.aspect_ratio);
+
+    /* The box the art must fill — `draw_icon`'s tile, `size` tall by `aspect`
+     * times that wide, in the same units it uses. */
+    const float box_h = size;
+    const float box_w = size*aspect;
+
+    /*
+     * The same fit as `draw_icon`, with the comparison inverted: where that one
+     * shrinks the axis that would overflow, this grows the axis that would
+     * otherwise leave a gap.
+     */
+    float w = box_w;
+    float h = box_h;
+    const float art = static_cast<float>(icon.width)/static_cast<float>(icon.height);
+    if(art > aspect) {
+        w = h*art;          // wider than the box: spill left and right
+    } else if(art < aspect) {
+        h = w/art;          // taller: spill top and bottom
+    }
+
+    renderer.set_clip((cx - box_w/2.0f)/ar, cy - box_h/2.0f, box_w/ar, box_h);
+    renderer.draw_image(icon, (cx - w/2.0f)/ar, cy - h/2.0f, w, h);
+    renderer.reset_clip();
 }
 
 /*
@@ -622,7 +668,66 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         art_size = friend_picture_size(block);
         label_x += friend_text_shift(renderer, *friend_entry, icon_cx, label_x, block);
     }
-    draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
+    /*
+     * **A folder row is a frame drawn around a normal-sized game tile.**
+     *
+     * The console composites exactly two things — a silver folder frame with a
+     * tab, and the contained title's own `ICON0` inside it — and the art in
+     * there is the same size the title's own row would be
+     * (docs/DIGITAL-GAMES.md §15). So the frame is sized *from* the art rather
+     * than the other way round: 1/0.9616 wider than the tile, and taller by its
+     * own aspect, with the extra height becoming the tab.
+     *
+     * Drawing the frame at tile size instead — and shrinking the art to fit
+     * inside it — is what left an oversized translucent slab around every
+     * folder, which is what this replaced.
+     */
+    if(const auto* art = entry.get_folder_art(); art != nullptr) {
+        /*
+         * **A folder is drawn smaller than a game tile** — 0.657 of its height,
+         * measured on the console (docs/DIGITAL-GAMES.md §18). The earlier
+         * reading that a folder holds a *full-size* tile was wrong: it compared
+         * the folder against itself, never against a game row.
+         */
+        const float frame_h = art_size*folder_scale;
+        /*
+         * **The chrome is drawn flat, without the glass refraction.** That
+         * shader samples around the quad, and on a texture that is mostly
+         * transparent it fringes — which is the stray line that appeared above
+         * every folder's tab. Photographic art still gets the glass; a silver
+         * frame with a hole in it must not.
+         */
+        draw_icon(renderer, entry.get_icon(), icon_cx, y, frame_h,
+            folder_frame_aspect, false, true);
+        /*
+         * **Cover a portrait, fit a landscape.**
+         *
+         * A portrait cover letterboxed into a landscape folder leaves silver
+         * bars down both sides and reads as broken, so it is scaled up and
+         * cropped. A wide banner is a different case: cover would slice its
+         * edges off — the first attempt cut `OVERWATCH` and `DARK SOULS` in half
+         * — while letterboxing it costs a few pixels top and bottom and loses
+         * nothing. The console needs neither; its `ICON0` is always 320x176.
+         */
+        /*
+         * **The game tile's aspect, not the row's.** A folder entry carries the
+         * *frame's* aspect (1.4662) so the chrome is not stretched, and reusing
+         * that for the art letterboxed it into a box far narrower than the
+         * folder's interior — most of the frame came out bare silver.
+         */
+        const float inner = frame_h*folder_art_height;
+        const bool portrait = art->height > art->width;
+        if(portrait) {
+            draw_icon_cover(renderer, *art, icon_cx, y + frame_h*folder_art_dy,
+                inner, ps3_game_icon_aspect);
+        } else {
+            draw_icon(renderer, *art, icon_cx, y + frame_h*folder_art_dy,
+                inner, ps3_game_icon_aspect);
+        }
+    } else {
+        draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
+    }
+
     /* The outline goes around the picture, which is drawn just small enough to
      * fit inside it — and it hands the colour over to the card as the row takes
      * focus. */
@@ -644,9 +749,54 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
             const float aspect = static_cast<float>(renderer.aspect_ratio);
             const float ms = block*0.29f;                // 10% smaller than before
             const float mcx = icon_cx - block/2.0f - block*0.245f;  // moved another 15% in toward the card
+            /*
+             * **The extra divide stays here, on purpose** (Brett, 2026-08-19 —
+             * reverted after I "fixed" it).
+             *
+             * `draw_image` divides its width argument by the aspect ratio itself,
+             * so `ms/aspect` divides twice — which is a bug everywhere else and
+             * the right answer here. `indi_me.png` is an 88x88 canvas holding a
+             * **flattened** diamond, 79 px wide against 52 tall: drawn at an
+             * on-screen square it comes out visibly squat. The second divide
+             * squeezes it by 1.78 against the ink's own 1.52, landing within a
+             * few percent of symmetric — which is what the console shows and what
+             * Brett had already signed off.
+             *
+             * The unread envelope below does *not* want this: its art is a real
+             * 42x30 envelope that is supposed to look wide.
+             */
             renderer.draw_image(*marker, (mcx - ms/2.0f)/aspect, y - ms/2.0f,
                 ms/aspect, ms);
         }
+    }
+    /*
+     * **The unread envelope**, in the same left margin as the Me diamond and for
+     * the same reason: it marks the row rather than describing the person, so it
+     * does not belong in the status slot beside the name. Sony's own shot has it
+     * there — `imgs/status001.jpg`, a small envelope with the count under it, out
+     * past the left edge of the focused Friend's picture (§7.7i).
+     *
+     * The count sits *under* the envelope rather than beside it, which is what
+     * that shot shows, and the pair is drawn plain white in both focus states.
+     */
+    if(friend_entry != nullptr && friend_entry->get_unread() > 0) {
+        const float aspect = static_cast<float>(renderer.aspect_ratio);
+        const float ew = block*0.30f;
+        const float eh = ew*(30.0f/42.0f);           // tex_indi_Message is 42x30
+        const float ecx = icon_cx - block/2.0f - block*0.245f;
+        const float ey = y - eh - block*0.06f;
+        if(const auto* env = friend_entry->get_unread_icon(); env != nullptr && env->loaded) {
+            /* `draw_image` divides its width argument by the aspect ratio
+             * itself, so the *height-fraction* width goes in undivided — passing
+             * `ew/aspect` divides twice and draws the envelope as a sliver. */
+            renderer.draw_image(*env, (ecx - ew/2.0f)/aspect, ey, ew, eh);
+        }
+        const float cap = 0.0176f;
+        const std::string n = std::to_string(friend_entry->get_unread());
+        const float scale = text_scale(cap/cap_height);
+        const float tw = renderer.measure_text(n, scale).x;
+        renderer.draw_text(n, (ecx)/aspect - tw/2.0f, ey + eh + block*0.04f, scale,
+            glm::vec4(1.0f, 1.0f, 1.0f, 0.95f));
     }
     if(friend_entry != nullptr && text) {
         draw_badge(renderer, friend_entry->get_badge(),
@@ -712,6 +862,67 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
     const glm::vec4 tint = glm::mix(glm::vec4(0.7f, 0.7f, 0.7f, 1.0f), glm::vec4(1.0f), t);
 
     if(label_alpha > 0.0f) {
+        /*
+         * **A soft dark halo under every label.** The console has one, and it is
+         * what lets white type sit on a title's own `PIC1` backdrop without the
+         * shell dimming the art — zoom the reference capture
+         * (`~/Pictures/ps3-reference/ps3-digital-game-selected-4k.png`, §8 of
+         * docs/DIGITAL-GAMES.md) and each glyph carries a diffuse dark edge
+         * against the bright art behind it.
+         *
+         * Diffuse, not an offset copy: passes at increasing radius rather than
+         * one displaced draw, the same shape as the clock's (§4 of
+         * CLOCK-AND-REPEAT.md) and for the same reason — the console's is a blur
+         * and this renderer has none.
+         *
+         * Black, never grey: over the XMB's own dark wave a grey halo *lightens*
+         * the background and reads as a smudge. This cost a visible grey ghost
+         * under the clock before it was understood.
+         */
+        /*
+         * **On the selected row only, and that is a budget decision.** The
+         * console halos every label; this font renderer draws at most **128
+         * texts a frame** (`font_renderer::default_max_texts`), and a ring of
+         * four passes on every visible row overruns it — a column of files threw
+         * "Too many texts" and aborted.
+         *
+         * The selected row is the one that matters: it is drawn white at full
+         * alpha over the title's own backdrop, while the unselected rows are
+         * grey and sit under the scrim. Four passes, one radius.
+         */
+        {
+            const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
+            const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
+
+            /*
+             * **One offset pass on every row**, down and to the right. Cheap
+             * enough to give to all of them — the unselected labels are the ones
+             * that vanish first against bright art, and they were the reason the
+             * backdrop needed a heavy scrim before.
+             */
+            renderer.draw_text(entry.get_name(), label_x + 2.0f*px, label_y + 2.0f*py,
+                scale, glm::vec4(0.0f, 0.0f, 0.0f, 0.45f*label_alpha));
+
+            /*
+             * **A ring on the selected row only, and that is a budget decision.**
+             * The console halos every label; this font renderer draws at most
+             * **128 texts a frame** (`font_renderer::default_max_texts`) and a
+             * ring on every visible row overruns it — a column of files threw
+             * "Too many texts" and aborted. The selected row is the one drawn
+             * white at full alpha over the title's own backdrop, so it gets the
+             * diffuse halo the console's zoom shows and the rest get the offset.
+             */
+            if(t > 0.0f) {
+                constexpr float d = 2.0f;
+                for(const auto& [ox, oy] : std::array<std::pair<float,float>,4>{{
+                    {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}}})
+                {
+                    renderer.draw_text(entry.get_name(),
+                        label_x + d*ox*px, label_y + d*oy*py, scale,
+                        glm::vec4(0.0f, 0.0f, 0.0f, 0.30f*t*label_alpha));
+                }
+            }
+        }
         if(t > 0.0f) {
             draw_glowing_text(renderer, entry.get_name(), label_x, label_y, scale, t*label_alpha);
         }
@@ -735,6 +946,33 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
             const float subtitle_y = label_y + row_subtitle_gap;
             renderer.draw_text(entry.get_description(), label_x, subtitle_y,
                 text_scale(row_subtitle_size), tint*glm::vec4(1.0f, 1.0f, 1.0f, subtitle_alpha));
+
+            /*
+             * **The format, on a plate at the right of the same line.** The
+             * console sets `PS3` there on a digital title, in a translucent
+             * rounded slab (docs/DIGITAL-GAMES.md §8, and the zoom in §11).
+             *
+             * Theirs is a wordmark bitmap with an emboss; ours is type, because
+             * what goes here for us is a launcher's name — Steam, Lutris — and
+             * there is no wordmark for that. The plate carries over, the
+             * lettering cannot.
+             */
+            if(const auto badge = entry.get_format_badge(); !badge.empty()) {
+                const float bs = text_scale(row_badge_size);
+                const float bw = renderer.measure_text(badge, bs).x;
+                /* `draw_text` and `draw_rect` share one screen-normalised x
+                 * here, so neither is scaled by the aspect ratio — doing it to
+                 * the plate alone put the two in different places. */
+                const float bx = row_badge_right - bw;
+                const float pad_x = row_badge_pad_x;
+                const float pad_y = row_badge_pad_y;
+                renderer.draw_rect(
+                    glm::vec2(bx - pad_x, subtitle_y - pad_y),
+                    glm::vec2(bw + 2.0f*pad_x, row_badge_height),
+                    glm::vec4(1.0f, 1.0f, 1.0f, row_badge_plate_alpha*subtitle_alpha));
+                renderer.draw_text(badge, bx, subtitle_y, bs,
+                    glm::vec4(1.0f, 1.0f, 1.0f, subtitle_alpha));
+            }
             /*
              * The controller goes in the badge's own column, one line down —
              * which is where the console has it: on its frames the controller's
@@ -812,7 +1050,7 @@ std::unique_ptr<menu::menu> main_menu::make_column(
         return make_simple<menu::games_menu>(std::move(name), std::move(icon), loader, xmb, loader, order);
     }
     if(column.type == "psn") {
-        return make_simple<menu::psn_menu>(std::move(name), std::move(icon), loader, loader);
+        return make_simple<menu::psn_menu>(std::move(name), std::move(icon), loader, xmb, loader);
     }
     if(column.type == "friends") {
         return make_simple<menu::friends_menu>(std::move(name), std::move(icon), loader, xmb, loader);
@@ -936,7 +1174,19 @@ result main_menu::on_action(action action) {
         case action::ok:
         case action::options:
         case action::extra:
-            return activate_current(action) ? result::success : result::unsupported | result::error_rumble;
+            /*
+             * **Entering a submenu confirms audibly.** Leaving one already
+             * played `back_sound` while going in played nothing, which is
+             * audibly lopsided and not what the console does — opening a folder
+             * clicks. Only the submenu path gets it: `ok` also launches games
+             * and drives option rows, and those make their own noise or
+             * deliberately none.
+             */
+            if(!activate_current(action)) {
+                return result::unsupported | result::error_rumble;
+            }
+            return entered_submenu ? (result::success | result::ok_sound)
+                                   : result::success;
         case action::cancel:
             return back() ? (result::success | result::back_sound) : result::unsupported | result::error_rumble;
         default:
@@ -990,6 +1240,7 @@ bool main_menu::select_relative(direction dir) {
     return false;
 }
 bool main_menu::activate_current(action action) {
+    entered_submenu = false;
     auto& menu = *menus[selected];
     auto res = menu.activate(action);
     if(res == result::submenu) {
@@ -1001,22 +1252,27 @@ bool main_menu::activate_current(action action) {
         }
         auto& entry = target->get_submenu(target->get_selected_submenu());
         if(auto submenu = dynamic_cast<menu::menu*>(&entry)) {
-            if(submenu->get_submenus_count() > 0) {
-                if(current_submenu) {
-                    submenu_stack.push_back(current_submenu);
-                }
-
-                current_submenu = submenu;
-                current_submenu->on_open();
-                real_submenu_item = -1.0f;   // snap to the new submenu's row
-                xmb->note_prompt_reset();
-
-                if(!in_submenu) {
-                    in_submenu = true;
-                    last_submenu_transition = std::chrono::system_clock::now();
-                }
-                return true;
+            /* Open it even when it has no rows. `activate` already returned
+             * `result::submenu`, so the entry *is* a container meant to be
+             * entered, and an empty one is a real state — an empty Received or
+             * Sent box (Brett, 2026-08-16). The old `count > 0` guard made those
+             * boxes impossible to open; render_submenu simply draws a blank list
+             * for a count of zero, and Back leaves it. */
+            if(current_submenu) {
+                submenu_stack.push_back(current_submenu);
             }
+
+            current_submenu = submenu;
+            entered_submenu = true;
+            current_submenu->on_open();
+            real_submenu_item = -1.0f;   // snap to the new submenu's row
+            xmb->note_prompt_reset();
+
+            if(!in_submenu) {
+                in_submenu = true;
+                last_submenu_transition = std::chrono::system_clock::now();
+            }
+            return true;
         }
         return false;
     }
@@ -1140,6 +1396,19 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
         xmb->set_blur_background(want_blur);
     }
 
+    /*
+     * **The selected title's backdrop**, drawn under everything — the console's
+     * `PIC1.PNG` (docs/DIGITAL-GAMES.md §1a). Only the highlighted row of the
+     * open column is asked, and only a game ever answers, so this costs one
+     * pointer read a frame for every other column in the shell.
+     *
+     * It **cross-fades** rather than cutting: the row under the cursor changes
+     * on every press and a hard swap of a full-screen image reads as a flash.
+     * How the console transitions this is **not measured** — §6 lists it — so
+     * the duration is ours and is deliberately short.
+     */
+    render_backdrop(renderer, now);
+
     /* No blanket dim here any more. Opening a submenu does not fade the
      * crossbar uniformly — it removes the other categories and ghosts the
      * parent column's other rows, while the category and row you came through
@@ -1212,6 +1481,107 @@ void main_menu::advance_crossbar(time_point now) {
         chase(real_submenu_item, static_cast<float>(std::min(
             current_submenu->get_selected_submenu(),
             current_submenu->get_submenus_count() - 1)));
+    }
+}
+
+/*
+ * Draw the highlighted row's `PIC1` full-screen, cross-fading from whatever was
+ * there before.
+ *
+ * **Cover, not fit.** The console's own image is exactly 16:9 so it never has to
+ * choose, but Steam's stand-in is 1920x620 and must fill the frame — scaled to
+ * the screen's height and centre-cropped, which is what Steam itself does with
+ * it and why hero art is composed with its subject central
+ * (docs/DIGITAL-GAMES.md §5).
+ */
+void main_menu::render_backdrop(dreamrender::gui_renderer& renderer, time_point now) {
+    /*
+     * The highlighted row of the **open column**, whatever that column is. Not
+     * gated on `in_submenu`: that flag means a *nested* menu is open, and the
+     * crossbar's own rows are selectable without it — gating on it meant the
+     * backdrop never appeared at all. Every other column's rows return null, so
+     * asking costs one virtual call a frame.
+     */
+    const dreamrender::texture* want = nullptr;
+    if(!menus.empty()) {
+        const auto& m = menus[selected];
+        if(m->get_submenus_count() > 0) {
+            want = m->get_submenu(m->get_selected_submenu()).get_backdrop();
+        }
+    }
+
+    if(want != backdrop_current) {
+        backdrop_previous = backdrop_current;
+        backdrop_current = want;
+        backdrop_changed = now;
+    }
+
+    const auto age = std::chrono::duration<float>(now - backdrop_changed).count();
+    const float t = std::clamp(age/backdrop_fade_seconds, 0.0f, 1.0f);
+
+    const auto draw = [&](const dreamrender::texture* tex, float alpha) {
+        if(tex == nullptr || !tex->loaded || alpha <= 0.0f) {
+            return;
+        }
+        const float screen = static_cast<float>(renderer.aspect_ratio);
+        const float art = static_cast<float>(tex->width)/static_cast<float>(tex->height);
+        /* Cover: overshoot on whichever axis is short, and centre the overflow. */
+        float w = 1.0f, h = 1.0f;
+        if(art > screen) { w = art/screen; }        // wider than the screen
+        else             { h = screen/art; }        // taller than the screen
+        renderer.draw_image(*tex, (1.0f - w)/2.0f, (1.0f - h)/2.0f,
+            w*screen, h, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+    };
+
+    draw(backdrop_previous, 1.0f - t);
+    draw(backdrop_current, t);
+
+    /*
+     * **A scrim over it, and this part is ours.** How the console composites
+     * `PIC1` is not measured (docs/DIGITAL-GAMES.md §6).
+     *
+     * Drawn at full strength the art wins: a PS3 `PIC1` is reliably a dark
+     * cinematic frame, but a Steam hero is whatever the publisher shipped and
+     * some are near-white studio shots that leave white type invisible.
+     *
+     * **A gradient, not a flat wash**, weighted to where the type actually is.
+     * The crossbar and its labels live in the left two thirds of the screen and
+     * the right third is empty, so the scrim is heaviest at the left edge and
+     * fades out across the frame — the column stays readable and the art still
+     * carries the screen where nothing is written over it. Drawn as vertical
+     * bands because this renderer has no gradient primitive.
+     */
+    if(backdrop_current != nullptr || backdrop_previous != nullptr) {
+        const float present = std::clamp(
+            (backdrop_current != nullptr ? t : 0.0f)
+            + (backdrop_previous != nullptr ? 1.0f - t : 0.0f), 0.0f, 1.0f);
+        /*
+         * **Two quads with per-vertex alpha**, not a stack of bands: stepping the
+         * alpha across two dozen strips leaves visible vertical banding, which is
+         * worse than the problem it solves. The renderer interpolates vertex
+         * colour, so the hardware draws the ramp.
+         */
+        /*
+         * **One quad, corner to corner.** A flat region butted against a ramp
+         * leaves a seam exactly where they meet, and a stack of bands leaves
+         * banding; a single quad with per-vertex alpha has neither, and the
+         * hardware interpolates it for free.
+         *
+         * It never reaches zero on the right: the art is behind the whole screen
+         * and a scrim that vanishes entirely makes the right-hand side jump out
+         * against the dimmed left.
+         */
+        using vertex = dreamrender::simple_renderer::vertex_data;
+        const auto black = [](float a) { return glm::vec4(0.0f, 0.0f, 0.0f, a); };
+        const float left  = backdrop_scrim*present;
+        const float right = backdrop_scrim_right*present;
+        const std::array ramp{
+            vertex{{0.0f, 0.0f}, black(left),  {0.0f, 0.0f}},
+            vertex{{1.0f, 0.0f}, black(right), {1.0f, 0.0f}},
+            vertex{{0.0f, 1.0f}, black(left),  {0.0f, 1.0f}},
+            vertex{{1.0f, 1.0f}, black(right), {1.0f, 1.0f}},
+        };
+        renderer.draw_quad(ramp);
     }
 }
 
@@ -1368,6 +1738,22 @@ void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point n
 
     const int count = static_cast<int>(submenu.get_submenus_count());
     if(count == 0) {
+        /*
+         * The submenu opened but has no rows (see activate_current — empty boxes
+         * are enterable). A message box with nothing in it — an empty Received or
+         * Sent, which is what a signed-out account looks like — says so, so it is
+         * clearly *open* rather than appearing not to have opened at all (Brett,
+         * 2026-08-16). Detected by its parent being the Message Box. Any other
+         * empty submenu stays blank as before.
+         */
+        const bool is_msg_box_child = !submenu_stack.empty()
+            && dynamic_cast<const menu::message_box_menu*>(submenu_stack.back()) != nullptr;
+        if(is_msg_box_child) {
+            renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, static_cast<float>(submenu_transition)));
+            renderer.draw_text("There are no messages.", 0.5f, 0.5f,
+                text_scale(0.0176f/cap_height), glm::vec4(1.0f, 1.0f, 1.0f, 0.62f), true, true);
+            renderer.pop_color();
+        }
         return;
     }
     /* Same stale-index guard as render_crossbar: a menu can shrink under the
@@ -1405,7 +1791,21 @@ void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point n
          * ink, not template-matched against the source art the way §6.2's
          * figures were, so it is the weaker kind of number.
          */
-        draw_row(renderer, submenu.get_submenu(i), icon_cx, label_x, y, t, list, true, row_icon_size, idle);
+        /*
+         * The Message Box is the one submenu whose rows carry **large** icons —
+         * Received / Sent / Create Message are drawn near the size of the Message
+         * Box's own card, not the small settings-row size (Brett, 2026-08-16,
+         * Image #31 vs the console's own). The selected row's icon grows a little
+         * more, the way the console's focused Received tray does, and the label is
+         * pushed right so the bigger icon still clears it.
+         */
+        float this_icon = row_icon_size;
+        float this_label = label_x;
+        if(no_idle_fade) {   // == this is the Message Box submenu
+            this_icon = glm::mix(0.098f, 0.128f, t);
+            this_label = label_x + 0.052f;
+        }
+        draw_row(renderer, submenu.get_submenu(i), icon_cx, this_label, y, t, list, true, this_icon, idle);
     }
     renderer.pop_color();
 }
