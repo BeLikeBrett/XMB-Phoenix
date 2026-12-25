@@ -28,6 +28,7 @@ install -d -m 700 ~/.config/xmb-phoenix
 $EDITOR ~/.config/xmb-phoenix/discord-token      # paste the user token, nothing else
 chmod 600 ~/.config/xmb-phoenix/discord-token    # refused outright if the mode is wrong
 tools/discord-friends/run.sh                 # start it
+tools/discord-friends/install-service.sh     # or have it start at every login
 ```
 
 Then point the shell at it, in `config.json`:
