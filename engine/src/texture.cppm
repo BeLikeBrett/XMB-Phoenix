@@ -92,13 +92,15 @@ export struct texture
         }
     }
 
-    void create_image(int width, int height) {
+    void create_image(int width, int height, unsigned int levels = 1) {
         if(imageView)
             return;
 
         this->width = width;
         this->height = height;
         image_info.extent = vk::Extent3D{static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
+        image_info.mipLevels = levels;
+        view_info.subresourceRange.levelCount = levels;
 
         vma::AllocationCreateInfo alloc_info({}, vma::MemoryUsage::eGpuOnly);
         std::tie(image, allocation) = allocator.createImage(image_info, alloc_info);

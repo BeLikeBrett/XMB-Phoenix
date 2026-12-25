@@ -310,6 +310,14 @@ export class window
             }
             visible_changed.notify_all();
         }
+        /* For when something else covers the whole window: a few frames a second,
+         * enough to notice when to come back. */
+        void set_idle(bool value) { idle = value; }
+        /* Whether typing would reach this window. True where there is no window to
+         * lose it to. */
+        bool focused() const {
+            return config.headless || !surface_source || surface_source->focused();
+        }
         /* Called on the main thread every time round the loop, hidden or not. */
         std::function<void()> poll_hook;
 
@@ -515,8 +523,9 @@ export class window
                     auto dt = std::chrono::duration<double>(now - lastFrame).count();
 
                     // Honour FPS limit if set — sleep until target time based on lastFrame
-                    if(config.fpsLimit > 0) {
-                        auto frame_time = std::chrono::duration<double>(std::chrono::seconds(1)) / config.fpsLimit;
+                    const int limit = idle ? idle_fps : config.fpsLimit;
+                    if(limit > 0) {
+                        auto frame_time = std::chrono::duration<double>(std::chrono::seconds(1)) / limit;
                         auto target = lastFrame + frame_time;
                         if(now < target) {
                             std::this_thread::sleep_until(target);
@@ -909,6 +918,8 @@ export class window
         std::vector<vk::UniqueFence> headlessFences;
 
         const int MAX_FRAMES_IN_FLIGHT = 2;
+        static constexpr int idle_fps = 15;
+        bool idle = false;
         std::vector<vk::UniqueSemaphore> imageAvailableSemaphores;
         std::vector<vk::UniqueSemaphore> renderFinishedSemaphores;
         vk::UniqueSemaphore initialAcquireSemaphore;
@@ -1558,6 +1569,10 @@ export class window
                     case sdl::EventType::SDL_KEYUP:
                         if(keyboard_handler)
                             keyboard_handler->key_up(event.key.keysym);
+                        break;
+                    case sdl::EventType::SDL_MOUSEWHEEL:
+                        if(keyboard_handler)
+                            keyboard_handler->mouse_wheel(event.wheel.preciseX, event.wheel.preciseY);
                         break;
                     case sdl::EventType::SDL_WINDOWEVENT:
                         if(event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event.window.event == SDL_WINDOWEVENT_RESIZED) {

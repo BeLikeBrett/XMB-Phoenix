@@ -142,6 +142,8 @@ struct surface_provider {
      * swapchain first; `show` makes a new one and create_surface has to be
      * called again. A provider that cannot do this says so and is left alone.
      */
+    /* Whether typing reaches this surface now. */
+    virtual bool focused() const { return true; }
     virtual bool can_hide() const { return false; }
     virtual void hide() {}
     virtual surface_geometry show() { return drawable_size(); }
@@ -234,6 +236,9 @@ class sdl_surface_provider final : public surface_provider {
             return surface;
         }
 
+        bool focused() const override {
+            return !win || (SDL_GetWindowFlags(win.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        }
         surface_geometry drawable_size() const override {
             int width = 0;
             int height = 0;

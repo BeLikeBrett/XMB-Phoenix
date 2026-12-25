@@ -61,8 +61,12 @@ export class image_renderer {
 
             {
                 vk::SamplerCreateInfo sampler_info({}, vk::Filter::eLinear, vk::Filter::eLinear, vk::SamplerMipmapMode::eLinear,
-                    vk::SamplerAddressMode::eRepeat, vk::SamplerAddressMode::eRepeat, vk::SamplerAddressMode::eRepeat,
-                    0.0f, false, 0.0f, false, vk::CompareOp::eNever, 0.0f, 0.0f, vk::BorderColor::eFloatTransparentBlack, false);
+                    // Pictures end at their edges. Repeating drew a hairline of the far
+                    // side along the near one wherever two pieces of a frame met.
+                    vk::SamplerAddressMode::eClampToEdge, vk::SamplerAddressMode::eClampToEdge, vk::SamplerAddressMode::eClampToEdge,
+                    // Only textures loaded with mipmaps have levels to choose from.
+                    // The bias keeps them as crisp as an unmipped one near full size.
+                    -0.35f, false, 0.0f, false, vk::CompareOp::eNever, 0.0f, vk::LodClampNone, vk::BorderColor::eFloatTransparentBlack, false);
                 sampler = device.createSamplerUnique(sampler_info);
             }
             {
@@ -281,6 +285,25 @@ export class image_renderer {
         }
 
         void renderImage(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, vk::ImageView view, float x, float y, float scaleX, float scaleY, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0), glm::vec4 uvRect = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) {
+            const glm::vec2 pos = glm::vec2(x, y)*2.0f - glm::vec2(1.0f);
+            glm::mat4 matrix = glm::translate(glm::mat4(1.0f), glm::vec3(pos, 0.0f));
+            matrix = glm::scale(matrix, glm::vec3(scaleX / aspectRatio, scaleY, 1.0f));
+            renderImageMatrix(cmd, frame, renderPass, view, matrix, color, uvRect);
+        }
+
+        /* Turned about its middle, which is at (x, y) of the screen; clockwise, in
+         * radians. The size is in screen heights both ways. */
+        void renderImageTurned(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, vk::ImageView view, float x, float y, float width, float height, float angle, glm::vec4 color) {
+            const glm::vec2 pos = glm::vec2(x, y)*2.0f - glm::vec2(1.0f);
+            glm::mat4 matrix = glm::translate(glm::mat4(1.0f), glm::vec3(pos, 0.0f));
+            matrix = glm::scale(matrix, glm::vec3(1.0f / aspectRatio, 1.0f, 1.0f));
+            matrix = glm::rotate(matrix, angle, glm::vec3(0.0f, 0.0f, 1.0f));
+            matrix = glm::scale(matrix, glm::vec3(width, height, 1.0f));
+            matrix = glm::translate(matrix, glm::vec3(-1.0f, -1.0f, 0.0f));
+            renderImageMatrix(cmd, frame, renderPass, view, matrix, color, glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+        }
+
+        void renderImageMatrix(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, vk::ImageView view, const glm::mat4& matrix, glm::vec4 color, glm::vec4 uvRect) {
             if(!view)
                 return;
             vk::DescriptorImageInfo image_info(sampler.get(), view, vk::ImageLayout::eShaderReadOnlyOptimal);
@@ -314,12 +337,8 @@ export class image_renderer {
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipelines[renderPass].get());
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayout.get(), 0, descriptorSet, {});
 
-            glm::vec2 pos = glm::vec2(x, y)*2.0f - glm::vec2(1.0f);
-
             push_constants push{};
-            push.matrix = glm::mat4(1.0f);
-            push.matrix = glm::translate(push.matrix, glm::vec3(pos, 0.0f));
-            push.matrix = glm::scale(push.matrix, glm::vec3(scaleX / aspectRatio, scaleY, 1.0f));
+            push.matrix = matrix;
             push.index = index;
             push.color = color;
             push.uvRect = uvRect;

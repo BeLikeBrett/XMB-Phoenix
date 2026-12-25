@@ -16,6 +16,7 @@ import :texture;
 import :utils;
 
 import glm;
+import spdlog;
 import vulkan_hpp;
 import vma;
 
@@ -119,6 +120,14 @@ export class simple_renderer {
             requires(std::same_as<std::ranges::range_value_t<decltype(vertices)>, vertex_data>)
         {
             const auto firstVertex = vertexCounts[frame];
+            /* Writing on past the end lands in whatever the allocator put next. */
+            if(firstVertex + vertices.size() > vertexCount) {
+                if(!overflowed) {
+                    spdlog::error("Simple Renderer: more than {} vertices in one frame, dropping the rest", vertexCount);
+                    overflowed = true;
+                }
+                return;
+            }
             std::copy(vertices.begin(), vertices.end(), vertexBufferPointers[frame]+vertexCounts[frame]);
             allocator.flushAllocation(
                 vertexBufferAllocations[frame].get(),
@@ -160,7 +169,8 @@ export class simple_renderer {
             vertexCounts[frame] = 0;
         }
     private:
-        constexpr static unsigned int vertexCount = 4096;
+        constexpr static unsigned int vertexCount = 16384;
+        bool overflowed = false;
 
         vk::Device device;
         vma::Allocator allocator;

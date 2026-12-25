@@ -16,6 +16,8 @@ export namespace input {
         public:
             virtual void key_down(sdl::Keysym key) {};
             virtual void key_up(sdl::Keysym key) {};
+            /* Notches turned; positive is right and away from you. */
+            virtual void mouse_wheel(float x, float y) {};
     };
 
     class controller_handler {

@@ -16,6 +16,7 @@ module;
 #include <queue>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <variant>
@@ -55,6 +56,15 @@ export struct LoadDataView {
 
     LoadDataView(std::span<const uint8_t> data, std::string_view type = "") : data(data), type(type) {}
 };
+/* What a camera wrote beside a JPEG; empty strings and 0 where it says nothing. */
+export struct photo_facts {
+    int orientation = 1;            // as Exif counts them, 1 to 8; textures are loaded upright
+    unsigned int width = 0;         // of the file, upright, before any shrinking
+    unsigned int height = 0;
+    std::string taken, maker, model;
+};
+export photo_facts read_photo_facts(const std::filesystem::path& path);
+
 struct LoadTask
 {
     LoadType type;
@@ -64,6 +74,7 @@ struct LoadTask
 
     std::shared_ptr<std::atomic<loading_state>> state = {};
     unsigned int max_extent = 0; // longest side allowed for an image, 0 for no limit
+    bool mipmaps = false;
 
     std::string source_name() const;
 };
@@ -109,8 +120,10 @@ export class resource_loader
 
         /* `max_extent` caps the longest side of the picture, keeping its shape.
          * A list of photographs has no use for each one at full size, and every
-         * one of them would be held in video memory at once. */
-        std::future<void> loadTexture(texture* texture, std::filesystem::path path, unsigned int max_extent = 0) {
+         * one of them would be held in video memory at once.
+         * `mipmaps` is for art drawn at well under its own size, or at a size that
+         * changes: without them it shimmers. */
+        std::future<void> loadTexture(texture* texture, std::filesystem::path path, unsigned int max_extent = 0, bool mipmaps = false) {
             std::future<void> f;
             {
                 std::scoped_lock<std::mutex> l(lock);
@@ -120,7 +133,7 @@ export class resource_loader
                     throw std::runtime_error("Texture is in invalid state");
                 }
 
-                tasks.push(LoadTask{.type = LoadType::Texture, .src = path, .dst = texture, .promise = std::promise<void>(), .state = texture->state, .max_extent = max_extent});
+                tasks.push(LoadTask{.type = LoadType::Texture, .src = path, .dst = texture, .promise = std::promise<void>(), .state = texture->state, .max_extent = max_extent, .mipmaps = mipmaps});
                 f = tasks.back().promise.get_future();
             }
             cv.notify_one();

@@ -99,7 +99,7 @@ export class gui_renderer {
 
         // Zoom helpers: apply a temporary viewport/scissor scale centered on screen
         void push_zoom(float scale) {
-            scale = std::clamp(scale, 0.1f, 1.0f);
+            scale = std::clamp(scale, 0.1f, 2.0f);
             vk::Viewport vp(0.0f, 0.0f,
                 static_cast<float>(frame_size.width),
                 static_cast<float>(frame_size.height), 0.0f, 1.0f);
@@ -113,10 +113,11 @@ export class gui_renderer {
             commandBuffer.setViewport(0, vp);
 
             vk::Rect2D scissor({0,0}, frame_size);
-            scissor.offset.x = static_cast<int32_t>(vp.x);
-            scissor.offset.y = static_cast<int32_t>(vp.y);
-            scissor.extent.width  = static_cast<uint32_t>(vp.width);
-            scissor.extent.height = static_cast<uint32_t>(vp.height);
+            /* Larger than the screen, the view runs off it and the scissor cannot. */
+            scissor.offset.x = static_cast<int32_t>(std::max(vp.x, 0.0f));
+            scissor.offset.y = static_cast<int32_t>(std::max(vp.y, 0.0f));
+            scissor.extent.width  = std::min(static_cast<uint32_t>(vp.width), frame_size.width);
+            scissor.extent.height = std::min(static_cast<uint32_t>(vp.height), frame_size.height);
             scissor_stack.push_back(scissor);
             commandBuffer.setScissor(0, scissor);
         }
@@ -152,6 +153,16 @@ export class gui_renderer {
             }
             apply_view();
             font_renderer->renderText(commandBuffer, frame, renderPass, text, x, y, scale, color*this->color);
+        }
+        /* The light around a text, without the text. `reach` is in screen heights.
+         * False when this GPU has to draw text the simple way, which cannot. */
+        bool draw_text_glow(std::string_view text, float x, float y, float scale, glm::vec4 color, float reach) {
+            if(!font_renderer->can_glow()) {
+                return false;
+            }
+            apply_view();
+            font_renderer->renderText(commandBuffer, frame, renderPass, text, x, y, scale, color*this->color, reach);
+            return true;
         }
         glm::vec2 measure_text(std::string_view text, float scale) const {
             return font_renderer->measureText(text, scale);
@@ -238,6 +249,14 @@ export class gui_renderer {
         {
             apply_view();
             image_renderer->renderImage(commandBuffer, frame, renderPass, view, x, y, scaleX, scaleY, color*this->color);
+        }
+        /* An image turned clockwise by `angle` radians about its middle at (x, y).
+         * The size is in screen heights both ways, as it is before turning. */
+        void draw_image_turned(vk::ImageView view, float x, float y, float width, float height, float angle,
+            glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0))
+        {
+            apply_view();
+            image_renderer->renderImageTurned(commandBuffer, frame, renderPass, view, x, y, width, height, angle, color*this->color);
         }
         void draw_image_sized(const texture& texture, float x, float y, int width = -1, int height = -1,
             glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0))

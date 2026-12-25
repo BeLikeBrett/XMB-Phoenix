@@ -108,8 +108,8 @@ export class font_renderer {
     public:
         static constexpr char default_start_char = 32;
         static constexpr char default_end_char = 127;
-        static constexpr size_t default_max_characters = 1024;
-        static constexpr size_t default_max_texts = 128;
+        static constexpr size_t default_max_characters = 256; // on average; the buffer is shared
+        static constexpr size_t default_max_texts = 512;
 
         font_renderer(std::string  font_name, int font_size,
             vk::Device device, vma::Allocator allocator, vk::Extent2D frameSize, const gpu_features& features)
@@ -549,13 +549,15 @@ export class font_renderer {
         }
 
         void renderText(vk::CommandBuffer cmd, int frame, vk::RenderPass renderPass, std::string_view text,
-            float x, float y, float scale = 1.0f, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0))
+            float x, float y, float scale = 1.0f, glm::vec4 color = glm::vec4(1.0, 1.0, 1.0, 1.0), float glow = 0.0f)
         {
             if(vertexOffsets[frame] + text.size() > maxTexts*maxCharacters) {
-                throw std::runtime_error("Too many characters");
+                report_overflow("characters");
+                return;
             }
             if(uniformOffsets[frame] >= maxTexts) {
-                throw std::runtime_error("Too many texts");
+                report_overflow("texts");
+                return;
             }
             if(textureReady.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
                 return;
@@ -662,6 +664,8 @@ export class font_renderer {
                 matrix = glm::translate(matrix, glm::vec3(pos, 0.0f));
                 matrix = glm::scale(matrix, glm::vec3(scale/aspectRatio, scale, 1.0f));
                 uni.matrix = matrix;
+                // From screen heights to line heights, as the glyphs are laid out in
+                uni.glow = compat_mode ? 0.0f : glow*2.0f/scale;
                 // Provide atlas dimensions in pixels; shader divides by this to normalize
                 if(compat_mode) {
                     // compat path uses normalized texcoords
@@ -701,6 +705,8 @@ export class font_renderer {
             vertexOffsets[frame] += total_chars;
             uniformOffsets[frame]++;
         }
+        /* Whether renderText can draw the light around a text; `glow` is how far it reaches, in screen heights. */
+        [[nodiscard]] bool can_glow() const { return !compat_mode; }
         /*
          * Text bounds in the same units renderText takes for x and y, i.e.
          * fractions of the frame, 0..1.
@@ -892,6 +898,14 @@ export class font_renderer {
         std::unordered_map<char32_t, GlyphMetrics> glyphs;
         size_t maxCharacters{};
         size_t maxTexts{};
+        bool overflowed = false;
+        /* A line of text missing from one frame beats taking the program down. */
+        void report_overflow(const char* what) {
+            if(!overflowed) {
+                spdlog::error("Font Renderer: too many {} in one frame, dropping the rest", what);
+                overflowed = true;
+            }
+        }
         float lineHeight{};
         int baselinePx{};
 
@@ -904,7 +918,8 @@ export class font_renderer {
         struct TextUniform {
             glm::mat4 matrix;
             glm::vec2 textureSize;
-            glm::vec2 _pad; // std140 padding to 16-byte multiple
+            float glow = 0.0f; // reach of the light around the glyphs, in line heights; 0 draws the glyphs
+            float _pad;
         };
         std::vector<VertexCharacter*> vertexPointers;
         std::vector<aligned_wrapper<TextUniform>> uniformPointers;
