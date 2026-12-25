@@ -2,11 +2,11 @@
 # Original author: JCM <jcm@jcm.re>, 2025.
 #
 # ™ & © 2025-2026 Syndromatic Ltd. Alle Rechte vorbehalten.
-# Diese Datei wird unter derselben Lizenz wie das OpenXMB-Paket verteilt.
+# Diese Datei wird unter derselben Lizenz wie das XMB Phoenix-Paket verteilt.
 
 msgid ""
 msgstr ""
-"Project-Id-Version: OpenXMB 1.0\n"
+"Project-Id-Version: XMB Phoenix 1.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2025-08-25 00:00+0000\n"
 "PO-Revision-Date: 2025-08-25 00:00+0000\n"
@@ -119,11 +119,11 @@ msgid "German"
 msgstr "Deutsch"
 
 # Quit option
-msgid "Quit OpenXMB"
-msgstr "OpenXMB beenden"
+msgid "Quit XMB Phoenix"
+msgstr "XMB Phoenix beenden"
 
-msgid "Do you want to quit OpenXMB?"
-msgstr "Möchten Sie OpenXMB beenden?"
+msgid "Do you want to quit XMB Phoenix?"
+msgstr "Möchten Sie XMB Phoenix beenden?"
 
 msgid "Polish"
 msgstr "Polnisch"

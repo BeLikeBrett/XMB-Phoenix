@@ -3,7 +3,7 @@
 How to actually run this thing without a display, and how to exercise the
 dangerous paths without taking the desktop down.
 
-`PROGRESS.md` records what a test *found* on a given day. This file is the
+`docs/PROGRESS.md` records what a test *found* on a given day. This file is the
 reference for how to *run* one.
 
 ---
@@ -16,10 +16,10 @@ the primary test harness — prefer it to anything that needs the screen.
 
 ```sh
 cd build/dev
-export XMB_ASSET_DIR=$PWD/share/shell XMB_LOCALE_DIR=$PWD/locales
+export PHOENIX_ASSET_DIR=$PWD/share/xmb-phoenix PHOENIX_LOCALE_DIR=$PWD/locales
 { sleep 3; echo "keyboard down 79 1073741903 0"; echo "keyboard up 79 1073741903 0";
   sleep 2; echo quit; } |
-  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./xmb-phoenix.bin
 ```
 
 Commands on stdin: `keyboard down|up <scancode> <keysym> <mod>`,
@@ -59,15 +59,15 @@ could land half a second apart and the shell auto-repeated in between, so counte
 key presses drifted. The release was stuck in C's `stdin` buffer, where the
 engine's check could not see it; `headless_line_ready()` now unties `std::cin`.
 It is still more robust not to walk the crossbar at all: point
-`$OPENXMB_LAYOUT` at a cut-down layout that puts the column you want first:
+`$PHOENIX_LAYOUT` at a cut-down layout that puts the column you want first:
 
 ```json
 { "columns": [ { "id": "psn", "type": "psn" },
                { "id": "friends", "type": "friends" } ] }
 ```
 
-That exact layout is checked in at `scripts/layouts/friends.json`. **Point
-`$OPENXMB_LAYOUT` at a path that exists** — a missing file is a *warning*, not
+That exact layout is checked in at `tests/layouts/friends.json`. **Point
+`$PHOENIX_LAYOUT` at a path that exists** — a missing file is a *warning*, not
 an error, and the shell quietly falls back to the built-in eleven-column layout,
 which makes every counted keypress in a driver script land somewhere else.
 
@@ -76,7 +76,7 @@ Column 0 is selected at startup, so that needs no navigation at all.
 **Headless never touches the Discord helper.** With no screen the shell uses the
 stand-in friends whatever the config says, because connecting makes the helper
 sign in to a real account: a handful of test runs side by side got it refused on
-2026-12-24. `OPENXMB_FRIENDS_LIVE=1` overrides, for a run meant to test exactly that.
+2026-12-24. `PHOENIX_FRIENDS_LIVE=1` overrides, for a run meant to test exactly that.
 
 **Set `DREAMRENDER_HEADLESS_OUTPUT_DIR`.** Without it every frame is saved to
 `output/` in the current folder, thousands of them.
@@ -86,14 +86,14 @@ when headless, so the whole `surface_provider` path is untested by any of the
 above. Changes to window or surface creation must be run windowed:
 
 ```sh
-./XMS.bin --no-fullscreen
+./xmb-phoenix.bin --no-fullscreen
 ```
 
 and checked for the `Created window (...)`, `Using extensions: ...` and
 `Swapchain of format ...` lines.
 
 The layer-shell backend is a second surface path that headless also skips; see
-`m4-layer-shell-test.sh` below.
+`layer-shell-test.sh` below.
 
 ---
 
@@ -101,34 +101,33 @@ The layer-shell backend is a second surface path that headless also skips; see
 
 | Script | What it does |
 | --- | --- |
-| `scripts/headless-smoke.sh` | Configure, build, install, and assert the installed tree has the binaries and assets it should. Set `OPENXMB_RENDER_SMOKE=1` to also run the render smoke. |
-| `scripts/headless-render-smoke.sh` | Renders frames headless and checks them with `render-image-check.py`. |
-| `scripts/session-quit-safety-test.sh` | Regression test for the quit-kills-the-desktop bug. **Run this after touching `src/session.cpp`.** |
-| `scripts/m3-real-steam-test.sh` | End-to-end launch/quit against real Steam. `observe` inspects without quitting; `full` does the round trip. |
-| `scripts/m4-layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
-| `scripts/m5-overlay-test.py` | The in-game overlay, end to end, in a private headless sway with a made-up pad: opens, takes the pad, gives it back, quits a pretend game. About 35 s, never touches the live desktop. **Run this after touching `src/overlay.cpp`, `src/session.cpp` or the surface code.** Set `OPENXMB_TEST_OUT_DIR` to keep the log and pictures. |
-| `scripts/media-columns-test.py` | Photo, Music and Video on files it makes with known colours: play, end, broken file, folders, huge photo, empty folder. **Run this after touching `src/programs/` or `files_menu.cpp`.** |
-| `scripts/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
-| `scripts/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
-| `scripts/game-boot-test.py` | Starting a game: black, the game, and back. |
-| `scripts/browser-test.py` | The Internet Browser against a web server of its own. |
-| `scripts/osk-layout-test.py` | The on-screen keyboard's layout and typing. |
-| `scripts/files-menu-shrink-test.sh` | Regression test for a crash when a folder has fewer entries than the last. |
-| `scripts/boot-latency-test.sh` | Times how long after launch the window actually covers the screen. **Run this after touching anything on the path to the first frame** — `window::init()`, the SDL init split, the initial cleared frame. |
+| `tests/run-all.sh` | Every test below that needs no real desktop, account or game. |
+| `tests/session-quit-safety-test.sh` | Regression test for the quit-kills-the-desktop bug. **Run this after touching `src/session.cpp`.** |
+| `tests/real-steam-test.sh` | End-to-end launch/quit against real Steam. `observe` inspects without quitting; `full` does the round trip. |
+| `tests/layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
+| `tests/overlay-test.py` | The in-game overlay, end to end, in a private headless sway with a made-up pad: opens, takes the pad, gives it back, quits a pretend game. About 35 s, never touches the live desktop. **Run this after touching `src/overlay.cpp`, `src/session.cpp` or the surface code.** Set `PHOENIX_TEST_OUT_DIR` to keep the log and pictures. |
+| `tests/media-columns-test.py` | Photo, Music and Video on files it makes with known colours: play, end, broken file, folders, huge photo, empty folder. **Run this after touching `src/programs/` or `files_menu.cpp`.** |
+| `tests/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
+| `tests/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
+| `tests/game-boot-test.py` | Starting a game: black, the game, and back. |
+| `tests/browser-test.py` | The Internet Browser against a web server of its own. |
+| `tests/osk-layout-test.py` | The on-screen keyboard's layout and typing. |
+| `tests/files-menu-shrink-test.sh` | Regression test for a crash when a folder has fewer entries than the last. |
+| `tests/boot-latency-test.sh` | Times how long after launch the window actually covers the screen. **Run this after touching anything on the path to the first frame** — `window::init()`, the SDL init split, the initial cleared frame. |
 
 **With memory checks.** `cmake --preset asan && cmake --build build/asan`, then
-`OPENXMB_BUILD_DIR=$PWD/build/asan scripts/<test>`: any fault in memory stops the
+`PHOENIX_BUILD_DIR=$PWD/build/asan tests/<test>`: any fault in memory stops the
 shell and the test fails, with the place in its log.
 
 ### `boot-latency-test.sh`
 
-Launches windowed and small, polls `niri msg windows` until an OpenXMB window
-exists, and fails if that took longer than `OPENXMB_BOOT_BUDGET_MS` (400 by
+Launches windowed and small, polls `niri msg windows` until an XMB Phoenix window
+exists, and fails if that took longer than `PHOENIX_BOOT_BUDGET_MS` (400 by
 default). It is a real regression test: it was checked against a build without
 the initial cleared frame and reports 892 ms there.
 
 A windowed launch lands on **whichever output has focus**, so the script refuses
-to run when that is the capture rig (`OPENXMB_CAPTURE_OUTPUT`, default `DP-2`).
+to run when that is the capture rig (`PHOENIX_CAPTURE_OUTPUT`, default `DP-2`).
 Focus the other monitor first.
 
 ### `session-quit-safety-test.sh`
@@ -144,12 +143,12 @@ It was validated against the pre-fix binary before being trusted, and *does*
 fail there. A regression test nobody has ever seen fail proves nothing; if you
 rewrite it, re-check it the same way.
 
-### `m3-real-steam-test.sh`
+### `real-steam-test.sh`
 
 ```sh
-scripts/m3-real-steam-test.sh observe   # launch + inspect /proc, do NOT quit
-scripts/m3-real-steam-test.sh full      # launch, inspect, quit from the XMB
-OPENXMB_TEST_APPID=619820 scripts/m3-real-steam-test.sh full   # different game
+tests/real-steam-test.sh observe   # launch + inspect /proc, do NOT quit
+tests/real-steam-test.sh full      # launch, inspect, quit from the XMB
+PHOENIX_TEST_APPID=619820 tests/real-steam-test.sh full   # different game
 ```
 
 Run `observe` first. It prints exactly which pids a quit would signal, so the
@@ -164,12 +163,12 @@ still canonicalises to the real path. A `steam` shim on `PATH` restores the real
 Default subject is Crab Game (1782210): 524 MB, native Linux, launches in a
 second.
 
-### `m4-layer-shell-test.sh`
+### `layer-shell-test.sh`
 
 ```sh
-scripts/m4-layer-shell-test.sh --dry-run              # print the plan, touch nothing
-scripts/m4-layer-shell-test.sh                        # focused output, 8s
-scripts/m4-layer-shell-test.sh --output DP-1 --ingame # named output, transparent
+tests/layer-shell-test.sh --dry-run              # print the plan, touch nothing
+tests/layer-shell-test.sh                        # focused output, 8s
+tests/layer-shell-test.sh --output DP-1 --ingame # named output, transparent
 ```
 
 This one *does* take over a monitor, so it is bounded: the run is a fixed number
@@ -179,11 +178,11 @@ pid** — never a process group (`CLAUDE.md` rule 7). It fails if niri is gone
 afterwards.
 
 Verification is direct rather than visual: `niri msg -j layers` must list an
-`openxmb` surface on the requested layer and output. `grim` also captures the
+`xmb-phoenix` surface on the requested layer and output. `grim` also captures the
 screen into the evidence directory so transparency can be eyeballed.
 
 Options: `--output`, `--layer`, `--keyboard`, `--ingame`, `--seconds`,
-`--dry-run`. Point `OPENXMB_LAYER_TEST_OUT_DIR` somewhere to keep the evidence.
+`--dry-run`. Point `PHOENIX_LAYER_TEST_OUT_DIR` somewhere to keep the evidence.
 
 With `keyboard_interactivity: none` the compositor sends no keys. `--overlay` asks
 for the keyboard while it is up, and reads gamepads itself (`src/overlay.cpp`).
@@ -201,10 +200,10 @@ cd build/dev
 { sleep 4; echo "keyboard down 40 13 0"; echo "keyboard up 40 13 0";
   sleep 2; echo quit; } |
   DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
-  ./XMS.bin --osk-demo
+  ./xmb-phoenix.bin --osk-demo
 ```
 
-`--osk-demo` (or `OPENXMB_OSK_DEMO=1`) opens the keyboard at startup and logs
+`--osk-demo` (or `PHOENIX_OSK_DEMO=1`) opens the keyboard at startup and logs
 what it returns: `OSK demo: accepted "..."` or `OSK demo: cancelled`. Grep for
 those rather than reading frames — they are the only proof the callbacks ran.
 
@@ -216,10 +215,10 @@ machine with nobody online.
 cd build/dev
 { sleep 8; echo quit; } |
   DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
-  ./XMS.bin --notify-demo
+  ./xmb-phoenix.bin --notify-demo
 ```
 
-`--notify-demo` (or `OPENXMB_NOTIFY_DEMO=1`) raises one of each shape and then a
+`--notify-demo` (or `PHOENIX_NOTIFY_DEMO=1`) raises one of each shape and then a
 20-strong burst. Two things to grep for rather than reading frames:
 
 * `Notification rect: x … y … (w … h …, N line(s))` — the settled geometry, one
@@ -233,8 +232,8 @@ For the **real** trigger path, run the shell against a churning fake sidecar:
 tools/discord-friends/run.sh --fake --churn 4 --socket /tmp/friends.sock &
 printf '{ "friends": { "provider": "sidecar", "socket": "/tmp/friends.sock" },
   "messages": { "provider": "sidecar", "socket": "/tmp/friends.sock" } }' > /tmp/xmb.json
-cd build/dev && OPENXMB_CONFIG=/tmp/xmb.json DREAMRENDER_HEADLESS=1 \
-  DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+cd build/dev && PHOENIX_CONFIG=/tmp/xmb.json DREAMRENDER_HEADLESS=1 \
+  DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./xmb-phoenix.bin
 ```
 
 The first snapshot must raise **nothing** however many Friends are online — that
@@ -248,17 +247,17 @@ then a menu choice, both of which auto-repeat walks past:
 cd build/dev
 { sleep 4; echo quit; } |
   DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
-  ./XMS.bin --comment-demo
+  ./xmb-phoenix.bin --comment-demo
 ```
 
-`--comment-demo` (or `OPENXMB_COMMENT_DEMO=1`) opens it pre-filled — an empty
+`--comment-demo` (or `PHOENIX_COMMENT_DEMO=1`) opens it pre-filled — an empty
 field says nothing about where the text sits in it — and its OK only logs
 `Comment demo: would publish "..."`, so nothing is written to Discord. This
 screen was laid out off a photograph, so rendering and *measuring* it is the only
 way to check the numbers (§7.7g).
 
 **Driving the keyboard: two traps that make input look broken.** Both cost an
-afternoon; `scripts/osk-type-demo.sh` types "hello" and has them both handled.
+afternoon; `tests/osk-layout-test.py` has them both handled.
 
 1. **Send the press and the release as separate writes.** The harness reads stdin
    once per frame. A `down` and its `up` written together are still one read apart,
@@ -275,7 +274,7 @@ afternoon; `scripts/osk-type-demo.sh` types "hello" and has them both handled.
 2. **Do not drive the UI on the video background.** Decoding the 4K day-cycle
    puts the headless shell at **~2 FPS**, so even correct input lands frames apart
    and the repeat fires anyway. On the spline background it renders at **~245 FPS**.
-   Point `OPENXMB_CONFIG` at a copy of `config.json` with
+   Point `PHOENIX_CONFIG` at a copy of `config.json` with
    `"background-type": "spline"`.
 
 Also: `stdbuf -o0` the driver script. A script piped into the shell has a
@@ -300,14 +299,14 @@ playable audio device — no compositor and no taking over a display:
 ```sh
 pactl load-module module-null-sink sink_name=oskrec
 ffmpeg -f pulse -i oskrec.monitor out.wav &          # capture only the shell
-SDL_AUDIODRIVER=pulseaudio DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_AUDIO=1 ... ./XMS.bin
-pactl move-sink-input <XMS.bin stream> oskrec        # PULSE_SINK is NOT honoured
+SDL_AUDIODRIVER=pulseaudio DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_AUDIO=1 ... ./xmb-phoenix.bin
+pactl move-sink-input <xmb-phoenix.bin stream> oskrec        # PULSE_SINK is NOT honoured
 ```
 
 **`PULSE_SINK` does not work here** — the stream lands on the default sink anyway,
-so find it (`pactl list short sink-inputs`, match the client to `XMS.bin`) and
+so find it (`pactl list short sink-inputs`, match the client to `xmb-phoenix.bin`) and
 `move-sink-input` it. Do *not* change the default sink instead: that mutes whatever
-else is playing on the desktop. `scripts/osk-type-demo.sh` plus the recipe above is
+else is playing on the desktop. the recipe above is
 what produced the "typing hello" clip.
 
 **Landing on a function key deterministically.** The band's Enter spans grid
@@ -328,10 +327,10 @@ cd build/dev
 { sleep 4; echo "keyboard down 40 13 0"; echo "keyboard up 40 13 0";
   sleep 3; echo quit; } |
   DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames \
-  ./XMS.bin --compose-demo
+  ./xmb-phoenix.bin --compose-demo
 ```
 
-`--compose-demo` (or `OPENXMB_COMPOSE_DEMO=1`) opens the card pre-filled the way
+`--compose-demo` (or `PHOENIX_COMPOSE_DEMO=1`) opens the card pre-filled the way
 a reply is — recipient `onlineBOB`, subject `Re: Good game`, empty body — and
 **never sends**: its handler only logs
 `Compose demo: would send to <name> (<id>) subject "..." body "..."`. Grep for
@@ -397,7 +396,7 @@ Useful keys here: Tab (43/9) is triangle = **Space**, Escape (41/27) is circle =
 The key tables themselves are checked separately, and do not need the shell:
 
 ```sh
-scripts/osk-layout-test.py
+tests/osk-layout-test.py
 ```
 
 It diffs the literals in `osk_overlay.cppm` against
@@ -452,8 +451,8 @@ tools/discord-friends/.venv/bin/python tools/discord-friends/selftest.py
 tools/discord-friends/run.sh --fake --wait --socket /tmp/friends.sock &
 printf '{ "friends": { "provider": "sidecar", "socket": "/tmp/friends.sock" } }' > /tmp/xmb.json
 cd build/dev
-OPENXMB_CONFIG=/tmp/xmb.json OPENXMB_LAYOUT=scripts/layouts/friends.json \
-  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./XMS.bin
+PHOENIX_CONFIG=/tmp/xmb.json PHOENIX_LAYOUT=tests/layouts/friends.json \
+  DREAMRENDER_HEADLESS=1 DREAMRENDER_HEADLESS_OUTPUT_DIR=/tmp/frames ./xmb-phoenix.bin
 ```
 
 `--wait` holds the sidecar signed out so the PlayStation™Network column's row
@@ -462,7 +461,7 @@ direction. Add `--churn 5` to watch the column re-sort itself live.
 
 **Auto Sign-In needs both processes to test.** It is read by the sidecar at
 *its* start (`--config`, defaulting to the shell's `config.json` and honouring
-`OPENXMB_CONFIG`) and applied again by the shell on *its* start, so the
+`PHOENIX_CONFIG`) and applied again by the shell on *its* start, so the
 interesting case is a sidecar left running across a shell restart — which is how
 it runs for real. Point both at one throwaway config:
 
@@ -474,10 +473,10 @@ tools/discord-friends/run.sh --fake --config /tmp/xmb.json --socket /tmp/friends
 
 Then drive the shell: △ on Account Management, toggle the switch, and check
 `/tmp/xmb.json` **immediately** — it is written on the keypress, not on exit, so
-a `kill -9` on `XMS.bin` must not lose it. Relaunch the shell with the sidecar
+a `kill -9` on `xmb-phoenix.bin` must not lose it. Relaunch the shell with the sidecar
 still up and the account should be made to agree with the switch.
 
-Kill the shell **by pid** (`pgrep -x XMS.bin`), never by process group — see
+Kill the shell **by pid** (`pgrep -x xmb-phoenix.bin`), never by process group — see
 CLAUDE.md rule 7.
 
 **And `pgrep -x`, not `pgrep -f`.** `-f` matches against the whole command line,

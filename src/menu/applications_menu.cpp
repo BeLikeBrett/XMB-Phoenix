@@ -31,12 +31,12 @@ module;
 #include <sstream>
 #include <nlohmann/json.hpp>
 
-module openxmb.app;
+module phoenix.app;
 
 import spdlog;
 import i18n;
 import dreamrender;
-import openxmb.config;
+import phoenix.config;
 
 import :applications_menu;
 import :choice_overlay;
@@ -418,7 +418,7 @@ result applications_menu::activate_app(const app_info& app, action action) {
                     } else {
                         xmb->emplace_overlay<app::message_overlay>(
                             "Hide Application"_(),
-                            "Are you sure you want to hide this application from OpenXMB?"_(),
+                            "Are you sure you want to hide this application from XMB Phoenix?"_(),
                             std::vector<std::string>{"Yes"_(), "No"_()},
                             [this, app](unsigned int choice) {
                                 if(choice == 0) {

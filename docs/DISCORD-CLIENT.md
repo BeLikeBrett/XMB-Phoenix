@@ -24,9 +24,9 @@ claim. Use the secondary account.
 
 ```sh
 tools/discord-friends/setup-venv.sh          # Python 3.12 venv + discord.py-self
-install -d -m 700 ~/.config/openxmb
-$EDITOR ~/.config/openxmb/discord-token      # paste the user token, nothing else
-chmod 600 ~/.config/openxmb/discord-token    # refused outright if the mode is wrong
+install -d -m 700 ~/.config/xmb-phoenix
+$EDITOR ~/.config/xmb-phoenix/discord-token      # paste the user token, nothing else
+chmod 600 ~/.config/xmb-phoenix/discord-token    # refused outright if the mode is wrong
 tools/discord-friends/run.sh                 # start it
 ```
 
@@ -36,7 +36,7 @@ Then point the shell at it, in `config.json`:
 "friends": { "provider": "sidecar", "socket": "" }
 ```
 
-An empty socket means `$XDG_RUNTIME_DIR/openxmb/discord-friends.sock`. The
+An empty socket means `$XDG_RUNTIME_DIR/xmb-phoenix/discord-friends.sock`. The
 default provider is `stub` — the Discord path is something you turn on.
 
 Python **3.12** specifically: 3.13 removed `audioop`, which the library still
@@ -98,7 +98,7 @@ against the code rather than taken on trust.
 
 ## 4. The socket protocol
 
-Newline-delimited JSON, one object per line, the same shape `PLAN.md` S5
+Newline-delimited JSON, one object per line, the same shape `docs/research/PLAN.md` S5
 specifies for the control socket. The socket is `0600`.
 
 **Sidecar → shell**
@@ -147,7 +147,7 @@ Each message is a DM **projected onto the console's boxes** (docs/FRIENDS.md
 ### Read state, and why only half of it touches the network
 
 The Message Box's read state has two halves with completely different costs, and
-they are switched separately (Brett, 2026-08-20: *"if it's going to increase risk
+they are switched separately (2026-08-20: *"if it's going to increase risk
 of discord detecting bot behavior I'd rather just not use it"*).
 
 **Learning that a message was read elsewhere is free, and is always on.** The
@@ -174,7 +174,7 @@ Note the asymmetry with `friends.auto-signin`, which defaults *on* when its
 config is unreadable. There the safe direction is to work; here the safe
 direction is to stay quiet.
 
-**A DM has no subject, so the subject is a convention inside the body.** OpenXMB
+**A DM has no subject, so the subject is a convention inside the body.** XMB Phoenix
 writes it as the first line, `Subject: dinner plans`, with the message under it;
 the sidecar's `split_subject` takes that line off on the way in and fills the
 `subject` field with it. A message with no such line has an empty subject and the
@@ -183,7 +183,7 @@ exact: a newline ends the subject in preference to a full stop, and a `.`/`!`/`?
 with nothing after it does not split at all — so `Subject: Game tonight?` keeps
 its question mark instead of arriving as a subject with an empty body. The older
 one-line `subject - body` form is still read; it is no longer written
-(2026-08-20, PS3-XMB-REFERENCE.md §7.7aj).
+(2026-08-20, docs/research/PS3-XMB-REFERENCE.md §7.7aj).
 
 The history read is **bounded and paced** (a handful of recent DMs, a few
 messages each, one channel at a time with a gap); new messages arrive live over
@@ -242,7 +242,7 @@ process, so the handshake has two halves that do different jobs:
 The read happens at startup because that is the only moment the answer is used,
 and at that moment there is usually no shell connected — this process comes up
 with the session and the XMB may not be running at all. `--config` points at the
-file (default `$XDG_CONFIG_HOME/openxmb/config.json`, honouring `OPENXMB_CONFIG`
+file (default `$XDG_CONFIG_HOME/xmb-phoenix/config.json`, honouring `PHOENIX_CONFIG`
 like the shell does); anything unreadable means **on**, because a sidecar that
 refuses to sign in over a config typo is a worse failure than one that signs in.
 
@@ -312,7 +312,7 @@ does the same thing (your red dot stays, the game shows underneath), so this is
 
 ## 6. Last-seen
 
-`~/.local/share/openxmb/friends-lastseen.json` — **data, not cache** (§2.5), so
+`~/.local/share/xmb-phoenix/friends-lastseen.json` — **data, not cache** (§2.5), so
 a disk cleaner is not entitled to it. One line per current friend, pruned when
 someone stops being a friend, written atomically. It is derived entirely from
 gateway events already received and costs zero API requests.

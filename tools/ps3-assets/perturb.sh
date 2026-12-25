@@ -18,8 +18,8 @@ set -eu
 
 ETC=$HOME/.config/rpcs3/dev_flash/vsh/etc
 TABLE=$ETC/layout_grid_table_720.txt
-ORIG=/satassd/rpcs3-xmb/probe/layout_grid_table_720.txt.orig
-OUT=/satassd/rpcs3-xmb/probe
+ORIG=${XMB_RIG:-$HOME/rpcs3-xmb}/probe/layout_grid_table_720.txt.orig
+OUT=${XMB_RIG:-$HOME/rpcs3-xmb}/probe
 FACTOR=${FACTOR:-1.20}
 BITS=${BITS:-13}
 
@@ -48,7 +48,7 @@ for i, line in enumerate(open(src)):
 open(dst, "w").write("\n".join(out) + "\n")
 PY
     echo "=== run bit $k  (scaled every index with bit $k set by $FACTOR) ==="
-    /satassd/rpcs3-xmb/probe.sh "$OUT/bit$k.png" 120 || echo "  run bit $k FAILED"
+    ${XMB_RIG:-$HOME/rpcs3-xmb}/probe.sh "$OUT/bit$k.png" 120 || echo "  run bit $k FAILED"
 done
 
 restore

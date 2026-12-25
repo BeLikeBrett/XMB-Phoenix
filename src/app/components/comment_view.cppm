@@ -1,4 +1,4 @@
-/* OpenXMB — the Comment screen
+/* XMB Phoenix — the Comment screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -22,7 +22,7 @@ module;
 #include <functional>
 #include <string>
 
-export module openxmb.app:comment_view;
+export module phoenix.app:comment_view;
 
 import dreamrender;
 import :component;
@@ -37,7 +37,7 @@ namespace app {
  * `msg_comment` — "Comment" — is the firmware's own word for it, and it ships in
  * both `explore_category_friend` and `profile_plugin`. The screen itself is not
  * an RCO page: it is built natively, so the only picture of it is a photograph
- * Brett took of his console (2026-08-19). What that shows:
+ * the author took of his console (2026-08-19). What that shows:
  *
  *     ───────────────────────────────────  top rule
  *

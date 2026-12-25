@@ -1,11 +1,11 @@
-# Polish translations for OpenXMB package.
+# Polish translations for XMB Phoenix package.
 # Original author: Cyndi, 2025. (ported from xmbshell)
 # ™ & © 2025-2026 Syndromatic Ltd. All rights reserved.
-# This file is distributed under the same license as the OpenXMB package.
+# This file is distributed under the same license as the XMB Phoenix package.
 
 msgid ""
 msgstr ""
-"Project-Id-Version: OpenXMB 1.0\n"
+"Project-Id-Version: XMB Phoenix 1.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2025-08-25 00:00+0000\n"
 "PO-Revision-Date: 2025-08-25 00:00+0000\n"
@@ -118,11 +118,11 @@ msgid "German"
 msgstr "Niemiecki"
 
 # Quit option
-msgid "Quit OpenXMB"
-msgstr "Zamknij OpenXMB"
+msgid "Quit XMB Phoenix"
+msgstr "Zamknij XMB Phoenix"
 
-msgid "Do you want to quit OpenXMB?"
-msgstr "Czy chcesz zamknąć OpenXMB?"
+msgid "Do you want to quit XMB Phoenix?"
+msgstr "Czy chcesz zamknąć XMB Phoenix?"
 
 msgid "Polish"
 msgstr "Polski"

@@ -1,4 +1,4 @@
-/* OpenXMB — the Message Box provider implementation
+/* XMB Phoenix — the Message Box provider implementation
  *
  * Copyright (C) 2026 Brett
  *
@@ -27,7 +27,7 @@ module;
 #include <string>
 #include <vector>
 
-module openxmb.messages;
+module phoenix.messages;
 
 import spdlog;
 
@@ -129,7 +129,7 @@ bool stub_provider::send(const std::string& to_id, const std::string& body) {
      * The subject is the body's first line, minus the `Subject: ` the compose
      * card writes in front of it — the same split the sidecar does on the real
      * path (`split_subject`), so the stub's list row reads the way a live one
-     * does rather than showing the marker word (Brett, 2026-08-20).
+     * does rather than showing the marker word (2026-08-20).
      */
     std::string subject = body.substr(0, body.find('\n'));
     std::string rest = body;

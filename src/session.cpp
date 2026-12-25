@@ -1,4 +1,4 @@
-/* OpenXMB — game session supervisor
+/* XMB Phoenix — game session supervisor
  *
  * Copyright (C) 2026 Brett
  *
@@ -46,7 +46,7 @@ module;
 
 #include <nlohmann/json.hpp>
 
-module openxmb.session;
+module phoenix.session;
 
 import spdlog;
 
@@ -347,11 +347,11 @@ bool launch(const library::game& game) {
     /*
      * SDL_JOYSTICK_HIDAPI=0 forces SDL games onto evdev instead of reading
      * hidraw directly, which is what makes EVIOCGRAB able to take the pad away
-     * when the overlay opens. See PLAN.md §2 and docs/RESEARCH.md §4.
+     * when the overlay opens. See docs/research/PLAN.md §2 and docs/research/RESEARCH.md §4.
      */
     std::vector<std::string> env{
         "SDL_JOYSTICK_HIDAPI=0",
-        "OPENXMB_LAUNCHED=1",
+        "PHOENIX_LAUNCHED=1",
     };
 
     if(!spawn_detached(game.launch_args, env)) {
@@ -484,7 +484,7 @@ bool busy() {
  * launched from that session inherits it, as do the games Steam launches. The
  * game's pgid is therefore the *compositor's* pgid, so one press of "Quit" sent
  * SIGTERM to niri, the bar, the wallpaper and every terminal, logging the user
- * out mid-session. Observed on 2026-08-11 with Overwatch 2; see PROGRESS.md.
+ * out mid-session. Observed on 2026-08-11 with Overwatch 2; see docs/PROGRESS.md.
  *
  * So: signal processes individually, and only ones we have positively
  * identified as living inside the game's install directory. That set is exactly

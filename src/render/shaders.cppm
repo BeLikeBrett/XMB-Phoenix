@@ -18,7 +18,7 @@
 
 module;
 
-export module openxmb.render:shaders;
+export module phoenix.render:shaders;
 
 import vulkan_hpp;
 
@@ -41,18 +41,9 @@ namespace wave_renderer {
     vk::UniqueShaderModule frag(vk::Device device);
 }
 
-namespace yuv420p {
-    vk::UniqueShaderModule decode_comp(vk::Device device);
-}
-
-namespace original_bg {
+/* One triangle that covers the screen, shared by every background. */
+namespace fullscreen {
     vk::UniqueShaderModule vert(vk::Device device);
-    vk::UniqueShaderModule frag(vk::Device device);
-}
-
-namespace original_particles {
-    vk::UniqueShaderModule vert(vk::Device device);
-    vk::UniqueShaderModule frag(vk::Device device);
 }
 
 namespace spline_bg {

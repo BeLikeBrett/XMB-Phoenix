@@ -38,13 +38,10 @@ module;
 #include <spdlog/spdlog.h>
 #include <cstdlib>
 
-#if _WIN32
-#include <shlobj.h>
-#endif
 
-module openxmb.config;
+module phoenix.config;
 
-import openxmb.constants;
+import phoenix.constants;
 
 namespace config
 {
@@ -136,11 +133,6 @@ namespace
     {
         if(path == "~" || path.starts_with("~/")) {
             const char* home = std::getenv("HOME");
-#if _WIN32
-            if(home == nullptr) {
-                home = std::getenv("USERPROFILE");
-            }
-#endif
             if(home != nullptr) {
                 if(path == "~") {
                     return std::filesystem::path(home);
@@ -157,30 +149,6 @@ namespace
             return value;
         }
         return {};
-    }
-
-    std::filesystem::path user_config_directory()
-    {
-#if _WIN32
-        if(auto path = env_path("LOCALAPPDATA"); !path.empty()) {
-            return path / "OpenXMB";
-        }
-        if(auto path = env_path("APPDATA"); !path.empty()) {
-            return path / "OpenXMB";
-        }
-#elif defined(__APPLE__)
-        if(auto path = env_path("HOME"); !path.empty()) {
-            return path / "Library" / "Application Support" / "OpenXMB";
-        }
-#else
-        if(auto path = env_path("XDG_CONFIG_HOME"); !path.empty()) {
-            return path / "openxmb";
-        }
-        if(auto path = env_path("HOME"); !path.empty()) {
-            return path / ".config" / "openxmb";
-        }
-#endif
-        return std::filesystem::current_path();
     }
 
     std::array<std::array<std::string, 24>, 12> build_month_time_colours(
@@ -316,30 +284,29 @@ namespace
     }
 }
 
+std::filesystem::path user_config_directory()
+{
+    if(auto path = env_path("XDG_CONFIG_HOME"); !path.empty()) {
+        return path / "xmb-phoenix";
+    }
+    if(auto path = env_path("HOME"); !path.empty()) {
+        return path / ".config" / "xmb-phoenix";
+    }
+    return std::filesystem::current_path();
+}
+
 config::config()
 {
     resetThemeColourStrings();
 }
 
 void set_default_user_dirs(config& cfg) {
-#if _WIN32
-    CHAR szPath[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_MYPICTURES, NULL, 0, szPath))) cfg.picturesPath = szPath;
-    if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_MYMUSIC, NULL, 0, szPath))) cfg.musicPath = szPath;
-    if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_MYVIDEO, NULL, 0, szPath))) cfg.videosPath = szPath;
-    if(const char* profile = std::getenv("USERPROFILE"); profile != nullptr) {
-        if(cfg.picturesPath.empty()) cfg.picturesPath = std::filesystem::path(profile) / "Pictures";
-        if(cfg.musicPath.empty()) cfg.musicPath = std::filesystem::path(profile) / "Music";
-        if(cfg.videosPath.empty()) cfg.videosPath = std::filesystem::path(profile) / "Videos";
-    }
-#else
     const char* home = std::getenv("HOME");
     if (home) {
         cfg.picturesPath = std::filesystem::path(home) / "Pictures";
         cfg.musicPath = std::filesystem::path(home) / "Music";
         cfg.videosPath = std::filesystem::path(home) / "Videos";
     }
-#endif
 }
 
 void config::load() {
@@ -355,7 +322,7 @@ void config::save_config() {
 }
 
 std::filesystem::path config::config_path_for_read() const {
-    if(auto path = env_path("OPENXMB_CONFIG"); !path.empty()) {
+    if(auto path = env_path("PHOENIX_CONFIG"); !path.empty()) {
         return path;
     }
 
@@ -368,7 +335,7 @@ std::filesystem::path config::config_path_for_read() const {
 }
 
 std::filesystem::path config::config_path_for_write() const {
-    if(auto path = env_path("OPENXMB_CONFIG"); !path.empty()) {
+    if(auto path = env_path("PHOENIX_CONFIG"); !path.empty()) {
         return path;
     }
     return user_config_directory() / "config.json";
@@ -472,7 +439,7 @@ void config::load_from_json() {
             }
             if (shell.contains("spline-gradient-style")) {
                 std::string g = shell["spline-gradient-style"].get<std::string>();
-                /* Classic is the only look the fork ships now (Brett,
+                /* Classic is the only look the fork ships now (by request,
                  * 2026-08-12); the others are kept parseable so an old config
                  * still loads rather than being rejected. */
                 splineGradientStyle = (g == "monthly" || g == "original") ? g : "classic";
@@ -653,15 +620,8 @@ void config::save_to_json() {
         }
         nlohmann::json config;
         config["_meta"] = {
-            {"project", "OpenXMB"},
-            {"description", "Configuration file for the Syndromatic Open XcrossMediaBar desktop experience."},
-            {"app_version", "0.1.0-beta"},
-            {"config_version", current_config_version},
-            {"author", "Kavish Krishnakumar / Syndromatic Limited Bharat Britannia"},
-            {"copyright", "™ & © 2025-2026. Syndromatic Ltd. All rights reserved."},
-            {"license", "GPLv3"},
-            {"website", "https://syndromatic.com"},
-            {"generated_at", "2025-08-20T00:00:00Z"}
+            {"project", "XMB Phoenix"},
+            {"config_version", current_config_version}
         };
         
         // Shell settings
@@ -670,7 +630,6 @@ void config::save_to_json() {
         config["shell"]["wave-color"] = colour_to_hex(waveColor);
         
         switch (backgroundType) {
-            case background_type::original: config["shell"]["background-type"] = "original"; break;
             case background_type::wave: config["shell"]["background-type"] = "wave"; break;
             case background_type::color: config["shell"]["background-type"] = "color"; break;
             case background_type::image: config["shell"]["background-type"] = "image"; break;
@@ -841,20 +800,6 @@ void config::setFontPath(std::string path) {
     }
 
     if(resolved.empty()) {
-#if defined(__APPLE__)
-        // Try sensible macOS defaults
-        const char* mac_candidates[] = {
-            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-            "/System/Library/Fonts/Supplemental/Arial.ttf",
-            "/Library/Fonts/Arial.ttf",
-        };
-        for(const char* cand : mac_candidates) {
-            if(std::filesystem::exists(cand)) {
-                resolved = cand;
-                break;
-            }
-        }
-#endif
     }
 
     if(resolved.empty()) {
@@ -876,7 +821,6 @@ void config::setBackgroundType(background_type type) {
     backgroundType = type;
     std::string value = "wave";
     switch(backgroundType) {
-        case background_type::original: value = "original"; break;
         case background_type::wave: value = "wave"; break;
         case background_type::color: value = "color"; break;
         case background_type::image: value = "image"; break;
@@ -887,9 +831,7 @@ void config::setBackgroundType(background_type type) {
 }
 
 void config::setBackgroundType(std::string_view type) {
-    if(type == "original") {
-        setBackgroundType(background_type::original);
-    } else if(type == "wave") {
+    if(type == "wave") {
         setBackgroundType(background_type::wave);
     } else if(type == "color") {
         setBackgroundType(background_type::color);
@@ -901,7 +843,7 @@ void config::setBackgroundType(std::string_view type) {
         setBackgroundType(background_type::video);
     } else {
         spdlog::error("Ignoring invalid background-type: {}", type);
-        setBackgroundType(background_type::wave);
+        setBackgroundType(background_type::spline);
     }
 }
 

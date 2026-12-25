@@ -29,7 +29,7 @@ module;
 #include <nlohmann/json.hpp>
 #include <map>
 
-module openxmb.app;
+module phoenix.app;
 
 import :programs;
 

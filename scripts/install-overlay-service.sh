@@ -8,7 +8,7 @@
 set -eu
 
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-UNIT=openxmb-overlay.service
+UNIT=xmb-phoenix-overlay.service
 ROOT_DIR=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 
 if [ "${1:-}" = "--remove" ]; then
@@ -22,14 +22,14 @@ fi
 mkdir -p "$UNIT_DIR"
 cat > "$UNIT_DIR/$UNIT" <<EOF
 [Unit]
-Description=OpenXMB in-game overlay (PS button)
+Description=XMB Phoenix in-game overlay (PS button)
 PartOf=graphical-session.target
 After=graphical-session.target
 StartLimitIntervalSec=120
 StartLimitBurst=4
 
 [Service]
-ExecStart=$ROOT_DIR/scripts/openxmb --overlay
+ExecStart=$ROOT_DIR/scripts/xmb-phoenix --overlay
 Restart=on-failure
 RestartSec=3
 

@@ -31,7 +31,7 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import sdl2;
 import spdlog;
@@ -41,10 +41,10 @@ import vulkan_hpp;
 import vma;
 import dreamrender;
 
-import openxmb.config;
-import openxmb.layout;
-import openxmb.session;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.layout;
+import phoenix.session;
+import phoenix.utils;
 import :browser_view;
 import :menu_base;
 import :menu_utils;
@@ -146,7 +146,7 @@ void draw_icon(dreamrender::gui_renderer& renderer, const dreamrender::texture& 
     const float y = cy - h/2.0f;
     /* The grandparent icons keep the glass whatever the option says — the
      * crossbar's top row is glass on the console and the setting only ever
-     * governs what hangs below it (Brett, 2026-08-15). */
+     * governs what hangs below it (2026-08-15). */
     if(!no_glass && (force_glass || config::CONFIG.iconGlassRefraction)) {
         renderer.draw_image_glass(icon, x, y, w, h);
     } else {
@@ -206,7 +206,7 @@ void draw_icon_cover(dreamrender::gui_renderer& renderer, const dreamrender::tex
  * Immediately left of the Online ID, vertically centred on the name's cap
  * height — which is the row's own y: draw_text's y is the cap top and the label
  * is drawn at y - cap_height*row_label_size/2, so the cap is centred on y by
- * construction. The placement started as Brett's design decision (2026-08-15)
+ * construction. The placement started as the author's design decision (2026-08-15)
  * and Sony's own screenshot has since confirmed it; the *gap* is still a choice,
  * see badge_gap_px in main_menu.cppm.
  *
@@ -355,14 +355,14 @@ float friend_picture_size(float block) {
  *
  * An outline and not a plate: a Friend's picture from a real provider is a square
  * photograph edge to edge, and a plate showing through around it would put a
- * coloured margin where the console has none (Brett, 2026-08-15). The picture is
+ * coloured margin where the console has none (2026-08-15). The picture is
  * sized to sit inside the line rather than under it, so the line takes none of
  * the picture and the picture crosses none of the line — see friend_picture_size.
  *
  * **The outline is the unfocused state's whole share of the colour.** Focus
  * replaces it with the card, in that same colour, and the outline fades out as
  * the card fades in — an outline sitting on a card of its own colour has nothing
- * to say and reads as a smudge on the card's edge (Brett, 2026-08-15). So a row
+ * to say and reads as a smudge on the card's edge (2026-08-15). So a row
  * carries the colour either way: as a line around the picture when it is one of
  * many, as the whole card when it is the one you are on.
  *
@@ -403,7 +403,7 @@ void draw_avatar_frame(dreamrender::gui_renderer& renderer, float icon_cx, float
  * **The card takes the Friend's own colour** — the same one the outline around
  * their picture is drawn in, so an unfocused row already tells you what colour it
  * will turn when you land on it, and the row reads as one object rather than a
- * frame and a plate that happen to share a line (Brett, 2026-08-15).
+ * frame and a plate that happen to share a line (2026-08-15).
  *
  * That is a deliberate divergence, and worth naming as one: on the console the
  * card takes the *theme* colour and the avatar frames do not. One photograph
@@ -416,7 +416,7 @@ void draw_avatar_frame(dreamrender::gui_renderer& renderer, float icon_cx, float
  * card against a background several stops darker.
  *
  * Nothing is drawn at the far right, where the console puts the Friend's trophy
- * level. That slot is deliberately left empty (Brett, 2026-08-15): no provider
+ * level. That slot is deliberately left empty (2026-08-15): no provider
  * here can say what a Friend's level is, and a number invented for it would read
  * as a real one. The space is in the card, waiting for something that earns it.
  */
@@ -532,7 +532,7 @@ void draw_comment_balloon(dreamrender::gui_renderer& renderer, const menu::frien
      * The comment, clipped to the body — the plate is a fixed width, so a comment
      * longer than fits must not run out onto the card.
      *
-     * **When it does not fit, it scrolls** (Brett, 2026-08-15). A custom Discord
+     * **When it does not fit, it scrolls** (2026-08-15). A custom Discord
      * status can be far longer than the balloon, and a comment you can only read
      * the first half of is no comment. So an overflowing line marquees: it dwells
      * at the start long enough to read, eases left until its end is flush with the
@@ -568,7 +568,7 @@ void draw_comment_balloon(dreamrender::gui_renderer& renderer, const menu::frien
 
         /*
          * The scroll **restarts from the beginning every time this comment gains
-         * focus** (Brett, 2026-08-16): landing on a Friend part-way through their
+         * focus** (2026-08-16): landing on a Friend part-way through their
          * status scroll is disorienting — you want to read it from the start. Only
          * one balloon is drawn at a time (the focused row's), so a single static
          * anchor is enough: when the focused comment changes, reset the clock. The
@@ -783,7 +783,7 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
             const float ms = block*0.29f;                // 10% smaller than before
             const float mcx = icon_cx - block/2.0f - block*0.245f;  // moved another 15% in toward the card
             /*
-             * **The extra divide stays here, on purpose** (Brett, 2026-08-19 —
+             * **The extra divide stays here, on purpose** (2026-08-19 —
              * reverted after I "fixed" it).
              *
              * `draw_image` divides its width argument by the aspect ratio itself,
@@ -793,7 +793,7 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
              * on-screen square it comes out visibly squat. The second divide
              * squeezes it by 1.78 against the ink's own 1.52, landing within a
              * few percent of symmetric — which is what the console shows and what
-             * Brett had already signed off.
+             * the author had already signed off.
              *
              * The unread envelope below does *not* want this: its art is a real
              * 42x30 envelope that is supposed to look wide.
@@ -860,7 +860,7 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
      * cursor and keeps their icons — so what is left on screen is where you are,
      * not the whole list. The selected row is unaffected.
      *
-     * **The Friends column opts out** (Brett, 2026-08-15). A Friends list you can
+     * **The Friends column opts out** (2026-08-15). A Friends list you can
      * only read the moment you touch it is not a Friends list — the whole point
      * is to glance over and see who is on and what they are playing without
      * nudging the stick to wake the names up. So a Friend row holds its text
@@ -1041,7 +1041,7 @@ std::unique_ptr<menu::menu> main_menu::make_column(
          * keyboard first.
          *
          * No subtitles: the console gives neither row one, and the names say
-         * what they do (Brett, 2026-08-15).
+         * what they do (2026-08-15).
          */
         if(column.id == "network") {
             const auto& assets = config::CONFIG.asset_directory;
@@ -1254,7 +1254,7 @@ bool main_menu::activate_current(action action) {
             /* Open it even when it has no rows. `activate` already returned
              * `result::submenu`, so the entry *is* a container meant to be
              * entered, and an empty one is a real state — an empty Received or
-             * Sent box (Brett, 2026-08-16). The old `count > 0` guard made those
+             * Sent box (2026-08-16). The old `count > 0` guard made those
              * boxes impossible to open; render_submenu simply draws a blank list
              * for a count of zero, and Back leaves it. */
             if(current_submenu) {
@@ -1409,7 +1409,7 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     const bool in_submenu_now = in_submenu || depth > 0.0f;
 
     /*
-     * Blur the background while a submenu is open, and only then (Brett,
+     * Blur the background while a submenu is open, and only then (by request,
      * 2026-08-15).
      *
      * The console does this, and an earlier reading here that it does not was
@@ -1419,7 +1419,7 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
      *
      * The Background Blur setting is ORed in rather than consulted: it turns
      * the blur on everywhere, but turning it *off* only takes away the ambient
-     * blur on the crossbar and can never remove the submenu's (Brett,
+     * blur on the crossbar and can never remove the submenu's (by request,
      * 2026-08-15). That is why this is `||` and not a plain assignment.
      *
      */
@@ -1444,12 +1444,12 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
         current_submenu->get_button_actions(buttons);
     }
     /*
-     * Left edge and row y, docs/BRIEF-prompt-row.md / PS3-XMB-REFERENCE.md
+     * Left edge and row y, docs/research/BRIEF-prompt-row.md / docs/research/PS3-XMB-REFERENCE.md
      * §7.3a: row sits at y ~= 0.833 H. The x margin is not from §7.3a (that
      * measured one bounded dialog box, not a screen-relative margin) -- it's
      * the general PS3 TV-safe-area inset instead (screen -> 90% width,
      * §6.1), the closest sourced number for "how far from the left edge".
-     * Flagged as inferred, not measured, in PROGRESS.md. Both constants live in
+     * Flagged as inferred, not measured, in docs/PROGRESS.md. Both constants live in
      * main_menu.cppm, because the option list has to stop short of this row.
      */
     xmb->render_controller_buttons(renderer, buttons);
@@ -1458,7 +1458,7 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
 /*
  * The console applies a fixed fraction per 60 Hz frame; expressing that as
  * 1 - exp(-dt/tau) reproduces it exactly at 60 Hz and stays correct at the
- * refresh rates OpenXMB actually runs at.
+ * refresh rates XMB Phoenix actually runs at.
  */
 void main_menu::advance_crossbar(time_point now) {
     const float target = static_cast<float>(selected);
@@ -1876,7 +1876,7 @@ void main_menu::render_level(dreamrender::gui_renderer& renderer, const menu::me
          * The submenu opened but has no rows (see activate_current — empty boxes
          * are enterable). A message box with nothing in it — an empty Received or
          * Sent, which is what a signed-out account looks like — says so, so it is
-         * clearly *open* rather than appearing not to have opened at all (Brett,
+         * clearly *open* rather than appearing not to have opened at all (by request,
          * 2026-08-16). Detected by its parent being the Message Box. Any other
          * empty submenu stays blank as before.
          */
@@ -1896,7 +1896,7 @@ void main_menu::render_level(dreamrender::gui_renderer& renderer, const menu::me
 
     const float list = xmb->inline_overlay_progress();
     /* The Message Box keeps its rows lit — Received / Sent / Create Message never
-     * fade out after a few idle seconds, the way the Friends rows don't (Brett,
+     * fade out after a few idle seconds, the way the Friends rows don't (by request,
      * 2026-08-16). Every other submenu still dims on idle. */
     const bool no_idle_fade = message_box;
     const float idle = no_idle_fade ? 1.0f : xmb->idle_text_alpha();
@@ -1921,7 +1921,7 @@ void main_menu::render_level(dreamrender::gui_renderer& renderer, const menu::me
         /*
          * The Message Box is the one submenu whose rows carry **large** icons —
          * Received / Sent / Create Message are drawn near the size of the Message
-         * Box's own card, not the small settings-row size (Brett, 2026-08-16,
+         * Box's own card, not the small settings-row size (2026-08-16,
          * Image #31 vs the console's own). The selected row's icon grows a little
          * more, the way the console's focused Received tray does, and the label is
          * pushed right so the bigger icon still clears it.

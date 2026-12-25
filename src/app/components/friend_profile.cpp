@@ -1,4 +1,4 @@
-/* OpenXMB — a Friend's profile screen
+/* XMB Phoenix — a Friend's profile screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -30,7 +30,7 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import :friend_profile;
 import :main_menu;   // text_scale / cap_height, the crossbar's own metrics
@@ -38,7 +38,7 @@ import :main_menu;   // text_scale / cap_height, the crossbar's own metrics
 import spdlog;
 import dreamrender;
 import glm;
-import openxmb.friends;
+import phoenix.friends;
 
 namespace app {
 
@@ -60,7 +60,7 @@ void nine_slice(dreamrender::gui_renderer& renderer, const dreamrender::texture&
      * you want a radius the art does not have: `tex_card_bg`'s arc is 7 px of a
      * 60 px plate, so asking for a 24 px cap of *source* draws 7 px of arc and
      * then 17 px of the plate's transparent middle — a hollow ring around the
-     * card, which is exactly the odd-shaded rectangle Brett saw inside the
+     * card, which is exactly the odd-shaded rectangle the author saw inside the
      * border. Sampling the 8 px that are actually opaque *into* 24 px scales the
      * arc instead, which is what a bigger radius means.
      */
@@ -72,7 +72,7 @@ void nine_slice(dreamrender::gui_renderer& renderer, const dreamrender::texture&
      * frame. The profile's is not: §7.7c measured it drawn at its **native size
      * on a 1080p screen**. Dividing its caps by 1280/720 therefore blew every
      * corner up by 1.5 and stretched it, which is what made them look soft and
-     * chewed — Brett, 2026-08-20: *"the corners look rough, textures blending"*.
+     * chewed — By request, 2026-08-20: *"the corners look rough, textures blending"*.
      * A 7 px corner arc drawn across 10.5 px cannot be crisp.
      */
     const float u = cap_px/src_px;
@@ -84,7 +84,7 @@ void nine_slice(dreamrender::gui_renderer& renderer, const dreamrender::texture&
      * Sampling right up to the boundary lets bilinear filtering reach across it,
      * so each cell drags a smear of its neighbour in — the frame's light grey
      * bleeding into the dark interior, and the interior's dark bleeding back out
-     * around the picture. Brett, 2026-08-20: *"the light grey is clipping into
+     * around the picture. By request, 2026-08-20: *"the light grey is clipping into
      * the dark grey a shit ton… it's fusing into the profile picture, ruining the
      * edges"*. Pulling every seam in by half a source pixel keeps each cell
      * sampling only its own texels.
@@ -193,7 +193,7 @@ friend_profile::friend_profile(info who_, std::shared_ptr<dreamrender::texture> 
  */
 std::vector<friend_profile::option> friend_profile::options() const {
     /*
-     * **Three of the nine.** Brett, 2026-08-19, cutting the row down by name:
+     * **Three of the nine.** By request, 2026-08-19, cutting the row down by name:
      * Add a Friend, Reply to Request and both block-list entries reach out and
      * change the account this list comes from; Compare Trophies has no trophy
      * store behind it; Start New Chat has no chat behind it.
@@ -210,7 +210,7 @@ std::vector<friend_profile::option> friend_profile::options() const {
      * **deliberate divergence** — do not "restore" the six for fidelity.
      */
     /*
-     * **Menu (game title) is dropped too** (Brett, 2026-08-19). On the console it
+     * **Menu (game title) is dropped too** (2026-08-19). On the console it
      * opens the running game's own in-XMB actions; the thing that would have made
      * it worth keeping here — a Discord "join this Friend's game" — cannot be
      * built: Discord never sends the Rich Presence **join secret** to another
@@ -275,7 +275,7 @@ std::string_view icon_for(friend_profile::option opt) {
  */
 std::size_t friend_profile::page_count() const {
     /*
-     * **One page.** Brett, 2026-08-19: *"I'm talking about the first page
+     * **One page.** By request, 2026-08-19: *"I'm talking about the first page
      * information. Never the second page."*
      *
      * The card is the trophy-progress page and nothing else — no dots, no L1/R1,
@@ -340,7 +340,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
     /*
      * **The card is one rounded container, not a stack of plates.**
      *
-     * Brett, 2026-08-20: *"ours looks like multiple pieces glued like a top piece
+     * By request, 2026-08-20: *"ours looks like multiple pieces glued like a top piece
      * and a bottom piece"* — and it was: an identity plate with its own square
      * edges and, under it, a panel with its own. His 826 px capture shows a
      * single rounded rectangle with everything living inside it. Measured on that
@@ -366,7 +366,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      *
      * The previous cut scaled `tex_card_bg`'s 8 px of opaque plate into a 24 px
      * cap — a 3x upscale of a soft arc, which is why the whole outline went
-     * washed out and lost its shape (Brett, 2026-08-20). The renderer rounds
+     * washed out and lost its shape (2026-08-20). The renderer rounds
      * corners itself: `simple_params::border_radius` is measured in the rect's
      * own height, with `aspect_ratio` set to the rect's pixel aspect so x and y
      * are comparable — which is why 16/1080 did nothing earlier. It wanted
@@ -389,7 +389,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
 
     /*
      * **The colour is the grandfather; everything else is a module on top of it**
-     * (Brett, 2026-08-20). Which means every module has to sit *inside* the
+     * (2026-08-20). Which means every module has to sit *inside* the
      * container's border, not across it. `tex_card_bg`'s opaque frame is 6 px
      * with a 7 px corner arc, so the caps are drawn at 8 and every module is
      * inset by the same 8 — then the colour reads as one even border all the way
@@ -402,14 +402,14 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      * **No gloss.** `tex_card_highlight` was drawn as a rectangle over the top
      * half of the identity area, and a rectangle of a *slightly different shade*
      * is exactly that: a square outline sitting inside the card, which is what
-     * Brett kept seeing to the right of his picture. The container is one flat
+     * the author kept seeing to the right of his picture. The container is one flat
      * colour; anything that wants to modulate it has to do so without an edge,
      * and this had one.
      */
 
     /* The avatar, square, filling the plate's left end. */
     /*
-     * **Inset from the card, and rounded like it.** On Brett's capture the tile
+     * **Inset from the card, and rounded like it.** On the author's capture the tile
      * runs x 22..178 and y 30..190 against a card at x 14, y 22 — so it sits
      * **8 px inside** the card on both axes and is about 157 square, where this
      * had it 4 px in at 172. Being flush was why the card's rounded corner never
@@ -459,7 +459,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
          * screen units against a source whose height is not its width, so the
          * middle band collapsed and the v coordinates ran past 1.0 — which is why
          * only the top half of the plate drew and the text hung off the bottom of
-         * it (Brett, 2026-08-19) — and stretching the bottom row would smear the
+         * it (2026-08-19) — and stretching the bottom row would smear the
          * tail across the whole width anyway.
          *
          * So it is drawn the way the Friends column draws the very same art
@@ -568,7 +568,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
     /*
      * **One name, not two.** This drew the Online ID and then the Online Name
      * underneath, and with a Discord account those are the same string — so every
-     * card showed the name twice (Brett, 2026-08-19). The console's capture shows
+     * card showed the name twice (2026-08-19). The console's capture shows
      * a single line with the status disc beside it.
      *
      * The second line exists only when there is something else to say: the game
@@ -595,13 +595,13 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      * `tex_page_off` dots are for.
      *
      * **Only the summary strip is drawn here.** The game strip needs each title's
-     * icon, and OpenXMB has no source for another player's recently-played list;
+     * icon, and XMB Phoenix has no source for another player's recently-played list;
      * drawing four empty wells is honest where drawing invented art would not be.
      */
     /*
      * **One container, plain modules inside it, one padding everywhere.**
      *
-     * Brett, 2026-08-20, and he was right to be blunt about it: *"treat the
+     * By request, 2026-08-20, and he was right to be blunt about it: *"treat the
      * profile user colour as the grandfather and everything inside as modules…
      * this should be simple square boxes over each other."* What was here did not
      * do that. Every module carried its own hand-tuned left and right edge —
@@ -865,7 +865,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
  * buttons, not a carousel, and the console's own cursor stops at the ends.
  *
  * **Silent.** The message card next door makes no sound as the cursor moves over
- * it (§7.6k, from Brett on the console) and this row is the same family of
+ * it (§7.6k, from the author on the console) and this row is the same family of
  * screen. No hardware capture of *this* screen's audio exists yet, so the
  * quieter of the two readings is the one taken; it is flagged in §7.7 as open.
  */
@@ -874,7 +874,7 @@ void friend_profile::render(dreamrender::gui_renderer& renderer, shell* xmb) {
  * however many completed badges, so the rest have to be reachable — and the
  * right stick is free here where the left one and the d-pad drive the option
  * row. Latched at 0.6 with a 0.3 release, so one flick is one step rather than a
- * stream (Brett, 2026-08-20).
+ * stream (2026-08-20).
  */
 result friend_profile::on_joystick(unsigned int index, float x, float /*y*/) {
     /*
@@ -882,7 +882,7 @@ result friend_profile::on_joystick(unsigned int index, float x, float /*y*/) {
      *
      * It used to step-and-wait: trigger, then a 250 ms pause before the next
      * step, which is how a *button* repeats and feels wrong under a thumb —
-     * Brett, 2026-08-20: *"it feels like a button with pauses… for stick it
+     * By request, 2026-08-20: *"it feels like a button with pauses… for stick it
      * should be a smooth full hold just scroll."* So all this does is record the
      * deflection; `render` integrates it into the strip's position every frame,
      * so holding it glides and letting go stops. L1/R1 keep stepping, because a
@@ -923,7 +923,7 @@ result friend_profile::on_action(action action) {
          * They were the page keys, and with the card down to a single page they
          * had nothing to do — while the one thing that genuinely needs a
          * left/right control, the strip, was reachable only by the right stick,
-         * which is not working on Brett's pad however much the harness says it
+         * which is not working on the author's pad however much the harness says it
          * should (2026-08-20). So the shoulder buttons drive it too. The stick
          * still does; this is a second way in, not a replacement.
          */

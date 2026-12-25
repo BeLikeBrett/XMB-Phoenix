@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Maps decoded PS3 firmware resources onto OpenXMB's asset filenames.
+"""Maps decoded PS3 firmware resources onto XMB Phoenix's asset filenames.
 
 Input is the output of gim2png.py (icons) and vag2wav.py (sounds) plus the
 firmware font directory. Output is an `assets/ps3` tree that the build overlays
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-# OpenXMB icon name -> firmware texture name.
+# XMB Phoenix icon name -> firmware texture name.
 ICONS = {
     # Crossbar columns. These are the in-game XMB's own category icons.
     "icon_category_users": "tex_user",
@@ -106,7 +106,7 @@ BROWSER_ICONS = {
 }
 BUTTON_TYPES = ["default", "keyboard", "playstation", "xbox", "steam", "ouya"]
 
-# OpenXMB sound name -> firmware sound name.
+# XMB Phoenix sound name -> firmware sound name.
 SOUNDS = {
     "cursor.wav": "snd_cursor",
     "ok.wav": "snd_decide",

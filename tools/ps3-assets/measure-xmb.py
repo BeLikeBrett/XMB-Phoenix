@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure XMB geometry and type sizes from a capture of the real console.
 
-Produces the numbers in `docs/PS3-XMB-REFERENCE.md` §5.4 and §6.2. Written so
+Produces the numbers in `docs/research/PS3-XMB-REFERENCE.md` §5.4 and §6.2. Written so
 they can be re-derived rather than trusted, and so a second capture can check
 the first.
 
@@ -14,7 +14,7 @@ Two techniques, both chosen because the naive ones fail here:
   * **Template-match against the real source art** to size an icon, instead of
     measuring its ink extent. Glyphs fill very different fractions of their
     quads (0.42 for game, 0.70 for application), so ink extents are not
-    comparable between icons -- the trap recorded in `PROGRESS.md`. Correlating
+    comparable between icons -- the trap recorded in `docs/PROGRESS.md`. Correlating
     the actual 128x128 firmware texture at a range of scales has no such
     problem.
 
@@ -84,7 +84,7 @@ def icon_quad(d, art_png, cx, cy, half=70, lo=50, hi=130):
     normalised by its OWN mean and energy.** An earlier version subtracted the
     whole window's mean once and reused it for every patch, which is not NCC
     and biases the recovered size *low* — it cost two headline numbers in
-    docs/PS3-XMB-REFERENCE.md before it was caught (see §6.2c). The bias only
+    docs/research/PS3-XMB-REFERENCE.md before it was caught (see §6.2c). The bias only
     bites where the correlation peak is shallow, which is exactly where you are
     least likely to notice it, so do not reintroduce the shortcut for speed.
 

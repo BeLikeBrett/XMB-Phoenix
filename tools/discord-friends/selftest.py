@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenXMB — sidecar self-test.
+"""XMB Phoenix — sidecar self-test.
 
 Two things are checked, and neither one touches Discord:
 
@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 spec = importlib.util.spec_from_file_location(
-    "openxmb_discord_friends", HERE / "openxmb-discord-friends.py")
+    "phoenix_discord_friends", HERE / "discord-friends.py")
 assert spec and spec.loader
 sidecar = importlib.util.module_from_spec(spec)
 # Registered before execution because @dataclass resolves annotations through
@@ -97,7 +97,7 @@ def test_protocol() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         sock_path = Path(tmp) / "friends.sock"
         proc = subprocess.Popen(
-            [sys.executable, str(HERE / "openxmb-discord-friends.py"),
+            [sys.executable, str(HERE / "discord-friends.py"),
              "--fake", "--socket", str(sock_path), "--log-level", "warning"],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             env={**os.environ, "XDG_DATA_HOME": tmp})
@@ -297,7 +297,7 @@ def test_mark_read() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         sock_path = Path(tmp) / "friends.sock"
         proc = subprocess.Popen(
-            [sys.executable, str(HERE / "openxmb-discord-friends.py"),
+            [sys.executable, str(HERE / "discord-friends.py"),
              "--fake", "--socket", str(sock_path), "--log-level", "warning"],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             env={**os.environ, "XDG_DATA_HOME": tmp})

@@ -16,9 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-export module openxmb.debug;
+export module phoenix.debug;
 
-export namespace openxmb::debug {
+export namespace phoenix::debug {
     // Global toggle for interface/UI graphics debugging
     inline bool interfacefx_debug = false;
     // Helper to avoid repeating logs every frame
@@ -26,7 +26,7 @@ export namespace openxmb::debug {
 
     /*
      * Open the on-screen keyboard as soon as the shell is up, and print what it
-     * returns. `--osk-demo`, or OPENXMB_OSK_DEMO=1.
+     * returns. `--osk-demo`, or PHOENIX_OSK_DEMO=1.
      *
      * A harness hook, not a feature. The OSK's real entry point is four levels
      * down a column (Friends -> Message Box -> Create Message), and the headless
@@ -39,7 +39,7 @@ export namespace openxmb::debug {
     /*
      * Open the compose card as soon as the shell is up, pre-filled the way a
      * reply is, and print what it would send. `--compose-demo`, or
-     * OPENXMB_COMPOSE_DEMO=1.
+     * PHOENIX_COMPOSE_DEMO=1.
      *
      * Same reason as `osk_demo`: the real entry point is *five* levels down
      * (Friends -> Message Box -> Received -> a message -> Reply), one deeper than
@@ -51,7 +51,7 @@ export namespace openxmb::debug {
 
     /*
      * Open the message card in **read** mode, the way arriving from the Message
-     * Box does. `--message-demo`, or OPENXMB_MESSAGE_DEMO=1.
+     * Box does. `--message-demo`, or PHOENIX_MESSAGE_DEMO=1.
      *
      * Its own flag because read and compose are different screens: the console
      * rules the header rows when reading and boxes them when composing, and the
@@ -64,7 +64,7 @@ export namespace openxmb::debug {
     /*
      * Open a Friend's **profile** screen as soon as the shell is up, with a
      * cast that exercises the option row's conditions. `--profile-demo`, or
-     * OPENXMB_PROFILE_DEMO=1.
+     * PHOENIX_PROFILE_DEMO=1.
      *
      * Its own hook for the same reason the others have theirs: the real entry
      * point is X on a row four levels into a column, and the headless driver's
@@ -74,7 +74,7 @@ export namespace openxmb::debug {
 
     /*
      * Open the **Comment** screen as soon as the shell is up, pre-filled.
-     * `--comment-demo`, or OPENXMB_COMMENT_DEMO=1.
+     * `--comment-demo`, or PHOENIX_COMMENT_DEMO=1.
      *
      * Its own hook for the reason all the others have theirs: the real entry
      * point is △ on your own row in the Friends column and then a menu choice,
@@ -87,7 +87,7 @@ export namespace openxmb::debug {
 
     /*
      * Raise a run of **notification toasts** as soon as the shell is up, one of
-     * each shape. `--notify-demo`, or OPENXMB_NOTIFY_DEMO=1.
+     * each shape. `--notify-demo`, or PHOENIX_NOTIFY_DEMO=1.
      *
      * The toast is the one screen whose whole content is *timing* — a slide in,
      * a dwell, a slide out — and a headless frame dump is the only way to check

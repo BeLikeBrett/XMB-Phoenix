@@ -25,11 +25,11 @@ module;
 
 #include <string>
 
-export module openxmb.app:settings_menu;
+export module phoenix.app:settings_menu;
 
 import spdlog;
 import dreamrender;
-import openxmb.config;
+import phoenix.config;
 import :menu_base;
 import :menu_utils;
 

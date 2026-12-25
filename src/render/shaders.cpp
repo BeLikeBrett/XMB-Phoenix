@@ -26,7 +26,7 @@ module;
 #include <array>
 #include <cstdint>
 
-module openxmb.render;
+module phoenix.render;
 
 import dreamrender;
 import vulkan_hpp;
@@ -100,37 +100,17 @@ namespace wave_renderer {
     }
 }
 
-namespace yuv420p {
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wc23-extensions"
-    constexpr char decode_comp_array[] = {
-    #embed "shaders/yuv420p_decode.comp.spv"
-    };
-    #pragma clang diagnostic pop
-
-    constexpr std::array decode_comp_shader = dreamrender::convert<std::to_array(decode_comp_array), uint32_t>();
-
-    vk::UniqueShaderModule decode_comp(vk::Device device) {
-        return dreamrender::createShader(device, decode_comp_shader);
-    }
-}
-
-namespace original_bg {
+namespace fullscreen {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wc23-extensions"
     constexpr char vert_array[] = {
-    #embed "shaders/original.vert.spv"
-    };
-    constexpr char frag_array[] = {
-    #embed "shaders/original.frag.spv"
+    #embed "shaders/fullscreen.vert.spv"
     };
     #pragma clang diagnostic pop
 
     constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
-    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
 
     vk::UniqueShaderModule vert(vk::Device device) { return dreamrender::createShader(device, vert_shader); }
-    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
 }
 
 namespace spline_bg {
@@ -185,24 +165,6 @@ namespace spline_particles {
     };
     constexpr char frag_array[] = {
     #embed "shaders/spline_particles.frag.spv"
-    };
-    #pragma clang diagnostic pop
-
-    constexpr std::array vert_shader = dreamrender::convert<std::to_array(vert_array), uint32_t>();
-    constexpr std::array frag_shader = dreamrender::convert<std::to_array(frag_array), uint32_t>();
-
-    vk::UniqueShaderModule vert(vk::Device device) { return dreamrender::createShader(device, vert_shader); }
-    vk::UniqueShaderModule frag(vk::Device device) { return dreamrender::createShader(device, frag_shader); }
-}
-
-namespace original_particles {
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wc23-extensions"
-    constexpr char vert_array[] = {
-    #embed "shaders/original_particles.vert.spv"
-    };
-    constexpr char frag_array[] = {
-    #embed "shaders/original_particles.frag.spv"
     };
     #pragma clang diagnostic pop
 

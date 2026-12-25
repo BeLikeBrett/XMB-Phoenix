@@ -30,4 +30,4 @@ the engine turns them while loading, so thumbnails are right too.
 **Inferred:** where the panel sits on the screen. That is in the firmware's code,
 not in its resource file.
 
-Test: `scripts/media-columns-test.py`.
+Test: `tests/media-columns-test.py`.

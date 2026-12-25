@@ -34,21 +34,15 @@ module;
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#include <process.h>
-#else
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#endif
 
-export module openxmb.app:menu_utils;
+export module phoenix.app:menu_utils;
 import dreamrender;
 import :menu_base;
 
-#if !defined(_WIN32)
 extern "C" char **environ;
-#endif
 
 export namespace menu {
 
@@ -64,11 +58,7 @@ inline bool command_available(std::string_view command)
         if(!std::filesystem::exists(command_path, ec) || ec) {
             return false;
         }
-#if defined(_WIN32)
-        return true;
-#else
         return access(command_path.c_str(), X_OK) == 0;
-#endif
     }
 
     const char* path_env = std::getenv("PATH");
@@ -77,11 +67,7 @@ inline bool command_available(std::string_view command)
     }
 
     std::string paths{path_env};
-#if defined(_WIN32)
-    constexpr char separator = ';';
-#else
     constexpr char separator = ':';
-#endif
 
     std::size_t start = 0;
     while(start <= paths.size()) {
@@ -93,13 +79,9 @@ inline bool command_available(std::string_view command)
         std::filesystem::path candidate = std::filesystem::path(directory) / std::string(command);
         std::error_code ec;
         if(std::filesystem::exists(candidate, ec) && !ec) {
-#if defined(_WIN32)
-            return true;
-#else
             if(access(candidate.c_str(), X_OK) == 0) {
                 return true;
             }
-#endif
         }
         if(end == std::string::npos) {
             break;
@@ -147,10 +129,6 @@ inline bool launch_detached(const std::vector<std::string>& args)
     }
     argv.push_back(nullptr);
 
-#if defined(_WIN32)
-    auto pid = _spawnvp(_P_NOWAIT, args.front().c_str(), argv.data());
-    return pid != -1;
-#else
     pid_t pid{};
     int rc = posix_spawnp(&pid, args.front().c_str(), nullptr, nullptr, argv.data(), environ);
     if(rc != 0) {
@@ -163,7 +141,6 @@ inline bool launch_detached(const std::vector<std::string>& args)
         }
     }).detach();
     return true;
-#endif
 }
 
 /* The desktop's default browser, on `url`, or on its own start page without one. */
@@ -198,35 +175,6 @@ inline std::vector<std::string> terminal_command(std::vector<std::string> comman
         return {};
     }
 
-#if defined(_WIN32)
-    std::vector<std::string> args{"cmd", "/c", "start", ""};
-    args.insert(args.end(), command.begin(), command.end());
-    return args;
-#elif defined(__APPLE__)
-    std::string script = "tell application \"Terminal\" to do script ";
-    std::string shell_line;
-    for(const auto& arg : command) {
-        shell_line += "'";
-        for(char c : arg) {
-            if(c == '\'') {
-                shell_line += "'\\''";
-            } else {
-                shell_line += c;
-            }
-        }
-        shell_line += "' ";
-    }
-    std::string escaped_shell_line;
-    escaped_shell_line.reserve(shell_line.size());
-    for(char c : shell_line) {
-        if(c == '"' || c == '\\') {
-            escaped_shell_line.push_back('\\');
-        }
-        escaped_shell_line.push_back(c);
-    }
-    script += "\"" + escaped_shell_line + "\"";
-    return {"osascript", "-e", script};
-#else
     if(const char* terminal = std::getenv("TERMINAL"); terminal != nullptr && command_available(terminal)) {
         std::vector<std::string> args{terminal, "-e"};
         args.insert(args.end(), command.begin(), command.end());
@@ -249,7 +197,6 @@ inline std::vector<std::string> terminal_command(std::vector<std::string> comman
         }
     }
     return {};
-#endif
 }
 
 template<typename Menu, typename... Args>

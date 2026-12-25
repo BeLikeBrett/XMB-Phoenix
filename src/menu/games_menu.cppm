@@ -1,4 +1,4 @@
-/* OpenXMB — unified game library menu
+/* XMB Phoenix — unified game library menu
  *
  * Copyright (C) 2026 Brett
  *
@@ -28,13 +28,13 @@ module;
 #include <utility>
 #include <vector>
 
-export module openxmb.app:games_menu;
+export module phoenix.app:games_menu;
 
 import :menu_base;
 import dreamrender;
-import openxmb.library;
-import openxmb.session;
-import openxmb.utils;
+import phoenix.library;
+import phoenix.session;
+import phoenix.utils;
 
 namespace app {
     class shell;

@@ -25,7 +25,7 @@ module;
 #include <tuple>
 #include <vector>
 
-export module openxmb.render:wave_renderer;
+export module phoenix.render:wave_renderer;
 
 import dreamrender;
 import :shaders;

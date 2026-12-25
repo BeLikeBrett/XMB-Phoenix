@@ -1,4 +1,4 @@
-/* OpenXMB — the on-screen keyboard
+/* XMB Phoenix — the on-screen keyboard
  *
  * Copyright (C) 2026 Brett
  *
@@ -27,11 +27,11 @@ module;
 #include <utility>
 #include <vector>
 
-export module openxmb.app:osk_overlay;
+export module phoenix.app:osk_overlay;
 
 import dreamrender;
 import glm;
-import openxmb.utils;
+import phoenix.utils;
 import :component;
 
 export namespace app {
@@ -39,7 +39,7 @@ export namespace app {
 /*
  * The console's on-screen keyboard, English full-keyboard mode.
  *
- * Everything here is sourced; docs/PS3-XMB-REFERENCE.md §7.5, §7.5b and §7.5c
+ * Everything here is sourced; docs/research/PS3-XMB-REFERENCE.md §7.5, §7.5b and §7.5c
  * carry the evidence and this is the implementation of it. The three things
  * that matter:
  *
@@ -64,7 +64,7 @@ export namespace app {
  *     correction to an earlier reading that said the OSK was silent). Accept
  *     and cancel have their own, `snd_oskenter` and `snd_oskcancel`.
  *
- * What this deliberately does **not** do: the IME. RESEARCH-PLAN.md §22 settles
+ * What this deliberately does **not** do: the IME. docs/research/RESEARCH-PLAN.md §22 settles
  * that the conversion and prediction engines are out of scope while their
  * *chrome* is not, because the candidate window sets the geometry — so the
  * window is drawn and reserved, and stays empty.
@@ -100,7 +100,7 @@ class osk_overlay : public component, public action_receiver, public event_recei
          * **The keyboard repeats its keys.** Holding ✕ types the focused
          * character over and over and holding □ (Backspace) deletes, both at the
          * shell's measured 300 ms delay / 50 ms interval — the console's own
-         * figures (docs/CLOCK-AND-REPEAT.md §8.5). Nothing else on this screen
+         * figures (docs/research/CLOCK-AND-REPEAT.md §8.5). Nothing else on this screen
          * repeats: ○ closes once, and Enter accepts once.
          */
         [[nodiscard]] bool repeats(::action a) const override {
@@ -205,7 +205,7 @@ class osk_overlay : public component, public action_receiver, public event_recei
          * aligned to the grid's ten columns — read off Sony's own illustration of
          * the screen (`keyboard001.jpg`) and its per-key crops (`in_key_*.jpg`),
          * with the widths cross-checked against the art's single 72x54 and double
-         * 144x54 keys. docs/PS3-XMB-REFERENCE.md §7.5c, "The function band,
+         * 144x54 keys. docs/research/PS3-XMB-REFERENCE.md §7.5c, "The function band,
          * settled".
          *
          * They are a separate band so that the 10x4 grid stays exactly the
@@ -294,7 +294,7 @@ class osk_overlay : public component, public action_receiver, public event_recei
          * d-pad and moves the key cursor; the right stick moves the window. From
          * `cellOskDialog`'s own implementation, which gates it on the caller's
          * `CELL_OSKDIALOG_NO_INPUT_ANALOG` flag — see
-         * docs/PS3-XMB-REFERENCE.md §7.5e.
+         * docs/research/PS3-XMB-REFERENCE.md §7.5e.
          */
         float pan_x = 0.0f;
         float pan_y = 0.0f;

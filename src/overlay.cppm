@@ -1,4 +1,4 @@
-/* OpenXMB — game library service
+/* XMB Phoenix — game library service
  *
  * Copyright (C) 2026 Brett
  *
@@ -24,11 +24,11 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.overlay;
+export module phoenix.overlay;
 
 /*
  * What makes the in-game XMB reachable: the gamepads, read below any window, and
- * a control socket. PLAN.md S4 and S5.
+ * a control socket. docs/research/PLAN.md S4 and S5.
  *
  * A layer surface over a game gets no pad input of its own, and the game does not
  * stop reading the pad because something is drawn over it. So the pads are read
@@ -71,7 +71,7 @@ class control {
         std::unique_ptr<impl> self;
 };
 
-/* `openxmb ctl <word>`: sends one word to a running overlay and prints its
+/* `xmb-phoenix ctl <word>`: sends one word to a running overlay and prints its
  * answer. Returns a process exit code. */
 int send_command(const std::string& word);
 

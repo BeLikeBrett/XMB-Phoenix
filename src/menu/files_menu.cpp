@@ -38,7 +38,7 @@ module;
 #include <fstream>
 #include <nlohmann/json.hpp>
 
-module openxmb.app;
+module phoenix.app;
 
 import :files_menu;
 import :menu_base;
@@ -47,8 +47,8 @@ import :message_overlay;
 import :choice_overlay;
 import :programs;
 
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import dreamrender;
 import sdl2;
 import spdlog;
@@ -88,11 +88,7 @@ namespace menu {
         );
         std::time_t raw_time = std::chrono::system_clock::to_time_t(system_time);
         std::tm local_time{};
-#if defined(_WIN32)
-        localtime_s(&local_time, &raw_time);
-#else
         localtime_r(&raw_time, &local_time);
-#endif
 
         std::ostringstream ss;
         ss << std::put_time(&local_time, "%Y-%m-%d %H:%M:%S");
@@ -242,16 +238,10 @@ namespace menu {
 
     bool open_path_external(const std::filesystem::path& file_path)
     {
-#if defined(_WIN32)
-        return launch_detached({"explorer", file_path.string()});
-#elif defined(__APPLE__)
-        return launch_detached({"open", file_path.string()});
-#else
         if(command_available("xdg-open")) {
             return launch_detached({"xdg-open", file_path.string()});
         }
         return false;
-#endif
     }
 
     } // namespace
@@ -312,7 +302,7 @@ namespace menu {
         // it: every other path that replaces `entries` resets this, and leaving
         // it pointing past the single placeholder makes the crossbar renderer
         // ask for a submenu that no longer exists. See
-        // scripts/files-menu-shrink-test.sh.
+        // tests/files-menu-shrink-test.sh.
         entries.clear();
         extra_data_entries.clear();
         selected_submenu = 0;

@@ -44,11 +44,11 @@ module;
 #include <cxxabi.h>
 #endif
 
-module openxmb.utils;
+module phoenix.utils;
 
 import spdlog;
 import glm;
-import openxmb.config;
+import phoenix.config;
 
 namespace utils {
 
@@ -268,11 +268,7 @@ namespace utils {
         {
             std::time_t t = std::chrono::system_clock::to_time_t(now);
             std::tm lt{};
-#if defined(_WIN32)
-            localtime_s(&lt, &t);
-#else
             localtime_r(&t, &lt);
-#endif
             return lt;
         }
 

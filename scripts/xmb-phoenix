@@ -1,0 +1,82 @@
+#!/bin/sh
+# Launcher for the XMB Phoenix shell.
+#
+# Exists so the shell can be started from a desktop entry, a terminal or a
+# hotkey without remembering where the build tree is or which environment
+# variables it needs. Installed to ~/.local/bin/xmb-phoenix by
+# scripts/install-desktop-entry.sh.
+#
+# Usage:
+#   xmb-phoenix                  windowed (the default)
+#   xmb-phoenix --fullscreen     take over the display
+#   xmb-phoenix --overlay        wait hidden; the PS button brings it up over a game
+#   xmb-phoenix ctl <word>       talk to the waiting overlay: toggle, show, hide, status, quit
+#   xmb-phoenix <anything else>  passed straight through to the binary
+#
+# Windowed is the default: a shell that takes the whole display the moment it is
+# clicked is hard to get back out of. The desktop entry has "Open Fullscreen".
+set -eu
+
+# Installed, the program sits beside this script. In a checkout, ~/.local/bin/
+# xmb-phoenix is a link to this file, so following it finds the build wherever
+# the checkout is. PHOENIX_ROOT points one checkout's launcher at another.
+if [ -n "${PHOENIX_ROOT:-}" ]; then
+    ROOT_DIR=$PHOENIX_ROOT
+else
+    self=$0
+    # readlink -f is coreutils and resolves the whole chain; fall back to a
+    # manual walk for the rare shell environment without it.
+    if command -v readlink >/dev/null 2>&1 && readlink -f "$self" >/dev/null 2>&1; then
+        self=$(readlink -f "$self")
+    fi
+    ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd)
+fi
+
+BIN=$(dirname -- "$(readlink -f "$0")")
+if [ -z "${PHOENIX_ROOT:-}" ] && [ -x "$BIN/xmb-phoenix.bin" ]; then
+    BUILD_DIR=$BIN
+    SHARE_DIR=$BIN/../share
+    LOCALE_DIR=$SHARE_DIR/locale
+else
+    for candidate in "$ROOT_DIR/build/default" "$ROOT_DIR/build/dev"; do
+        if [ -x "$candidate/xmb-phoenix.bin" ]; then
+            BUILD_DIR=$candidate
+            SHARE_DIR=$BUILD_DIR/share
+            LOCALE_DIR=$BUILD_DIR/locales
+            break
+        fi
+    done
+fi
+
+if [ -z "${BUILD_DIR:-}" ]; then
+    echo "xmb-phoenix: nothing built under $ROOT_DIR/build" >&2
+    echo "  cmake --preset default && cmake --build --preset default" >&2
+    # A desktop entry gives no terminal to read that in, so say it on screen too.
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -u critical "XMB Phoenix" "Nothing built under $ROOT_DIR/build"
+    fi
+    exit 1
+fi
+
+export PHOENIX_ASSET_DIR="${PHOENIX_ASSET_DIR:-$SHARE_DIR/xmb-phoenix}"
+export PHOENIX_LOCALE_DIR="${PHOENIX_LOCALE_DIR:-$LOCALE_DIR}"
+
+case "${1:-}" in
+    ctl|--overlay) exec "$BUILD_DIR/xmb-phoenix.bin" "$@" ;;
+esac
+
+fullscreen=0
+args=""
+for arg in "$@"; do
+    case "$arg" in
+        --fullscreen) fullscreen=1 ;;
+        *) args="$args $arg" ;;
+    esac
+done
+
+if [ "$fullscreen" -eq 1 ]; then
+    # shellcheck disable=SC2086
+    exec "$BUILD_DIR/xmb-phoenix.bin" $args
+fi
+# shellcheck disable=SC2086
+exec "$BUILD_DIR/xmb-phoenix.bin" --no-fullscreen $args

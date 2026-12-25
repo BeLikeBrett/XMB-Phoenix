@@ -26,7 +26,7 @@ module;
 #include <filesystem>
 #include <vector>
 
-export module openxmb.app:applications_menu;
+export module phoenix.app:applications_menu;
 import :menu_base;
 import dreamrender;
 import spdlog;

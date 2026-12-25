@@ -10,8 +10,8 @@
 # Stops the emulator by pid, never by process group (CLAUDE.md rule 7).
 set -eu
 
-OUT=${1:-/satassd/rpcs3-xmb/probe/sound}
-RPCS3=/satassd/rpcs3-xmb/rpcs3.AppImage
+OUT=${1:-${XMB_RIG:-$HOME/rpcs3-xmb}/probe/sound}
+RPCS3=${XMB_RIG:-$HOME/rpcs3-xmb}/rpcs3.AppImage
 VSH=$HOME/.config/rpcs3/dev_flash/vsh/module/vsh.self
 export YDOTOOL_SOCKET=/run/ydotoold/socket
 mkdir -p "$OUT"
@@ -31,7 +31,7 @@ stop() {
     kill -KILL "$pid" 2>/dev/null || true
 }
 
-"$RPCS3" --no-gui "$VSH" > /satassd/rpcs3-xmb/sound-probe.log 2>&1 &
+"$RPCS3" --no-gui "$VSH" > ${XMB_RIG:-$HOME/rpcs3-xmb}/sound-probe.log 2>&1 &
 PID=$!
 REC=""
 trap 'stop "${REC:-}"; stop "$PID"' EXIT INT TERM

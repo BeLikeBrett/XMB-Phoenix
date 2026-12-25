@@ -1,4 +1,4 @@
-/* OpenXMB — game library service
+/* XMB Phoenix — game library service
  *
  * Copyright (C) 2026 Brett
  *
@@ -36,7 +36,7 @@ module;
 
 #include <nlohmann/json.hpp>
 
-module openxmb.library;
+module phoenix.library;
 
 import spdlog;
 
@@ -256,14 +256,14 @@ bool is_steam_non_game(std::uint64_t appid, std::string_view name) {
  *
  * Shelling out to curl rather than linking libcurl keeps the dependency list
  * where it is; the library service already shells out to lutris. Set
- * OPENXMB_NO_ART_DOWNLOAD=1 to keep the scan strictly offline.
+ * PHOENIX_NO_ART_DOWNLOAD=1 to keep the scan strictly offline.
  *
  * A ".missing" marker is written when the CDN has nothing, so a game with
  * genuinely no art costs one request ever rather than one per scan.
  */
 bool fetch_steam_art(std::uint64_t appid, std::filesystem::path& out) {
     static const bool disabled = [] {
-        const char* value = std::getenv("OPENXMB_NO_ART_DOWNLOAD");
+        const char* value = std::getenv("PHOENIX_NO_ART_DOWNLOAD");
         return value && *value && std::string_view{value} != "0";
     }();
 
@@ -440,7 +440,7 @@ std::filesystem::path art_cache_dir() {
     if(base.empty()) {
         base = home_dir() / ".cache";
     }
-    return base / "openxmb" / "art";
+    return base / "xmb-phoenix" / "art";
 }
 
 std::string_view source_name(source s) {
@@ -665,7 +665,7 @@ std::filesystem::path cache_path() {
     if(base.empty()) {
         base = home_dir() / ".cache";
     }
-    return base / "openxmb" / "library.json";
+    return base / "xmb-phoenix" / "library.json";
 }
 
 std::filesystem::path game_config_dir(const std::string& id) {
@@ -677,7 +677,7 @@ std::filesystem::path game_config_dir(const std::string& id) {
      * awkward in a path. */
     std::string safe = id;
     std::ranges::replace(safe, ':', '_');
-    return base / "openxmb" / "games" / safe;
+    return base / "xmb-phoenix" / "games" / safe;
 }
 
 void apply_user_overrides(game& g) {

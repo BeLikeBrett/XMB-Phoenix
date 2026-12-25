@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overlay a capture of OpenXMB on a capture of the real PS3 XMB and report the gap.
+"""Overlay a capture of XMB Phoenix on a capture of the real PS3 XMB and report the gap.
 
 Measuring quantities one at a time cannot catch "there is empty space where
 there should not be" — an offset nobody thought to measure stays invisible.
@@ -18,7 +18,7 @@ between them, and the same for the row band. Those numbers are the ones to
 act on; the images say which way to move.
 
 Both frames are normalised to the reference's size first, so a 2560x1440 grab
-of a 1080p console output and a 1920x1080 OpenXMB frame compare directly.
+of a 1080p console output and a 1920x1080 XMB Phoenix frame compare directly.
 
     overlay-compare.py <reference.png> <candidate.png> [--out DIR] [--band y0,y1]
 """

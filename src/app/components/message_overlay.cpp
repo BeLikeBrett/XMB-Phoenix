@@ -31,7 +31,7 @@ module;
 #include <chrono>
 #include <cmath>
 
-module openxmb.app;
+module phoenix.app;
 import :message_overlay;
 import :main_menu; // text_scale / cap_height, so type here matches the crossbar's
 
@@ -58,7 +58,7 @@ namespace app {
 
     /*
      * The console's confirmation screen, measured off a real one
-     * (docs/notes, Brett's capture of Restore Default Settings, 2026-08-15;
+     * (docs/notes, the author's capture of Restore Default Settings, 2026-08-15;
      * 1915x1075, i.e. 16:9). It is not a floating box — it is a *page*: two
      * full-width rules with the question and the answers in the band between
      * them, the row's own icon and title above the top rule, and the button

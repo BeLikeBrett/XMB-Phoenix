@@ -4,7 +4,7 @@
  *
  * The spline pipeline below is a port of the reverse-engineering work in
  * linkev/PlayStation-3-XMB (MIT, Copyright (c) 2025 Mart), which recovered the
- * structure of the PS3's own `spline.elf` with Ghidra. See docs/RESEARCH.md §8.6
+ * structure of the PS3's own `spline.elf` with Ghidra. See docs/research/RESEARCH.md §8.6
  * for what in here is genuinely the console's and what is a stand-in.
  *
  * This program is free software: you can redistribute it and/or modify
@@ -29,7 +29,7 @@ module;
 #include <cstdint>
 #include <vector>
 
-export module openxmb.render:ps3_spline;
+export module phoenix.render:ps3_spline;
 
 import glm;
 

@@ -1,4 +1,4 @@
-/* OpenXMB — the Message Box provider seam
+/* XMB Phoenix — the Message Box provider seam
  *
  * Copyright (C) 2026 Brett
  *
@@ -25,7 +25,7 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.messages;
+export module phoenix.messages;
 
 export namespace messages {
 
@@ -79,7 +79,7 @@ struct message_info {
     bool read = false;
 
     /* Protected messages survive a delete-all and cannot be deleted at all
-     * (§1.5a). No Discord equivalent — OpenXMB-local state, like last-seen. */
+     * (§1.5a). No Discord equivalent — XMB Phoenix-local state, like last-seen. */
     bool protected_ = false;
 
     /* Whether the message carries an attachment, for the paperclip
@@ -206,7 +206,7 @@ void sort_for_display(std::vector<message_info>& list);
 std::string when_caption(const message_info& m,
     std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
 
-/* The absolute date a message was sent, shown on each list row (Brett,
+/* The absolute date a message was sent, shown on each list row (by request,
  * 2026-08-16): "M/D/YYYY h:mm AM", in local time. Empty if the message has no
  * timestamp. */
 std::string date_caption(const message_info& m);

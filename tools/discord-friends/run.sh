@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OpenXMB — start the Friends sidecar with its own venv.
+# XMB Phoenix — start the Friends sidecar with its own venv.
 #
 # Arguments are passed straight through, so:
 #   run.sh --fake            the fixed cast, no account, no network
@@ -19,4 +19,4 @@ if [[ ! -x "$python" ]]; then
     fi
 fi
 
-exec "$python" "$here/openxmb-discord-friends.py" "$@"
+exec "$python" "$here/discord-friends.py" "$@"

@@ -1,4 +1,4 @@
-/* OpenXMB — data-driven XMB layout
+/* XMB Phoenix — data-driven XMB layout
  *
  * Copyright (C) 2026 Brett
  *
@@ -23,7 +23,7 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.layout;
+export module phoenix.layout;
 
 export namespace layout {
 
@@ -72,7 +72,7 @@ struct spec {
 
 /*
  * The layout file actually in use, by resolution order:
- *   1. $OPENXMB_LAYOUT
+ *   1. $PHOENIX_LAYOUT
  *   2. <user config dir>/layout.json
  *   3. <asset dir>/layout.json
  * Returns an empty path when none of those exist, in which case load() yields

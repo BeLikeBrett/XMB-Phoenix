@@ -32,13 +32,13 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 import :choice_overlay;
 import :main_menu; // the column's measured geometry, shared with the option list
 
 import dreamrender;
 import glm;
-import openxmb.utils;
+import phoenix.utils;
 import vulkan_hpp;
 import vma;
 

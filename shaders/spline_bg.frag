@@ -3,7 +3,7 @@
  *
  * The console's background is a two-stop linear gradient at a per-month angle,
  * smoothstepped along that direction. Colours come from the firmware's own .dds
- * resources; see src/render/ps3_spline.cppm and docs/RESEARCH.md §8.6.
+ * resources; see src/render/ps3_spline.cppm and docs/research/RESEARCH.md §8.6.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

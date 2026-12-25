@@ -1,4 +1,4 @@
-/* OpenXMB — the notification toasts
+/* XMB Phoenix — the notification toasts
  *
  * Copyright (C) 2026 Brett
  *
@@ -28,7 +28,7 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import :notification;
 import :main_menu;   // text_scale / cap_height, the crossbar's own metrics
@@ -293,7 +293,7 @@ float notification_center::slide_at(float age) const {
 void notification_center::render(dreamrender::gui_renderer& renderer, shell* xmb) {
     /*
      * Take the next one when the last has finished leaving. **One at a time, and
-     * that is settled** (Brett asked the right question, 2026-08-20): the console
+     * that is settled** (the author asked the right question, 2026-08-20): the console
      * queues, it does not stack.
      *
      * `notification_a` and `notification_b` sit at **posX=0, posY=0, posZ=0** —

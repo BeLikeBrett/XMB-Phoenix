@@ -26,13 +26,13 @@ module;
 #include <string>
 #include <string_view>
 
-module openxmb.app;
+module phoenix.app;
 
 import sdl2;
 import spdlog;
 import dreamrender;
 import glm;
-import openxmb.config;
+import phoenix.config;
 
 import :startup_overlay;
 
@@ -47,7 +47,7 @@ using namespace std::chrono;
  * ends, where plain smoothstep's acceleration jumps, so a dissolve driven by it
  * neither kicks as it starts nor stops dead as it settles. That difference is
  * small on paper and the whole of why a fade reads as machinery or as a
- * console (Brett, 2026-08-15). */
+ * console (2026-08-15). */
 float smoother01(float value) {
   value = std::clamp(value, 0.0f, 1.0f);
   return value * value * value * (value * (value * 6.0f - 15.0f) + 10.0f);
@@ -211,12 +211,12 @@ void startup_overlay::render(dreamrender::gui_renderer& renderer, app::shell*) {
 
   /* What it does show is the health-warning notice, verbatim from
    * sysconf_plugin's msg_health_warning_start_scee, capitals and all
-   * (docs/PS3-XMB-REFERENCE.md §7.4). It eases in over half a second and is
+   * (docs/research/PS3-XMB-REFERENCE.md §7.4). It eases in over half a second and is
    * gone half a second into the dissolve, ahead of the black.
    *
    * Sizes and line spacing here are not measured — no capture of this screen
    * exists — so they are set from the dialog body size (§5.4) and marked as an
-   * assumption in docs/IMPLEMENTATION-NOTES.md. */
+   * assumption in docs/research/IMPLEMENTATION-NOTES.md. */
   constexpr std::array lines{
     "PHOTOSENSITIVE EPILEPSY"sv,
     ""sv,

@@ -411,7 +411,7 @@ explains the timing: a toast fades up in about a tenth of a second (§3a), which
 is no time at all to lay out and rasterise text. The console prepares the glyphs
 first and then simply fades the plane in.
 
-So OpenXMB's queue — one on screen, the rest waiting — was right by caution and
+So XMB Phoenix's queue — one on screen, the rest waiting — was right by caution and
 is now right by evidence. The hedge about "at most two once stacking is proven"
 is withdrawn.
 
@@ -535,13 +535,13 @@ Negative first, per §7.3b. Errors ignore the setting (§1.8).
 
 ### 5.6 In-game
 
-OpenXMB's layer-shell overlay is the analogue of the console's in-game XMB, so a
+XMB Phoenix's layer-shell overlay is the analogue of the console's in-game XMB, so a
 toast should be able to appear over a running game there. Out of scope for the
 first pass; noted so the component is not written in a way that prevents it.
 
 ### 5.7 Testing
 
-- `--notify-demo` (`OPENXMB_NOTIFY_DEMO=1`), the same harness hook every other
+- `--notify-demo` (`PHOENIX_NOTIFY_DEMO=1`), the same harness hook every other
   screen has: raise one of each kind at startup and log it, so the thing can be
   rendered headless and measured. Everything on this screen is timing, and
   timing is exactly what the frame dump can check.

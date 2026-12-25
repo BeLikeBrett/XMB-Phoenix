@@ -30,13 +30,11 @@ module;
 #include <string>
 #include <string_view>
 #include <vector>
-#if !defined(_WIN32)
 #include <pwd.h>
 #include <grp.h>
 #include <unistd.h>
-#endif
 
-module openxmb.app;
+module phoenix.app;
 
 import :users_menu;
 import :menu_base;
@@ -44,8 +42,8 @@ import :menu_utils;
 import :message_overlay;
 import :choice_overlay;
 import sdl2;
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import dreamrender;
 import spdlog;
 import i18n;
@@ -68,7 +66,6 @@ namespace menu {
         return value.empty() ? fallback : value;
     }
 
-#if !defined(_WIN32)
     bool group_contains_user(const char* group_name, const std::string& username, gid_t primary_gid)
     {
         auto* group = getgrnam(group_name);
@@ -98,7 +95,6 @@ namespace menu {
             group_contains_user("sudo", username, primary_gid) ||
             group_contains_user("admin", username, primary_gid);
     }
-#endif
 
     bool is_login_shell(const char* shell)
     {
@@ -174,12 +170,11 @@ namespace menu {
     ) {
         bool added = false;
 
-        /* No Lock Screen and no Enter Sleep Mode: Brett does not want either,
+        /* No Lock Screen and no Enter Sleep Mode: the author does not want either,
          * 2026-08-11. The console's own Users column has neither. No Sign Out
          * either, 2026-08-15, for the same reason — the console's Users column
          * offers "Create New User" and "Turn Off System" and nothing else, and
          * the row had no console art to wear. */
-#if defined(__linux__)
 
         if(command_available("systemctl")) {
             entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
@@ -202,29 +197,6 @@ namespace menu {
             }));
             added = true;
         }
-#elif defined(__APPLE__)
-        if(command_available("osascript")) {
-            entries.push_back(make_user_action_entry("Restart System"_(), "icon_action_reboot.png", loader, [xmb]() {
-                confirm_and_launch(
-                    xmb,
-                    "Restart System"_(),
-                    "Are you sure you want to restart the system?"_(),
-                    {"osascript", "-e", "tell application \"System Events\" to restart"}
-                );
-                return result::success;
-            }));
-            entries.push_back(make_user_action_entry("Turn Off System"_(), "icon_action_poweroff.png", loader, [xmb]() {
-                confirm_and_launch(
-                    xmb,
-                    "Turn Off System"_(),
-                    "Are you sure you want to turn off the system?"_(),
-                    {"osascript", "-e", "tell application \"System Events\" to shut down"}
-                );
-                return result::success;
-            }));
-            added = true;
-        }
-#endif
 
         return added;
     }
@@ -232,19 +204,6 @@ namespace menu {
     } // namespace
 
     user_info::user_info(const std::string& name) : username(name) {
-#if defined(_WIN32)
-        real_name = name;
-        if(const char* profile = std::getenv("USERPROFILE"); profile != nullptr) {
-            home_directory = profile;
-        } else {
-            home_directory = "";
-        }
-        shell = "";
-        uid = 0;
-        gid = 0;
-        is_active = true;
-        is_admin = false;
-#else
         struct passwd* pwd = getpwnam(name.c_str());
         if (pwd) {
             real_name = clean_gecos(pwd->pw_gecos, name);
@@ -263,7 +222,6 @@ namespace menu {
             is_active = false;
             is_admin = false;
         }
-#endif
     }
 
     users_menu::users_menu(std::string name, dreamrender::texture&& icon, app::shell* xmb, dreamrender::resource_loader& loader)
@@ -275,19 +233,9 @@ namespace menu {
     std::vector<user_info> users_menu::scan_users() {
         std::vector<user_info> user_list;
 
-#if defined(_WIN32)
-        if(const char* username = std::getenv("USERNAME"); username != nullptr && *username != '\0') {
-            user_list.emplace_back(username);
-        }
-        return user_list;
-#else
         try {
             constexpr uid_t min_user_uid =
-#if defined(__APPLE__)
-                500;
-#else
                 1000;
-#endif
 
             setpwent();
             while (auto* pwd = getpwent()) {
@@ -319,7 +267,6 @@ namespace menu {
         });
 
         return user_list;
-#endif
     }
 
     void users_menu::reload() {
@@ -342,11 +289,7 @@ namespace menu {
         for (const auto& user : users) {
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
 
-#if defined(_WIN32)
-            const bool is_me = true;   // the scan only ever yields the current user
-#else
             const bool is_me = user.uid == static_cast<std::uint64_t>(getuid());
-#endif
             std::string display_name = user.username;
             if(is_me && !config::CONFIG.profileName.empty()) {
                 display_name = config::CONFIG.profileName;
@@ -496,11 +439,7 @@ namespace menu {
             );
             return result::success;
         } else if (action == action::options) {
-#if defined(_WIN32)
-            const bool is_me = true;
-#else
             const bool is_me = user.uid == static_cast<std::uint64_t>(getuid());
-#endif
             /* Your own profile gets the XMB's profile editing first, the way
              * the console puts Edit Profile at the top of a user's options. */
             if(is_me) {
@@ -538,7 +477,6 @@ namespace menu {
                         case 0: // View Information
                             return activate_user(user, action::ok);
                         case 1: { // Switch User
-#if defined(__linux__)
                             if(command_available("dm-tool")) {
                                 if(!launch_detached({"dm-tool", "switch-to-user", user.username})) {
                                     xmb->emplace_overlay<app::message_overlay>(
@@ -547,16 +485,6 @@ namespace menu {
                                     );
                                 }
                             } else
-#elif defined(__APPLE__)
-                            if(command_available("osascript")) {
-                                if(!launch_detached({"osascript", "-e", "tell application \"System Events\" to keystroke \"q\" using {control down, command down}"})) {
-                                    xmb->emplace_overlay<app::message_overlay>(
-                                        "Switch User"_(),
-                                        "User switching could not be started."_()
-                                    );
-                                }
-                            } else
-#endif
                             {
                                 xmb->emplace_overlay<app::message_overlay>(
                                     "Not Available"_(),
@@ -566,12 +494,6 @@ namespace menu {
                             return result::close;
                         }
                         case 2: { // Change Password
-#if defined(_WIN32)
-                            xmb->emplace_overlay<app::message_overlay>(
-                                "Not Available"_(),
-                                "Password changing is not available on this system."_()
-                            );
-#else
                             if(auto args = terminal_command({"passwd", user.username}); !args.empty()) {
                                 if(!launch_detached(args)) {
                                     xmb->emplace_overlay<app::message_overlay>(
@@ -585,7 +507,6 @@ namespace menu {
                                     "No terminal emulator is available to run passwd."_()
                                 );
                             }
-#endif
                             return result::close;
                         }
                         default:
@@ -614,7 +535,7 @@ namespace menu {
          * System and Turn Off System have nothing behind a options press, and
          * offering it there advertises a menu that does not exist. No Refresh
          * prompt at all — reloading the column is not something worth a corner
-         * of the screen (Brett, 2026-08-15); the button still works. */
+         * of the screen (2026-08-15); the button still works. */
         if(get_selected_submenu() < first_user_index) {
             return;
         }

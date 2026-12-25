@@ -24,12 +24,12 @@ module;
 #include <chrono>
 #include <cmath>
 
-export module openxmb.app:base_viewer;
+export module phoenix.app:base_viewer;
 
 import glm;
 import dreamrender;
 import vulkan_hpp;
-import openxmb.utils;
+import phoenix.utils;
 
 namespace programs {
 

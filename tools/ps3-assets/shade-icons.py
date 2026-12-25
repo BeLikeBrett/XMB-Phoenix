@@ -21,7 +21,7 @@ falling away toward the bottom, with a highlight along the upper edge, and that
 internal range is the entire "glassy, shiny" difference.
 
 Why they are flat: `explore_category_*.rco` ships the **DXT5 fallback** art, not
-the theme's. `docs/PS3-XMB-REFERENCE.md` §1 says so plainly — a `.p3t` supplies
+the theme's. `docs/research/PS3-XMB-REFERENCE.md` §1 says so plainly — a `.p3t` supplies
 the 63 `icon_*` ids as 128x128 RGBA8888 and *those* are what the crossbar draws.
 No stock `.p3t` is available here (the only one to hand is `01.p3t`, which is the
 preinstalled *Air Paint* theme, and the copy in the research tree has had only
@@ -47,7 +47,7 @@ The model, fitted to the console's profile and to nothing else:
   range           the ramp is mapped into the headroom the glyph actually has
                   instead of scaling past it, so nothing clips. The median comes
                   out a little above the flat original, which is deliberate --
-                  Brett wanted them whiter than the console's own median.
+                  the author wanted them whiter than the console's own median.
 
 One ramp cannot match every icon, and it should not try. The console's own range
 runs 1.08x on the controller, 1.87x on the house, 2.66x on the film strip and
@@ -67,7 +67,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, PngImagePlugin
 
-MARKER = "openxmb-shaded"
+MARKER = "xmb-phoenix-shaded"
 
 # The lighting maps each glyph's own alpha between a floor and a ceiling rather
 # than multiplying it, which matters more than it sounds: the first version
@@ -80,7 +80,7 @@ MARKER = "openxmb-shaded"
 #   CEIL   the lit end. Above ~1.22 the brightest pixels reach 255 and stay
 #          there, which is deliberate here: a highlight that blows out is what
 #          reads as shiny, and holding everything below saturation produced a
-#          set that was correctly graded and visibly duller. Brett asked for
+#          set that was correctly graded and visibly duller. The author asked for
 #          more white on top of a look he already liked (2026-08-15).
 #
 # Swept rather than guessed. 1.25 lifts the median from the flat original's 208
@@ -89,7 +89,7 @@ MARKER = "openxmb-shaded"
 # reading at all, which is the failure the first version of this tool had by a
 # different route.
 #
-# 1.55 is Brett's, asked for twice (2026-08-15) after 1.38 still read too grey
+# 1.55 is the author's, asked for twice (2026-08-15) after 1.38 still read too grey
 # against the console. It is at the top of the useful range: the highlight is
 # meant to blow out, but there is roughly one more stop here before the shading
 # is gone again.

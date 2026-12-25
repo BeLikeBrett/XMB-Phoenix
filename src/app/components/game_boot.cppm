@@ -1,4 +1,4 @@
-/* OpenXMB — starting a game
+/* XMB Phoenix — starting a game
  *
  * Copyright (C) 2026 Brett
  *
@@ -22,11 +22,11 @@ module;
 #include <optional>
 #include <string>
 
-export module openxmb.app:game_boot;
+export module phoenix.app:game_boot;
 
 import dreamrender;
 import glm;
-import openxmb.session;
+import phoenix.session;
 import :component;
 
 namespace app {

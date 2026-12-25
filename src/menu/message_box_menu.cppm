@@ -1,4 +1,4 @@
-/* OpenXMB — the Message Box column
+/* XMB Phoenix — the Message Box column
  *
  * Copyright (C) 2026 Brett
  *
@@ -23,10 +23,10 @@ module;
 #include <string>
 #include <unordered_map>
 
-export module openxmb.app:message_box_menu;
+export module phoenix.app:message_box_menu;
 
 import dreamrender;
-import openxmb.messages;
+import phoenix.messages;
 import :menu_base;
 import :message_view;
 

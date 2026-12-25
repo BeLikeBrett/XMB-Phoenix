@@ -25,9 +25,9 @@ module;
 #include <chrono>
 #include <algorithm>
 
-module openxmb.app;
+module phoenix.app;
 import :blur_layer;
-import openxmb.render;
+import phoenix.render;
 import dreamrender;
 import glm;
 import vulkan_hpp;

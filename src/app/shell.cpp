@@ -47,7 +47,7 @@ module;
 
 #include <glm/vec2.hpp>
 
-module openxmb.app;
+module phoenix.app;
 
 import i18n;
 import spdlog;
@@ -56,14 +56,14 @@ import glm;
 import vulkan_hpp;
 import vma;
 import sdl2;
-import openxmb.config;
-import openxmb.session;
-import openxmb.constants;
-import openxmb.render;
-import openxmb.debug;
-import openxmb.friends;
-import openxmb.messages;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.session;
+import phoenix.constants;
+import phoenix.render;
+import phoenix.debug;
+import phoenix.friends;
+import phoenix.messages;
+import phoenix.utils;
 import :startup_overlay;
 import :message_overlay;
 
@@ -135,7 +135,6 @@ namespace app
         image_render = std::make_unique<image_renderer>(device, win->swapchainExtent, win->gpuFeatures);
         simple_render = std::make_unique<simple_renderer>(device, allocator, win->swapchainExtent, win->gpuFeatures);
         wave_render = std::make_unique<render::wave_renderer>(device, allocator, win->swapchainExtent);
-        original_render = std::make_unique<render::original_renderer>(device, win->swapchainExtent);
         spline_render = std::make_unique<render::spline_renderer>(device, allocator, win->swapchainExtent);
 
         {
@@ -224,7 +223,6 @@ namespace app
         image_render->preload({backgroundRenderPass.get(), shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         simple_render->preload({shellRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         wave_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
-        original_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
         spline_render->preload({backgroundRenderPass.get()}, win->config.sampleCount, win->pipelineCache.get());
 
         if(config::CONFIG.backgroundType == config::config::background_type::image) {
@@ -268,7 +266,7 @@ namespace app
         /* Max FPS took effect only on restart: main.cpp copies it into the
          * window's config once at construction and nothing updated it after.
          * The limiter reads that field live every frame, so a callback is all
-         * it needed (Brett, 2026-08-15). */
+         * it needed (2026-08-15). */
         config::CONFIG.addCallback("max-fps", [this](const std::string&){
             const int limit = static_cast<int>(config::CONFIG.maxFPS);
             spdlog::info("Max FPS changed to {}", limit);
@@ -308,12 +306,11 @@ namespace app
         }
 
         menu.preload(device, allocator, *loader);
-        news.preload(device, allocator, *loader);
 
         /* Decided up here because the ambience needs to know: with a splash
          * coming, the music is the splash's to start. */
         bool splash = !win->config.headless && !ingame_mode;
-        if(const char* c = std::getenv("OPENXMB_HEADLESS_SPLASH"); c && std::string_view{c} == "1") {
+        if(const char* c = std::getenv("PHOENIX_HEADLESS_SPLASH"); c && std::string_view{c} == "1") {
             splash = true;
         }
 
@@ -342,7 +339,7 @@ namespace app
             };
             /* The confirmation page's own sound: the console's snd_system_ok
              * (SE12_System_OK, 301 ms) — the high beep the power button makes.
-             * Brett's mapping, 2026-08-15; §2.6 lists this sound under "system
+             * the author's mapping, 2026-08-15; §2.6 lists this sound under "system
              * operation succeeded" and does not say a confirm dialog plays it,
              * so the *sound* is the console's but the *event* is ours.
              * interfaceFX's NSE.questionMark is the fallback. */
@@ -375,7 +372,7 @@ namespace app
          * a frame dump too — only *audio* is pointless without a window.
          *
          * Names are the firmware's own, so the mapping from key to texture stays
-         * legible against docs/PS3-XMB-REFERENCE.md §7.5f: the grid is
+         * legible against docs/research/PS3-XMB-REFERENCE.md §7.5f: the grid is
          * BUTTON_BASE_WHITE, the character-set keys BUTTON_BASE_E, the cursor
          * BUTTON_FORCUS. Anything missing is simply absent from the map and the
          * overlay draws that element itself.
@@ -490,14 +487,14 @@ namespace app
         /* Push the startup splash. Headless runs skip it, because they exist to
          * dump frames of the shell and nobody wants ten seconds of black first
          * — but that also makes the boot screen the one thing the frame dump
-         * cannot check, so OPENXMB_HEADLESS_SPLASH=1 forces it on. */
+         * cannot check, so PHOENIX_HEADLESS_SPLASH=1 forces it on. */
         if(splash) {
             emplace_overlay<app::startup_overlay>();
         }
 
-        /* The OSK harness hook; see openxmb::debug::osk_demo. Pushed last so it
+        /* The OSK harness hook; see phoenix::debug::osk_demo. Pushed last so it
          * sits on top of the splash if both are on. */
-        if(openxmb::debug::osk_demo) {
+        if(phoenix::debug::osk_demo) {
             emplace_overlay<app::osk_overlay>(
                 std::string{"Message"}, std::string{},
                 [](std::string entered) {
@@ -506,14 +503,14 @@ namespace app
                 []() { spdlog::info("OSK demo: cancelled"); });
         }
 
-        /* The compose-card harness hook; see openxmb::debug::compose_demo. Filled
+        /* The compose-card harness hook; see phoenix::debug::compose_demo. Filled
          * in as a reply would be — a recipient and a "Re:" subject — so the demo
          * shows the screen in the state the Reply path actually produces. Its
          * sender logs and nothing else. */
         /* The same hook in **read** mode, so the screen the hardware capture shows
          * can be rendered and compared. Nothing here can send: `message_view` in
          * read mode has no sender at all. */
-        if(openxmb::debug::message_demo) {
+        if(phoenix::debug::message_demo) {
             ::messages::message_info m{};
             m.correspondent_name = "Kestrel";
             m.subject = "";
@@ -526,12 +523,12 @@ namespace app
                 std::shared_ptr<dreamrender::texture>{});
         }
 
-        /* The friend-profile harness hook; see openxmb::debug::profile_demo. The
+        /* The friend-profile harness hook; see phoenix::debug::profile_demo. The
          * cast is chosen to exercise the row's conditions: a Friend in a game,
          * with messages both ways, so the row shows Menu(...), Message List,
          * Create Message, Compare Trophies, Start New Chat and Add to Block
          * List — six of the nine at once. */
-        if(openxmb::debug::profile_demo) {
+        if(phoenix::debug::profile_demo) {
             app::friend_profile::info who{};
             who.id = "demo-id";
             who.online_id = "onlineBOB";
@@ -540,7 +537,7 @@ namespace app
             who.game_title = "Travel the Solar System";
             who.received = 12;
             who.sent = 9;
-            /* Level 1, no trophy count — the defaults, because OpenXMB has no
+            /* Level 1, no trophy count — the defaults, because XMB Phoenix has no
              * trophy store and the demo must not imply one. Pages 2 and 3 are
              * given just enough to be *looked at*: the grade counts stay unknown
              * (they draw blank, which is the case that matters), while About Me,
@@ -561,10 +558,10 @@ namespace app
                 });
         }
 
-        /* The toast harness hook; see openxmb::debug::notify_demo. One of each
+        /* The toast harness hook; see phoenix::debug::notify_demo. One of each
          * shape and a spread of icons, queued — which also exercises the queue,
          * since only one is on screen at a time. */
-        if(openxmb::debug::notify_demo) {
+        if(phoenix::debug::notify_demo) {
             using kind = app::notification_center::kind;
             notify(kind::friend_, "AcidBurn is now online.");
             notify(kind::friend_, std::vector<std::string>{
@@ -584,10 +581,10 @@ namespace app
             }
         }
 
-        /* The Comment screen's harness hook; see openxmb::debug::comment_demo.
+        /* The Comment screen's harness hook; see phoenix::debug::comment_demo.
          * Pre-filled, because an empty field says nothing about where the text
          * sits in it, and its OK only logs — nothing is published. */
-        if(openxmb::debug::comment_demo) {
+        if(phoenix::debug::comment_demo) {
             emplace_overlay<app::comment_view>(std::string{"Hello Youtube !"},
                 [this](std::string title, std::string current,
                     std::function<void(std::string)> done,
@@ -607,7 +604,7 @@ namespace app
                 });
         }
 
-        if(openxmb::debug::compose_demo) {
+        if(phoenix::debug::compose_demo) {
             emplace_overlay<app::message_view>(
                 app::message_view::compose_init{
                     "demo-id", "onlineBOB", "Re: Good game", std::string{}},
@@ -657,7 +654,6 @@ namespace app
             image_render->prepare(0);
             simple_render->prepare(0);
             wave_render->prepare(0);
-            original_render->prepare(0);
             spline_render->prepare(0);
             if(video_render) {
                 video_render->prepare(0);
@@ -825,7 +821,6 @@ namespace app
         image_render->prepare(swapchainViews.size());
         simple_render->prepare(swapchainViews.size());
         wave_render->prepare(swapchainViews.size());
-        original_render->prepare(swapchainViews.size());
         spline_render->prepare(swapchainViews.size());
         if(video_render) {
             video_render->prepare(swapchainViews.size());
@@ -838,18 +833,14 @@ namespace app
             const std::string& lang = config::CONFIG.language;
             if(lang.empty() || lang == "auto") {
                 // Let system locale decide
-#if __linux__ || defined(__APPLE__)
                 unsetenv("LANGUAGE");
                 unsetenv("LC_MESSAGES");
                 unsetenv("LC_ALL");
-#endif
             } else {
-#if __linux__ || defined(__APPLE__)
                 setenv("LANGUAGE", lang.c_str(), 1);
                 // Be more explicit so gettext reloads catalogs reliably
                 setenv("LC_MESSAGES", lang.c_str(), 1);
                 setenv("LC_ALL", lang.c_str(), 1);
-#endif
             }
             // Reinitialize locale from environment or set to specific language
             if(lang.empty() || lang == "auto") {
@@ -944,10 +935,6 @@ namespace app
 
                 if(backgroundType == config::config::background_type::video) {
                     video_render->render(commandBuffer, backgroundRenderPass.get());
-                }
-                else if(backgroundType == config::config::background_type::original) {
-                    float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
-                    original_render->render(commandBuffer, frame, backgroundRenderPass.get(), baseThemeColour, brightness, seconds);
                 }
                 else if(backgroundType == config::config::background_type::spline) {
                     float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - shader_time_zero).count();
@@ -1546,12 +1533,12 @@ namespace app
 
             gui_renderer ctx(commandBuffer, frame, shellRenderPass.get(), win->swapchainExtent, font_render.get(), image_render.get(), simple_render.get());
             // Interface/FX debug overlays: draw font atlas for verification
-            if(openxmb::debug::interfacefx_debug) {
+            if(phoenix::debug::interfacefx_debug) {
                 const dreamrender::texture* atlas = font_render->get_atlas();
                 if(atlas && atlas->loaded) {
-                    if(!openxmb::debug::interfacefx_debug_once_atlas_logged) {
+                    if(!phoenix::debug::interfacefx_debug_once_atlas_logged) {
                         spdlog::info("[InterfaceFXDEBUG] Font atlas: {}x{}", atlas->width, atlas->height);
-                        openxmb::debug::interfacefx_debug_once_atlas_logged = true;
+                        phoenix::debug::interfacefx_debug_once_atlas_logged = true;
                     }
                     int dw = std::min(256, atlas->width);
                     int dh = std::min(256, atlas->height);
@@ -1614,7 +1601,7 @@ namespace app
     }
 
     void shell::render_clock_glyph(gui_renderer& renderer, float alpha, bool busy, glm::vec2 centre) {
-        /* In 1080-line pixels, measured (docs/CLOCK-AND-REPEAT.md §3). The hands
+        /* In 1080-line pixels, measured (docs/research/CLOCK-AND-REPEAT.md §3). The hands
          * are tex_busy_l and tex_busy_s: bars 4 wide, 15 and 10 long. */
         constexpr float unit = 1.0f/1080.0f;
         const float aspect = static_cast<float>(renderer.aspect_ratio);
@@ -1734,7 +1721,7 @@ namespace app
                 float scale = static_cast<float>(glm::mix(1.0, 0.85, dir_progress));
                 renderer.push_zoom(scale);
             }
-            // Render the entire XMB UI (menu + time + news) within the zoom scope
+            // Render the entire XMB UI (menu and clock) within the zoom scope
             menu.render(renderer);
 
 #if __cpp_lib_chrono >= 201907L || defined(__GLIBCXX__)
@@ -1764,7 +1751,7 @@ namespace app
             /*
              * The clock, on the console's glass bar.
              *
-             * Re-measured off a cleaner reference (Brett, 2026-08-15, a 623x114
+             * Re-measured off a cleaner reference (2026-08-15, a 623x114
              * crop) and the numbers corrected the first attempt twice over:
              *
              *   - The fill is *almost nothing*. Inside reads 46,57,84 against an
@@ -1791,7 +1778,7 @@ namespace app
 
             /*
              * Every figure below is measured off the real console under RPCS3 —
-             * see docs/CLOCK-AND-REPEAT.md, which records the method and the
+             * see docs/research/CLOCK-AND-REPEAT.md, which records the method and the
              * evidence for each one. The bar this replaced was drawn from a
              * photograph and was wrong in five separate ways (§2.6): a hard
              * bright rim where the console has a soft gradient, a blue fill
@@ -1822,7 +1809,7 @@ namespace app
              * steeply, and an earlier attempt here that ramped 0.353 linearly
              * over eight pixels put roughly twice the light through the middle
              * of the gradient — which is what made the bar read as a lit tube
-             * rather than as glass (Brett: *"the outline glass refraction looks
+             * rather than as glass (the author: *"the outline glass refraction looks
              * weird as fuck"*). These are the measured figures.
              *
              * The fill does **not** cover the outermost row: §2.4 solves it to
@@ -2106,7 +2093,7 @@ namespace app
                  * record alongside the Friends (`is_me`, docs/FRIENDS.md §1.4c),
                  * and it transitions exactly like theirs — so signing in, or
                  * setting your own status to Offline from the Status screen, was
-                 * announcing "Brett is now online." to Brett (2026-08-20).
+                 * announcing "you are now online" to yourself (2026-08-20).
                  *
                  * The firmware's trigger list is *"when Friends are online"*
                  * (§1.4); you are not one of your own Friends. Skipped before the
@@ -2209,7 +2196,7 @@ namespace app
         notifications.raise(icon, std::move(lines));
 
         /*
-         * **Only a trophy makes a noise** (Brett, 2026-08-20: *"turn off sounds
+         * **Only a trophy makes a noise** (2026-08-20: *"turn off sounds
          * for when people come online as well. it should only have a sound for
          * trophies"*).
          *
@@ -2328,7 +2315,7 @@ namespace app
              * Start/Select actions the on-screen keyboard uses have no prompt
              * art in the icon set — nothing draws a prompt for them — so asking
              * the loader for one only produced four "Failed to load image"
-             * errors at every start (Brett, 2026-08-20). Leave the slot null,
+             * errors at every start (2026-08-20). Leave the slot null,
              * which is what the fallback would have amounted to anyway.
              */
             std::error_code ec;
@@ -2753,7 +2740,7 @@ namespace app
         /*
          * Horizontal movement, the keyboard's keys and spinners all repeat at
          * 3 frames; only vertical movement in a column is slower, at 4
-         * (docs/CLOCK-AND-REPEAT.md §8.5). A non-direction hold is a keyboard
+         * (docs/research/CLOCK-AND-REPEAT.md §8.5). A non-direction hold is a keyboard
          * key, so it takes the fast one.
          */
         const bool vertical = held_is_direction
@@ -2863,7 +2850,7 @@ namespace app
                 break;
             /*
              * **L2 and R2 are analogue triggers**, which is why binding them as
-             * buttons did nothing (Brett, 2026-08-20). SDL reports them as axes
+             * buttons did nothing (2026-08-20). SDL reports them as axes
              * running 0..32767, so a press has to be latched: fire once when the
              * pull passes 60%, and do not re-arm until it falls back under 30%.
              * The gap between the two is what stops a trigger held near the edge

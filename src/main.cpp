@@ -30,13 +30,6 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <spdlog/sinks/msvc_sink.h>
-#endif
 
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
@@ -45,70 +38,16 @@ import sdl2;
 import spdlog;
 import dreamrender;
 import argparse;
-import openxmb.app;
-import openxmb.debug;
-import openxmb.config;
-import openxmb.constants;
-import openxmb.friends;
-import openxmb.messages;
-import openxmb.library;
-import openxmb.overlay;
-import openxmb.session;
+import phoenix.app;
+import phoenix.debug;
+import phoenix.config;
+import phoenix.constants;
+import phoenix.friends;
+import phoenix.messages;
+import phoenix.library;
+import phoenix.overlay;
+import phoenix.session;
 
-#ifdef _WIN32
-namespace {
-std::filesystem::path openxmb_log_path()
-{
-    const char* base = std::getenv("LOCALAPPDATA");
-    if(!base || !*base) {
-        base = std::getenv("APPDATA");
-    }
-    auto dir = base && *base
-        ? std::filesystem::path(base) / "OpenXMB" / "logs"
-        : std::filesystem::temp_directory_path() / "OpenXMB" / "logs";
-    std::filesystem::create_directories(dir);
-    return dir / "openxmb.log";
-}
-
-void initialize_windows_logging()
-{
-    try {
-        std::vector<spdlog::sink_ptr> sinks;
-        sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-        sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(openxmb_log_path().string(), true));
-        sinks.push_back(std::make_shared<spdlog::sinks::msvc_sink_mt>());
-
-        auto logger = std::make_shared<spdlog::logger>("OpenXMB", sinks.begin(), sinks.end());
-        logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
-        spdlog::set_default_logger(logger);
-    } catch(const std::exception& e) {
-        OutputDebugStringA(("OpenXMB failed to initialize file logging: " + std::string(e.what()) + "\n").c_str());
-    }
-}
-
-LONG WINAPI log_windows_exception(EXCEPTION_POINTERS* exception_info)
-{
-    if(exception_info && exception_info->ExceptionRecord) {
-        char buffer[256]{};
-        std::snprintf(buffer, sizeof(buffer),
-            "Unhandled Windows exception 0x%08lX at %p\n",
-            static_cast<unsigned long>(exception_info->ExceptionRecord->ExceptionCode),
-            exception_info->ExceptionRecord->ExceptionAddress);
-        OutputDebugStringA(buffer);
-        spdlog::critical(
-            "Unhandled Windows exception 0x{:08X} at {}",
-            exception_info->ExceptionRecord->ExceptionCode,
-            exception_info->ExceptionRecord->ExceptionAddress
-        );
-    } else {
-        OutputDebugStringA("Unhandled Windows exception\n");
-        spdlog::critical("Unhandled Windows exception");
-    }
-    spdlog::default_logger()->flush();
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-}
-#endif
 
 #undef main
 int main(int argc, char *argv[])
@@ -117,10 +56,6 @@ int main(int argc, char *argv[])
     spdlog::set_level(spdlog::level::trace);
 #endif
     spdlog::cfg::load_env_levels();
-#ifdef _WIN32
-    initialize_windows_logging();
-    SetUnhandledExceptionFilter(log_windows_exception);
-#endif
     spdlog::flush_on(spdlog::level::err);
     spdlog::cfg::load_env_levels();
     spdlog::cfg::load_argv_levels(argc, argv);
@@ -131,7 +66,7 @@ int main(int argc, char *argv[])
         return overlay::send_command(argv[2]);
     }
 
-    argparse::ArgumentParser program("OpenXMB");
+    argparse::ArgumentParser program("XMB Phoenix");
     /* Windowed default is the display this fork targets: 1440p. Fullscreen,
      * which is the default mode, takes the output's own mode instead. */
     program.add_argument("--width")
@@ -200,73 +135,73 @@ int main(int argc, char *argv[])
         std::exit(1);
     }
 
-    spdlog::info("Welcome to OpenXMB!");
+    spdlog::info("Welcome to XMB Phoenix!");
     // Initialize interface/FX debug mode from compile-time, env, or runtime flag
 #ifdef IFXDEBUG
-    openxmb::debug::interfacefx_debug = true;
+    phoenix::debug::interfacefx_debug = true;
 #endif
-    if(const char* e = std::getenv("OPENXMB_IFXDEBUG")) {
+    if(const char* e = std::getenv("PHOENIX_IFXDEBUG")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::interfacefx_debug = true;
+            phoenix::debug::interfacefx_debug = true;
         }
     }
     if(program.get<bool>("--interfacefx-debug")) {
-        openxmb::debug::interfacefx_debug = true;
+        phoenix::debug::interfacefx_debug = true;
     }
-    if(const char* e = std::getenv("OPENXMB_OSK_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_OSK_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::osk_demo = true;
+            phoenix::debug::osk_demo = true;
         }
     }
     if(program.get<bool>("--osk-demo")) {
-        openxmb::debug::osk_demo = true;
+        phoenix::debug::osk_demo = true;
     }
-    if(const char* e = std::getenv("OPENXMB_COMPOSE_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_COMPOSE_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::compose_demo = true;
+            phoenix::debug::compose_demo = true;
         }
     }
     if(program.get<bool>("--compose-demo")) {
-        openxmb::debug::compose_demo = true;
+        phoenix::debug::compose_demo = true;
     }
-    if(const char* e = std::getenv("OPENXMB_MESSAGE_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_MESSAGE_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::message_demo = true;
+            phoenix::debug::message_demo = true;
         }
     }
     if(program.get<bool>("--message-demo")) {
-        openxmb::debug::message_demo = true;
+        phoenix::debug::message_demo = true;
     }
-    if(const char* e = std::getenv("OPENXMB_PROFILE_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_PROFILE_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::profile_demo = true;
+            phoenix::debug::profile_demo = true;
         }
     }
     if(program.get<bool>("--profile-demo")) {
-        openxmb::debug::profile_demo = true;
+        phoenix::debug::profile_demo = true;
     }
-    if(const char* e = std::getenv("OPENXMB_COMMENT_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_COMMENT_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::comment_demo = true;
+            phoenix::debug::comment_demo = true;
         }
     }
     if(program.get<bool>("--comment-demo")) {
-        openxmb::debug::comment_demo = true;
+        phoenix::debug::comment_demo = true;
     }
-    if(const char* e = std::getenv("OPENXMB_NOTIFY_DEMO")) {
+    if(const char* e = std::getenv("PHOENIX_NOTIFY_DEMO")) {
         std::string_view sv{e};
         if(sv == "1" || sv == "true" || sv == "on") {
-            openxmb::debug::notify_demo = true;
+            phoenix::debug::notify_demo = true;
         }
     }
     if(program.get<bool>("--notify-demo")) {
-        openxmb::debug::notify_demo = true;
+        phoenix::debug::notify_demo = true;
     }
 #ifdef DREAMRENDER_HAVE_WAYLAND
     const bool resident = program.get<bool>("--overlay");
@@ -310,9 +245,9 @@ int main(int argc, char *argv[])
      */
     /* Never from a run with no screen. Connecting makes the sidecar sign in to a
      * real account, and a few test runs side by side were enough to get it
-     * refused (2026-12-24). OPENXMB_FRIENDS_LIVE=1 overrides. */
+     * refused (2026-12-24). PHOENIX_FRIENDS_LIVE=1 overrides. */
     const bool friends_live = std::getenv("DREAMRENDER_HEADLESS") == nullptr
-        || std::getenv("OPENXMB_FRIENDS_LIVE") != nullptr;
+        || std::getenv("PHOENIX_FRIENDS_LIVE") != nullptr;
     if(config::CONFIG.friendsProvider == "sidecar" && !friends_live) {
         spdlog::info("Friends: headless run, using the stand-in cast");
     } else if(config::CONFIG.friendsProvider == "sidecar") {
@@ -320,7 +255,7 @@ int main(int argc, char *argv[])
         if(path.empty()) {
             const char* runtime = std::getenv("XDG_RUNTIME_DIR");
             path = std::filesystem::path(runtime != nullptr ? runtime : "/tmp")
-                 / "openxmb" / "discord-friends.sock";
+                 / "xmb-phoenix" / "discord-friends.sock";
         }
         spdlog::info("Friends: using the sidecar at {}", path.string());
         /* Auto Sign-In is applied on the first snapshot after we connect; see
@@ -337,8 +272,8 @@ int main(int argc, char *argv[])
     SDL_SetMainReady();
 
     dreamrender::window_config window_config;
-    window_config.name = "OpenXMB";
-    window_config.title = "OpenXMB";
+    window_config.name = "XMB Phoenix";
+    window_config.title = "XMB Phoenix";
     window_config.preferredPresentMode = config::CONFIG.preferredPresentMode;
     window_config.sampleCount = config::CONFIG.sampleCount;
     window_config.fpsLimit = config::CONFIG.maxFPS;
@@ -403,7 +338,7 @@ int main(int argc, char *argv[])
         }
 
         layer_config.output_name = program.get<std::string>("--layer-output");
-        layer_config.surface_namespace = "openxmb";
+        layer_config.surface_namespace = "xmb-phoenix";
 
         spdlog::info("Using the wlr-layer-shell surface backend ({} layer, keyboard {})", layer, keyboard);
         window.set_surface_provider(
@@ -420,7 +355,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    spdlog::debug("Creating OpenXMB shell phase");
+    spdlog::debug("Creating XMB Phoenix shell phase");
     auto* shell = new app::shell(&window);
     if(program.get<bool>("--background-only")) {
         shell->set_background_only(true);
@@ -482,12 +417,12 @@ int main(int argc, char *argv[])
             }
         };
     }
-    spdlog::debug("Installing OpenXMB shell phase");
+    spdlog::debug("Installing XMB Phoenix shell phase");
     window.set_phase(shell, shell, shell);
 
-    spdlog::debug("Entering OpenXMB main loop");
+    spdlog::debug("Entering XMB Phoenix main loop");
     window.loop();
-    spdlog::debug("OpenXMB main loop exited");
+    spdlog::debug("XMB Phoenix main loop exited");
 
     return 0;
 }

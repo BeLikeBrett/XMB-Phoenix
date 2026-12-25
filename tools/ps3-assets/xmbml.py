@@ -21,8 +21,8 @@ import collections
 
 FW = os.path.expanduser("~/.config/rpcs3/dev_flash")
 XMBDIR = f"{FW}/vsh/resource/explore/xmb"
-TEXTDIR = "/satassd/rpcs3-xmb/rco-work/text"
-DUMPDIR = "/satassd/rpcs3-xmb/rco-work/dump"
+TEXTDIR = os.path.expanduser("~/rpcs3-xmb/rco-work/text")
+DUMPDIR = os.path.expanduser("~/rpcs3-xmb/rco-work/dump")
 
 
 # ---------------------------------------------------------------- strings
@@ -233,7 +233,7 @@ def main():
                                   if sz for w, h in [sz]}) if ic else []
         e["icon_rcos"] = sorted({r for r, _, _ in images.get(ic, [])}) if ic else []
 
-    json.dump(rows, open("/satassd/rpcs3-xmb/rco-work/xmb-menu-tree.json", "w"),
+    json.dump(rows, open(os.path.expanduser("~/rpcs3-xmb/rco-work/xmb-menu-tree.json"), "w"),
               indent=1)
 
     if "--table" in sys.argv:

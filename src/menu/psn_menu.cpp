@@ -1,4 +1,4 @@
-/* OpenXMB — the PlayStation™Network column
+/* XMB Phoenix — the PlayStation™Network column
  *
  * Copyright (C) 2026 Brett
  *
@@ -26,13 +26,13 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import spdlog;
 import dreamrender;
-import openxmb.config;
-import openxmb.friends;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.friends;
+import phoenix.utils;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
@@ -66,7 +66,7 @@ void psn_menu::rebuild_entries() {
      * firmware has no separate Sign Out disc, and reusing this one reads better
      * than a blank.
      *
-     * **Loaded through make_simple, not into a local texture** (Brett,
+     * **Loaded through make_simple, not into a local texture** (by request,
      * 2026-08-16): the resource loader fills the icon asynchronously, so it must
      * write into the entry's *own* texture, which lives on the heap for the
      * entry's lifetime. The previous code loaded into a stack texture and then
@@ -76,11 +76,11 @@ void psn_menu::rebuild_entries() {
      */
     /*
      * Signed **out**: the console's Sign In disc + "Sign In", which signs in.
-     * Signed **in**: it becomes **Account Management** (Brett, 2026-08-16),
+     * Signed **in**: it becomes **Account Management** (2026-08-16),
      * wearing the firmware's own account icon (explore_category_psn's
      * item_tex_account — a face card with a magnifier).
      *
-     * Its options live behind **△**, not behind ✕ (Brett, 2026-08-16). The
+     * Its options live behind **△**, not behind ✕ (2026-08-16). The
      * account *screen* is still not built, so ✕ has nothing to open; the two
      * things you actually want from this row — signing out, and whether the
      * account comes up by itself next time — are exactly what the console's

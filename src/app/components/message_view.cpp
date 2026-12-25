@@ -1,4 +1,4 @@
-/* OpenXMB — the message view screen
+/* XMB Phoenix — the message view screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -31,13 +31,13 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import :message_view;
 import :main_menu;   // text_scale / cap_height, matching the crossbar's metrics
 import dreamrender;
 import glm;
-import openxmb.messages;
+import phoenix.messages;
 
 namespace app {
 
@@ -54,7 +54,7 @@ float smooth01(float v) {
  * screen-x units draw_text takes), measuring with the renderer's own font so the
  * wrap matches what is drawn. Existing newlines are honoured as hard breaks, and
  * a word too long for a whole line — a URL, a sticker link — is **broken
- * character by character** so it never spills past the box (Brett, 2026-08-16);
+ * character by character** so it never spills past the box (2026-08-16);
  * everything a Discord message can contain has to fit.
  */
 std::vector<std::string> wrap(dreamrender::gui_renderer& renderer,
@@ -170,7 +170,7 @@ std::vector<message_view::focus> message_view::stops() const {
          *
          * Ours had it in the ring, so the first thing the cursor landed on was a
          * row the console never lets you edit, and every focus comparison against
-         * a capture was one row out (Brett, who noticed the mismatch).
+         * a capture was one row out (by request, who noticed the mismatch).
          */
         return {focus::subject, focus::body, focus::attach, focus::action};
     }
@@ -187,7 +187,7 @@ namespace {
  * smearing it into an ellipse.
  *
  * `cap` is in source pixels, which is how the art is composed and how the caps
- * were measured (docs/PS3-XMB-REFERENCE.md 7.6).
+ * were measured (docs/research/PS3-XMB-REFERENCE.md 7.6).
  */
 void nine_slice(dreamrender::gui_renderer& renderer, const dreamrender::texture& tex,
     float x, float y, float w, float h, float cap_px, float src_px,
@@ -256,7 +256,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      * The console's message screen is the system dialog's chrome (the two rules at
      * 0.1851/0.8177 H, the darkened bands, the title, the ✕/○ prompts) with the
      * message drawn in a **centred rounded "note" card** — not spread across the
-     * whole band (Brett, 2026-08-16, off the hardware capture Image #24). The note
+     * whole band (2026-08-16, off the hardware capture Image #24). The note
      * holds From / Subject as a header over a ruled body, and the Reply button
      * sits just below the card.
      */
@@ -294,7 +294,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      * the title is drawn at **0.0176 cap** — the same size as the card's field
      * labels, not the 0.0232 this had, which was a third too big. draw_image
      * divides scaleX by the aspect internally, so the width argument is the
-     * on-screen fraction times the aspect (docs/PS3-XMB-REFERENCE.md §7.6i).
+     * on-screen fraction times the aspect (docs/research/PS3-XMB-REFERENCE.md §7.6i).
      */
     {
         constexpr float title_cap = 0.0176f;              // 19 px of 1080
@@ -366,7 +366,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
          *
          * **0.30 in the end, not 0.18.** The 0.18 was solved against the console's
          * near-black wallpaper; ours sits on the day wave, and the same alpha lets
-         * far more through, so the card read as glass rather than paper. Brett's
+         * far more through, so the card read as glass rather than paper. The author's
          * call, and the right one — the console's card obscures what is behind it
          * and ours has to as well. Tinted very slightly cool and off-white so it
          * greys the wave rather than brightening it.
@@ -393,7 +393,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
     const glm::vec4 value_ink(1.0f, 1.0f, 1.0f, 1.0f);
 
     /* From / Subject carry a **dark drop shadow** behind the text, as the console
-     * does (Brett, 2026-08-16, Images #28/#29) — the label reads over the card
+     * does (2026-08-16, Images #28/#29) — the label reads over the card
      * whatever the wallpaper behind it. Black first, one thin offset down-right,
      * then the ink on top. */
     /*
@@ -416,7 +416,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
         renderer.draw_text(s, x, ty, scl, ink);
     };
     /* Value column: tight against the labels — the gap after From/Subject is
-     * ~30% smaller than before (Brett, 2026-08-16). */
+     * ~30% smaller than before (2026-08-16). */
     const float value_x = note_x0 + 0.0977f;
 
     /* The white highlight a focused field wears (Images #21/#22): a faint sheen
@@ -499,7 +499,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
         message.correspondent_name.empty() ? label_ink : value_ink);
     /* No highlight on this row on either page: it is not a stop (see `stops`). */
 
-    /* Subject row: a highlightable box, a touch more rounded (Brett, 2026-08-16). */
+    /* Subject row: a highlightable box, a touch more rounded (2026-08-16). */
     /* The label's cap top is y 384 on the console, three pixels lower than this
      * had it. */
     const float sy = first_rule + card_module - 0.029f + 3.0f/1080.0f;
@@ -653,7 +653,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
              * `row + 3`, and the band between rules 2 and 3 is the first line's,
              * not a gap. Ours rode rule `row + 2`, which put every line a whole
              * 48 px module high: the first one landed *above* the body's focus
-             * box instead of inside it, which is exactly what Brett saw. The
+             * box instead of inside it, which is exactly what the author saw. The
              * white box is not decoration — it frames the four lines.
              */
             const float rule_y = first_rule + card_module*(static_cast<float>(row) + 3.0f);
@@ -767,7 +767,7 @@ void message_view::render(dreamrender::gui_renderer& renderer, shell* xmb) {
      * The **Reply** button — the console's *own* dialog plate (`tex_button` /
      * `tex_button_focus`), drawn through the engine's new **horizontal three-slice**
      * so its rounded ends stay crisp at the button's width instead of smearing the
-     * way a plain stretch did (Brett, 2026-08-16 — the "blurry hover"). `cap_uv`
+     * way a plain stretch did (2026-08-16 — the "blurry hover"). `cap_uv`
      * is how much of the 60px source each rounded cap occupies; only the flat
      * middle stretches. Focus swaps to the lit plate. A missing firmware plate
      * falls back to a crisp vector button in the same greys.
@@ -905,7 +905,7 @@ void message_view::edit_focused() {
      * screen draws nothing at all while `editing` is set (see `render`), so a
      * keyboard that closes without saying so leaves an invisible card sitting on
      * the overlay stack — the shell looks like the plain XMB and swallows the
-     * next ○ putting itself away rather than backing out of the column (Brett,
+     * next ○ putting itself away rather than backing out of the column (by request,
      * 2026-08-20). One lambda, handed to every field.
      */
     auto ended = [this]() { editing = false; };
@@ -963,7 +963,7 @@ result message_view::on_action(action action) {
          * (`msg_create_msg_cancel_ask`, "Do you want to cancel the message?");
          * this does not, because the confirm dialog would have to outlive the
          * screen it is confirming and the overlay stack has no way to say that
-         * yet. **Deliberate divergence** — see docs/RESEARCH-PLAN.md; do not
+         * yet. **Deliberate divergence** — see docs/research/RESEARCH-PLAN.md; do not
          * "fix" it by dropping the dialog idea.
          */
         case action::cancel:
@@ -977,7 +977,7 @@ result message_view::on_action(action action) {
          * wrap. On the body they scroll it first, because a four-line window over
          * a longer message has somewhere to go before focus should leave.
          *
-         * **Silent.** Brett, from the console: this card makes no sound as the
+         * **Silent.** the author, from the console: this card makes no sound as the
          * cursor moves around it — the sounds you hear on this screen are the
          * keyboard's. It is not a crossbar column or a list, and it does not use
          * the shared cursor sample the way one does. Ours played `ok_sound` on
@@ -1026,7 +1026,7 @@ result message_view::on_action(action action) {
              * A message with no recipient, or with nothing written in it at all,
              * is not a message. **Either field counts as writing**: the console
              * lists a message box by subject, so a subject on its own is a
-             * message you can send, and so is a body with no subject (Brett,
+             * message you can send, and so is a body with no subject (by request,
              * 2026-08-20). Only both-empty is refused.
              */
             if(message.correspondent_name.empty()

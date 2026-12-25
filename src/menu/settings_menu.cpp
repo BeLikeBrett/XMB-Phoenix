@@ -38,16 +38,13 @@ module;
 #include <string>
 #include <vector>
 
-#if __linux__
-#include <sys/wait.h>
-#endif
 
-module openxmb.app;
+module phoenix.app;
 
 import spdlog;
 import i18n;
 import dreamrender;
-import openxmb.config;
+import phoenix.config;
 import vulkan_hpp;
 import glm;
 
@@ -55,123 +52,10 @@ import :settings_menu;
 
 import :choice_overlay;
 import :message_overlay;
-import :progress_overlay;
 
-import :text_viewer;
 
 namespace menu {
     using namespace mfk::i18n::literals;
-
-#if __linux__
-    class updater : public app::progress_item {
-        public:
-            updater() = default;
-
-            status init(std::string& message) override {
-                message = "Updating..."_();
-                start_time = std::chrono::system_clock::now();
-
-                int pid = fork();
-                if(pid == 0) {
-                    std::filesystem::path appimageupdatetool = config::CONFIG.exe_directory / "appimageupdatetool";
-                    execl(appimageupdatetool.c_str(), "appimageupdatetool", "--overwrite", std::getenv("APPIMAGE"), nullptr);
-                    _exit(2);
-                } else {
-                    this->pid = pid;
-                    return status::running;
-                }
-            }
-
-            status progress(double& progress, std::string& message) override {
-                auto now = std::chrono::system_clock::now();
-                if(now - start_time < wait_duration) {
-                    // We have no idea about the actual progress, so we will just lie.
-                    // I hate appimageupdatetool.
-                    progress = utils::progress(now, start_time, wait_duration);
-                    return status::running;
-                }
-
-                int status{};
-                if(waitpid(pid, &status, WNOHANG) != 0) {
-                    int exit_code = WEXITSTATUS(status);
-                    if(exit_code == 0) {
-                        message = "Update successful. Please restart the application to apply it."_();
-                        return status::success;
-                    } else {
-                        message = "Failed to update."_();
-                        return status::error;
-                    }
-                }
-                return status::running;
-            }
-
-            bool cancel(std::string& message) override {
-                return false;
-            }
-        private:
-            pid_t pid{};
-            std::chrono::time_point<std::chrono::system_clock> start_time;
-            constexpr static auto wait_duration = std::chrono::seconds(2);
-    };
-
-    class update_checker : public app::progress_item {
-        public:
-            update_checker(app::shell* xmb) : xmb(xmb) {}
-
-            status init(std::string& message) override {
-                message = "Checking for updates..."_();
-                start_time = std::chrono::system_clock::now();
-
-                int pid = fork();
-                if(pid == 0) {
-                    std::filesystem::path appimageupdatetool = config::CONFIG.exe_directory / "appimageupdatetool";
-                    execl(appimageupdatetool.c_str(), "appimageupdatetool", "--check-for-update", std::getenv("APPIMAGE"), nullptr);
-                    _exit(2);
-                } else {
-                    this->pid = pid;
-                    return status::running;
-                }
-            }
-            status progress(double& progress, std::string& message) override {
-                auto now = std::chrono::system_clock::now();
-                if(now - start_time < wait_duration) {
-                    progress = utils::progress(now, start_time, wait_duration);
-                    return status::running;
-                }
-
-                int status{};
-                if(waitpid(pid, &status, WNOHANG) != 0) {
-                    int exit_code = WEXITSTATUS(status);
-                    if(exit_code == 0) {
-                        message = "No updates available."_();
-                        return status::success;
-                    } else if(exit_code == 1) { // This also gets triggered if the update tool is not found or the update check fails. Oh well...
-                        message = {};
-                        xmb->emplace_overlay<app::message_overlay>("Update Available"_(), "An update is available. Would you like to install it?"_(),
-                            std::vector<std::string>{"Yes"_(), "No"_()}, [xmb = this->xmb](unsigned int choice){
-                                if(choice == 0) {
-                                    xmb->emplace_overlay<app::progress_overlay>("Updating"_(), std::make_unique<updater>());
-                                }
-                            }
-                        );
-                        return status::success;
-                    } else {
-                        message = "Failed to check for updates."_();
-                        return status::error;
-                    }
-                }
-                return status::running;
-            }
-            bool cancel(std::string& message) override {
-                return false;
-            }
-        private:
-            pid_t pid{};
-            std::chrono::time_point<std::chrono::system_clock> start_time;
-            constexpr static auto wait_duration = std::chrono::milliseconds(500);
-            app::shell* xmb;
-    };
-#endif
 
     namespace {
         /*
@@ -216,7 +100,7 @@ namespace menu {
                  * synchronised to the display -- it just swaps the queued frame
                  * instead of blocking -- so it presents at the refresh rate and
                  * "VSync Off" with a 200 FPS limit sat at 60 anyway, which is
-                 * exactly what Brett saw (2026-08-15). Immediate presents as
+                 * exactly what the author saw (2026-08-15). Immediate presents as
                  * soon as a frame is ready and can tear, which is what turning
                  * VSync off is supposed to mean.
                  */
@@ -332,7 +216,6 @@ namespace menu {
         std::string enum_setting(const std::string& key) {
             if(key == "background-type") {
                 switch(config::CONFIG.backgroundType) {
-                    case config::config::background_type::original: return "original";
                     case config::config::background_type::wave:     return "wave";
                     case config::config::background_type::color:    return "color";
                     case config::config::background_type::image:    return "image";
@@ -374,7 +257,7 @@ namespace menu {
     }
 
     std::unique_ptr<action_menu_entry> entry_bool(dreamrender::resource_loader& loader, app::shell* xmb,
-        std::string name, std::string description, const std::string& /*schema*/, const std::string& key)
+        std::string name, std::string description, const std::string& key)
     {
         return entry_base(loader, std::move(name), std::move(description), key,
             [xmb, key](){
@@ -411,7 +294,7 @@ namespace menu {
     }
 
     std::unique_ptr<action_menu_entry> entry_int(dreamrender::resource_loader& loader, app::shell* xmb,
-        std::string name, std::string description, const std::string& /*schema*/, const std::string& key, int min, int max, int step = 1)
+        std::string name, std::string description, const std::string& key, int min, int max, int step = 1)
     {
         return entry_base(loader, std::move(name), std::move(description), key, [xmb, key, min, max, step](){
             std::vector<std::string> choices;
@@ -462,7 +345,7 @@ namespace menu {
         [key]{ return std::to_string(int_setting(key)); });
     }
     std::unique_ptr<action_menu_entry> entry_int(dreamrender::resource_loader& loader, app::shell* xmb,
-        std::string name, std::string description, const std::string& /*schema*/, const std::string& key, std::ranges::range auto values)
+        std::string name, std::string description, const std::string& key, std::ranges::range auto values)
         requires std::is_integral_v<std::ranges::range_value_t<decltype(values)>>
     {
         return entry_base(loader, std::move(name), std::move(description), key, [xmb, key, values](){
@@ -510,7 +393,7 @@ namespace menu {
         [key]{ return std::to_string(int_setting(key)); });
     }
     std::unique_ptr<action_menu_entry> entry_enum(dreamrender::resource_loader& loader, app::shell* xmb,
-        std::string name, std::string description, const std::string& /*schema*/, const std::string& key, std::ranges::range auto values)
+        std::string name, std::string description, const std::string& key, std::ranges::range auto values)
     {
         /* The label the row shows and the option the list opens on are the same
          * lookup: the config's key matched against the list's own keys. */
@@ -564,64 +447,6 @@ namespace menu {
         }, current_label);
     }
 
-    namespace licenses {
-        #pragma clang diagnostic push
-        #pragma clang diagnostic ignored "-Wc23-extensions"
-        // NOLINTBEGIN(*-avoid-c-arrays)
-        constexpr char i18n_cpp[] = {
-            #embed "_deps/i18n++-src/LICENSE.md"
-        };
-        constexpr char argparse[] = {
-            #embed "_deps/argparse-src/LICENSE"
-        };
-        constexpr char vulkanmemoryallocator_hpp[] = {
-            #embed "_deps/vulkanmemoryallocator-hpp-src/LICENSE"
-        };
-        constexpr char vulkan_hpp[] = {
-            #embed "_deps/vulkan-hpp-src/LICENSE.txt"
-        };
-        constexpr char spdlog[] = {
-            #embed "_deps/spdlog-src/LICENSE"
-        };
-#if __linux__
-#  if __has_include("_deps/sdbus-cpp-src/COPYING")
-        constexpr char sdbus_cpp[] = {
-            #embed "_deps/sdbus-cpp-src/COPYING"
-        };
-#    define OPENXMB_HAVE_SDBUS_CPP 1
-#  endif
-#endif
-#if _WIN32
-        constexpr char glibmm[] = {
-            #embed "share/licenses/glibmm-2.68/COPYING"
-        };
-        constexpr char sdl2[] = {
-            #embed "share/licenses/SDL2/LICENSE.txt"
-        };
-        constexpr char freetype[] = {
-            #embed "share/licenses/freetype/FTL.TXT"
-        };
-        constexpr char glm[] = {
-            #embed "share/licenses/glm/copying.txt"
-        };
-#else
-        constexpr char glibmm[] = {
-            "LGPL-2.1"
-        };
-        constexpr char sdl2[] = {
-            "Zlib License"
-        };
-        constexpr char freetype[] = {
-            "FreeType License"
-        };
-        constexpr char glm[] = {
-            "MIT License"
-        };
-#endif
-        // NOLINTEND(*-avoid-c-arrays)
-        #pragma clang diagnostic pop
-    }
-
     namespace {
         /* "Colour" repaints the Classic wave and nothing else -- Original plays
          * the console's own recording, which carries its own palette -- so the
@@ -654,7 +479,7 @@ namespace menu {
          * is the console's own first Settings row and carries its own icon
          * (tex_update), so the column reads right meanwhile.
          *
-         * Order below is Brett's, 2026-08-15: System Update and System
+         * Order below is By request, 2026-08-15: System Update and System
          * Settings always at the top, Debug Settings always at the bottom. */
         entries.push_back(make_simple<action_menu_entry>("System Update"_(), asset_dir/"icons/icon_settings_update.png", loader,
             [](){ return result::unsupported; }, std::function<result(action)>{},
@@ -667,7 +492,7 @@ namespace menu {
          * identical.
          */
         std::vector<std::unique_ptr<menu_entry>> system_rows;
-        system_rows.push_back(entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "re.jcm.xmbos.shell", "language", std::array{
+        system_rows.push_back(entry_enum(loader, xmb, "Language"_(), "Preferred language for the shell"_(), "language", std::array{
                     std::pair{"auto", "Use system language"_()},
                     std::pair{"en", "English"_()},
                     std::pair{"de", "German"_()},
@@ -675,7 +500,7 @@ namespace menu {
                     std::pair{"fr", "French"_()},
                     std::pair{"hi", "Hindi"_()},
                 }));
-        system_rows.push_back(entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
+        system_rows.push_back(entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "date-time-format", std::array{
                     std::pair{"%m/%d %I:%M %p", "12/24 8:05 PM"},
                     std::pair{"%d/%m %I:%M %p", "24/12 8:05 PM"},
                     std::pair{"%a %d %b %H:%M", "Thu 24 Dec 20:05"},
@@ -689,7 +514,7 @@ namespace menu {
          * verbatim.
          *
          * On the PS3 this is a single leaf row switching both triggers at once.
-         * Here it opens a submenu with one row per trigger, because Brett asked
+         * Here it opens a submenu with one row per trigger, because the author asked
          * to switch them separately (2026-08-20) — the one deliberate divergence
          * on this screen. Everything else is the console's: the name, the
          * explanation, the `Do Not Display | Display` pair, and negative-first
@@ -711,9 +536,9 @@ namespace menu {
                 asset_dir/"icons/icon_settings_system.png", loader, std::move(notify_rows),
                 "Sets whether or not to notify when Friends are online or when a message has been received from a Friend."_()));
         }
-        system_rows.push_back(entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "re.jcm.xmbos.shell", "autostart"));
-        system_rows.push_back(entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "re.jcm.xmbos.shell", "hide-power-options"));
-        system_rows.push_back(entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "re.jcm.xmbos.shell", "hide-login1-options"));
+        system_rows.push_back(entry_bool(loader, xmb, "Autostart"_(), "Save startup preference for future platform integration"_(), "autostart"));
+        system_rows.push_back(entry_bool(loader, xmb, "Hide Power Options"_(), "Hide shutdown and reboot entries where supported"_(), "hide-power-options"));
+        system_rows.push_back(entry_bool(loader, xmb, "Hide Login1 Options"_(), "Hide systemd login1 actions where supported"_(), "hide-login1-options"));
         system_rows.push_back(make_simple<action_menu_entry>("Restore Default Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader, [xmb](){
             xmb->emplace_overlay<app::message_overlay>(
                 "Restore Default Settings"_(),
@@ -745,7 +570,7 @@ namespace menu {
                  * The "wave" background type still exists and still works from
                  * the config; it is only kept out of this list. Put both back
                  * when there is Original footage to point at. */
-                entry_enum(loader, xmb, "Background Type"_(), "Type of background to use"_(), "re.jcm.xmbos.shell", "background-type", std::array{
+                entry_enum(loader, xmb, "Background Type"_(), "Type of background to use"_(), "background-type", std::array{
                     std::pair{"video", "Classic"_()},
                 }),
                 // XMB colour (PS3 Original or custom palette)
@@ -777,7 +602,7 @@ namespace menu {
 
         entries.push_back(make_simple<simple_menu>("Accessory Settings"_(), asset_dir/"icons/icon_settings_input.png", loader,
             std::array{
-                entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "re.jcm.xmbos.shell", "controller-type", std::array{
+                entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "controller-type", std::array{
                     std::pair{"none", "controllertype|None"_()},
                     std::pair{"auto", "controllertype|Automatic"_()},
                     std::pair{"keyboard", "controllertype|Keyboard"_()},
@@ -786,57 +611,44 @@ namespace menu {
                     std::pair{"steam", "controllertype|Steam Controller / Steamdeck"_()},
                     std::pair{"ouya", "controllertype|Ouya"_()},
                 }),
-                entry_bool(loader, xmb, "Controller Rumble"_(), "Enable controller rumble as feedback for actions"_(), "re.jcm.xmbos.shell", "controller-rumble"),
-                entry_bool(loader, xmb, "Navigate Menus with Analog Stick"_(), "Allow navigating all menus using the analog stick in addition to the D-Pad"_(), "re.jcm.xmbos.shell", "controller-analog-stick"),
-                entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "re.jcm.xmbos.shell", "controller-cursor-speed", 25, 200, 25),
+                entry_bool(loader, xmb, "Controller Rumble"_(), "Enable controller rumble as feedback for actions"_(), "controller-rumble"),
+                entry_bool(loader, xmb, "Navigate Menus with Analog Stick"_(), "Allow navigating all menus using the analog stick in addition to the D-Pad"_(), "controller-analog-stick"),
+                entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "controller-cursor-speed", 25, 200, 25),
             }
         ));
 
         entries.push_back(make_simple<simple_menu>("Display Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
             std::array{
-                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "re.jcm.xmbos.openxmb.render", "vsync"),
-                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "re.jcm.xmbos.openxmb.render", "sample-count", std::array{1, 2, 4, 8, 16}),
-                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "re.jcm.xmbos.openxmb.render", "max-fps", 15, 200, 5),
+                entry_bool(loader, xmb, "VSync"_(), "Avoid tearing and limit FPS to refresh rate of display"_(), "vsync"),
+                entry_int(loader, xmb, "Sample Count"_(), "Number of samples used for Multisample Anti-Aliasing"_(), "sample-count", std::array{1, 2, 4, 8, 16}),
+                entry_int(loader, xmb, "Max FPS"_(), "FPS limit used if VSync is disabled"_(), "max-fps", 15, 200, 5),
                 /* The top row of the crossbar is glass whichever way this is
-                 * set; only the icons under it follow the option (Brett,
+                 * set; only the icons under it follow the option (by request,
                  * 2026-08-15). */
-                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to the icons below the top row"_(), "re.jcm.xmbos.openxmb.render", "icon-glass-refraction"),
+                entry_bool(loader, xmb, "Icon Glass Refraction"_(), "Apply liquid-glass effect to the icons below the top row"_(), "icon-glass-refraction"),
             }
         ));
 
         entries.push_back(make_simple<simple_menu>("Sound Settings"_(), asset_dir/"icons/icon_settings_sound.png", loader,
             std::array{
-                entry_bool(loader, xmb, "Background Music"_(), "Play the console's background ambience on a loop"_(), "re.jcm.xmbos.shell", "background-music"),
+                entry_bool(loader, xmb, "Background Music"_(), "Play the console's background ambience on a loop"_(), "background-music"),
             }
         ));
 
         entries.push_back(make_simple<simple_menu>("Debug Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader,
             std::array{
-                entry_bool(loader, xmb, "Show FPS"_(), "", "re.jcm.xmbos.openxmb.render", "show-fps"),
-                entry_bool(loader, xmb, "Show Memory Usage"_(), "", "re.jcm.xmbos.openxmb.render", "show-mem"),
+                entry_bool(loader, xmb, "Show FPS"_(), "", "show-fps"),
+                entry_bool(loader, xmb, "Show Memory Usage"_(), "", "show-mem"),
                 /* A list like every other two-state setting, not an in-place
                  * toggle. Note this is only the *ambient* blur: a settings
                  * submenu blurs whatever this says, and turning it off must
-                 * never take that away (Brett, 2026-08-15). */
-                entry_bool(loader, xmb, "Background Blur"_(), "Blur the background behind the shell"_(), "re.jcm.xmbos.openxmb.render", "background-blur"),
+                 * never take that away (2026-08-15). */
+                entry_bool(loader, xmb, "Background Blur"_(), "Blur the background behind the shell"_(), "background-blur"),
                 /* A list, like every other two-state setting, and persisted --
                  * it used to be an in-place toggle that forgot itself on
-                 * restart (Brett, 2026-08-15). */
-                entry_bool(loader, xmb, "Ingame Mode"_(), "Draw the shell over a transparent surface"_(), "re.jcm.xmbos.openxmb.render", "ingame-mode"),
+                 * restart (2026-08-15). */
+                entry_bool(loader, xmb, "Ingame Mode"_(), "Draw the shell over a transparent surface"_(), "ingame-mode"),
             }
         ));
-#if __linux__
-        if(std::getenv("APPIMAGE")) {
-            entries.push_back(make_simple<action_menu_entry>("Check for Updates"_(), asset_dir/"icons/icon_settings_update.png", loader, [xmb](){
-                spdlog::info("Update request from XMB");
-                xmb->emplace_overlay<app::progress_overlay>("System Update"_(), std::make_unique<update_checker>(xmb), false);
-                return result::unsupported;
-            }));
-        }
-#endif
-        /* PS3's Settings column ends with Restore Default Settings. Licences
-         * and a bug-report stub are developer-facing chrome the console never
-         * had, so they are gone; the licences still ship in LICENSES/. */
-        
     }
 }

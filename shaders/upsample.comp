@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* OpenXMB upsample compute (manual bilinear from half-res) */
+/* XMB Phoenix upsample compute (manual bilinear from half-res) */
 #version 450
 
 layout (local_size_x = 16, local_size_y = 16) in;

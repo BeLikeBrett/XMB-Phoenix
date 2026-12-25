@@ -1,4 +1,4 @@
-/* OpenXMB — the Friends column
+/* XMB Phoenix — the Friends column
  *
  * Copyright (C) 2026 Brett
  *
@@ -25,20 +25,24 @@ module;
 #include <filesystem>
 #include <functional>
 #include <format>
+#include <fstream>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+#include <nlohmann/json.hpp>
+
+module phoenix.app;
 
 import spdlog;
 import i18n;
 import dreamrender;
 import glm;
-import openxmb.config;
-import openxmb.friends;
+import phoenix.config;
+import phoenix.friends;
 import :menu_base;
 import :menu_utils;
 import :friends_menu;
@@ -49,7 +53,7 @@ import :comment_view;
 import :osk_overlay;
 import :message_overlay;
 import :message_view;
-import openxmb.messages;
+import phoenix.messages;
 
 using namespace mfk::i18n::literals;
 
@@ -124,7 +128,7 @@ void friends_menu::wait_for_pending_loads() {
      * Why block at all: the loader is asynchronous, so a freshly-queued avatar is
      * not on the GPU for a few frames, and draw_icon draws nothing until it is.
      * On the first build that is 90-odd avatars in flight at once, and scrolling
-     * down into rows whose load had not landed yet is exactly the flicker Brett
+     * down into rows whose load had not landed yet is exactly the flicker the author
      * saw ("scrolling up fine, scrolling down horrendous, the pictures unload").
      *
      * So after a rebuild we wait for every load queued *this* rebuild to finish
@@ -291,71 +295,68 @@ friends_menu::badge_for(::friends::friend_status s) const {
  * **Nothing is sourced about what picks the colour on the console** — one
  * photograph shows a yellow-green, a silver, a pink and three blues down a single
  * column, and two offline Friends there wear different colours, so it is not the
- * status. This is a choice (Brett, 2026-08-15), and a hash rather than a random
+ * status. This is a choice (2026-08-15), and a hash rather than a random
  * draw so that a Friend keeps their frame: the column rebuilds on every provider
  * revision, and a frame that changed colour underneath you every few seconds
  * would be worse than none. The mix is spelled out here because std::hash is not
  * required to give the same answer twice across builds.
  *
- * The palette started as four sampled off that photograph and corrected up
- * (a photograph of a screen reads far darker than the screen does); Brett widened
- * it to nine (2026-08-15) with purple, silver and a few more of the PlayStation
- * button/brand colours, so a large list has more variety and fewer neighbours
- * sharing a frame. Silver was in the photograph all along.
+ * Four of the nine were sampled off that photograph and corrected up, since a
+ * photograph of a screen reads far darker than the screen does; the rest are
+ * PlayStation button and brand colours.
  *
- * The **pins** are exact: a Friend whose id is listed always gets that colour,
- * whatever the hash would say. Aurora is purple by request.
+ * friend-colours.json in the config folder pins a colour to a Friend by id:
+ * {"<id>": "purple"}. Ids, so a Friend keeps the colour through a rename.
  */
+namespace {
+    struct frame_colour { std::string_view name; glm::vec3 rgb; };
+    constexpr std::array<frame_colour, 9> frame_colours{{
+        {"green",  {0.55f, 0.78f, 0.32f}},
+        {"pink",   {0.90f, 0.45f, 0.72f}},
+        {"blue",   {0.30f, 0.58f, 0.94f}},
+        {"orange", {0.95f, 0.52f, 0.10f}},
+        {"purple", {0.62f, 0.40f, 0.90f}},
+        {"silver", {0.72f, 0.76f, 0.82f}},
+        {"teal",   {0.28f, 0.80f, 0.82f}},
+        {"gold",   {0.96f, 0.80f, 0.24f}},
+        {"red",    {0.93f, 0.33f, 0.33f}},
+    }};
+
+    std::map<std::string, glm::vec3> read_pinned_colours() {
+        std::map<std::string, glm::vec3> pins;
+        std::ifstream file(config::user_config_directory() / "friend-colours.json");
+        if(!file) {
+            return pins;
+        }
+        const auto json = nlohmann::json::parse(file, nullptr, false);
+        if(!json.is_object()) {
+            spdlog::warn("friend-colours.json is not a JSON object, ignoring it");
+            return pins;
+        }
+        for(const auto& [id, value] : json.items()) {
+            const auto it = std::ranges::find(frame_colours,
+                value.is_string() ? value.get<std::string>() : std::string{}, &frame_colour::name);
+            if(it == frame_colours.end()) {
+                spdlog::warn("friend-colours.json: no such colour for {}", id);
+                continue;
+            }
+            pins.emplace(id, it->rgb);
+        }
+        return pins;
+    }
+}
+
 glm::vec3 friends_menu::frame_colour_for(const ::friends::friend_info& f) {
-    constexpr glm::vec3 green  {0.55f, 0.78f, 0.32f};   // triangle — a frame on one row
-    constexpr glm::vec3 pink   {0.90f, 0.45f, 0.72f};   // a frame on another row, a card on one console
-    constexpr glm::vec3 blue   {0.30f, 0.58f, 0.94f};   // cross — a frame on a third row, a card on another
-    constexpr glm::vec3 orange {0.95f, 0.52f, 0.10f};   // a card on a third
-    constexpr glm::vec3 purple {0.62f, 0.40f, 0.90f};   // PlayStation purple
-    constexpr glm::vec3 silver {0.72f, 0.76f, 0.82f};   // the frame in the photograph
-    constexpr glm::vec3 teal   {0.28f, 0.80f, 0.82f};
-    constexpr glm::vec3 gold   {0.96f, 0.80f, 0.24f};
-    constexpr glm::vec3 red    {0.93f, 0.33f, 0.33f};   // circle
-
-    constexpr std::array<glm::vec3, 9> colours{{
-        green, pink, blue, orange, purple, silver, teal, gold, red,
-    }};
-
-    /*
-     * Pinned Friends, by Discord id. Three groups (Brett, 2026-08-15):
-     *
-     *  - Aurora is purple, whose name carries the purple hearts.
-     *  - Friends with a stereotypically male first name get the blue; female,
-     *    the pink. This was done by reading the *current* list once and pinning
-     *    the ones whose names read clearly one way — handles
-     *    often say nothing about a person and are left on the
-     *    hash, which is also where **every future Friend lands**: the gendered
-     *    colours are a fixed decoration of the people on the list today, not a
-     *    rule applied to names as they arrive (that would need a name-gender
-     *    guess in the hot path and would mis-colour half of them).
-     *
-     * Ids rather than names so a Friend keeps their colour through a rename, and
-     * so the cleaning in the sidecar cannot shift anyone off their pin.
-     */
-    static const std::array<std::string_view, 12> boys{{
-    }};
-    static const std::array<std::string_view, 16> girls{{
-    }};
-    if(f.id == "") {
-        return purple;
-    }
-    if(std::ranges::find(boys, f.id) != boys.end()) {
-        return blue;
-    }
-    if(std::ranges::find(girls, f.id) != girls.end()) {
-        return pink;
+    static const auto pins = read_pinned_colours();
+    if(const auto pin = pins.find(f.id); pin != pins.end()) {
+        return pin->second;
     }
 
     std::uint64_t h = 1469598103934665603ULL;         // FNV-1a, 64-bit
     for(unsigned char c : f.id) {
         h = (h ^ c) * 1099511628211ULL;
     }
-    return colours[h % colours.size()];
+    return frame_colours[h % frame_colours.size()].rgb;
 }
 
 void friends_menu::tick() {
@@ -402,7 +403,7 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
 
     /* Your own row renders like any Friend's — real avatar, status disc, game
      * activity, comment balloon — so you can read your own presence the same way
-     * (Brett, 2026-08-15). What sets it apart is a small diamond to the *left* of
+     * (2026-08-15). What sets it apart is a small diamond to the *left* of
      * the card (the console's `tex_indi_Me`, drawn in the margin, not the badge
      * slot) and a dark near-black frame around your picture. */
     constexpr glm::vec3 me_frame{0.16f, 0.16f, 0.19f};   // dark grey / black
@@ -509,7 +510,7 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
      *
      * ✕ opens the **profile screen** (§7.7). △ opens the console's **options
      * menu** on the Friend (§7.7f) — which is where most of what you can do to a
-     * Friend actually lives, and what Brett asked for by name.
+     * Friend actually lives, and what the author asked for by name.
      */
     /* `this` rides along only to reach `avatar_for`, the loader that keeps one
      * texture per file. The column outlives every row it makes and every overlay
@@ -543,7 +544,7 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
                 compose_editor(shell), compose_sender(shell, "Create Message"));
         };
 
-        /* An option the console has and OpenXMB cannot yet perform says so, in a
+        /* An option the console has and XMB Phoenix cannot yet perform says so, in a
          * dialog, naming what is missing. Silence would read as a broken button. */
         const auto unavailable = [shell](const std::string& what, const std::string& why) {
             shell->emplace_overlay<app::message_overlay>(what, why,
@@ -660,7 +661,7 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
             /*
              * **Your own row is a different menu**: there is nothing to message,
              * block or delete about yourself. Three entries, in this order
-             * (Brett, 2026-08-19, from the console):
+             * (2026-08-19, from the console):
              *
              *   Status   — a side list, the way a Settings row's values are
              *   Comment  — the screen that edits your custom status text
@@ -676,12 +677,12 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
              * anywhere in `explore_category_friend` or `profile_plugin`, because
              * those are PS4 ideas.
              *
-             * **"Offline" is ours**, added on purpose (Brett, 2026-08-19):
+             * **"Offline" is ours**, added on purpose (2026-08-19):
              * appearing offline is worth having and the provider behind this list
              * is Discord, which does have it. A **deliberate divergence** — the
              * third entry is not on a real console.
              *
-             * **"Do Not Disturb" is ours too** (Brett, 2026-08-20), and for the
+             * **"Do Not Disturb" is ours too** (2026-08-20), and for the
              * same reason. It is listed after Not Available because that is where
              * Discord puts it and because the two are neighbours in meaning; the
              * order here is the order of the enum, not of the firmware, since the
@@ -765,11 +766,11 @@ std::unique_ptr<menu_entry> friends_menu::make_row(const ::friends::friend_info&
              * **Delete, Add to Block List and Compare Trophies are deliberately
              * absent**, though the console offers all three here (§7.7f).
              *
-             * Brett, 2026-08-19: *"I don't want to delete friends or anything
+             * By request, 2026-08-19: *"I don't want to delete friends or anything
              * from the XMB. And there isn't trophies to compare."* The first two
              * reach out and change the account this list comes from, which is a
              * thing this shell is not going to do from a hover menu; the third
-             * has nothing behind it, because OpenXMB has no trophy store. A menu
+             * has nothing behind it, because XMB Phoenix has no trophy store. A menu
              * entry that cannot act is worse than an absent one.
              *
              * This is a **deliberate divergence** from the console. Do not

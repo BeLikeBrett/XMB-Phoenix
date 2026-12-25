@@ -1,4 +1,4 @@
-/* OpenXMB — unified game library menu
+/* XMB Phoenix — unified game library menu
  *
  * Copyright (C) 2026 Brett
  *
@@ -31,14 +31,14 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import spdlog;
 import i18n;
 import dreamrender;
-import openxmb.config;
-import openxmb.library;
-import openxmb.session;
+import phoenix.config;
+import phoenix.library;
+import phoenix.session;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
@@ -201,7 +201,7 @@ std::string games_menu::group_key(const library::game& g) const {
              * Deliberately the *same* button and the *same* view: there is one
              * way to fold the column up, □, and it honours whatever you have
              * said about a title. A separate album view would be a second thing
-             * to learn (Brett, 2026-08-21).
+             * to learn (2026-08-21).
              */
             if(!g.album.empty()) {
                 return g.album;
@@ -776,7 +776,7 @@ void games_menu::get_button_actions(std::vector<std::pair<action, std::string>>&
     /*
      * **□ is advertised, because it is how folders are reached.** A view that
      * only exists behind a button nobody is told about is a view nobody has —
-     * which is exactly what happened when this was buried in △ (Brett,
+     * which is exactly what happened when this was buried in △ (by request,
      * 2026-08-21).
      *
      * The label names the view □ moves *to*, not the one you are in, so the

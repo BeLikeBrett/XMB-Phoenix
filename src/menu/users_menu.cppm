@@ -22,7 +22,7 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.app:users_menu;
+export module phoenix.app:users_menu;
 
 import :menu_base;
 import dreamrender;

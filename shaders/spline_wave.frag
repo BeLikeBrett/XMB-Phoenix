@@ -22,7 +22,7 @@
  * could only ever produce a uniform veil: measured p99/p50 contrast 2.6 against
  * the console's 38.9. Grouping its rows into ribbons, and raymarching an SDF
  * sheet, both scored better and looked worse. The lesson recorded in
- * docs/IMPLEMENTATION-NOTES.md is that the metric could not judge this.
+ * docs/research/IMPLEMENTATION-NOTES.md is that the metric could not judge this.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

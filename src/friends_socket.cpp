@@ -1,4 +1,4 @@
-/* OpenXMB — the Friends provider that talks to the sidecar
+/* XMB Phoenix — the Friends provider that talks to the sidecar
  *
  * Copyright (C) 2026 Brett
  *
@@ -41,7 +41,7 @@ module;
 
 #include <nlohmann/json.hpp>
 
-module openxmb.friends;
+module phoenix.friends;
 
 import spdlog;
 
@@ -371,7 +371,7 @@ bool socket_provider::signed_in() const {
 std::vector<friend_info> socket_provider::list() const {
     const std::lock_guard lock{self->mutex};
     /* Signed out, the column is genuinely blank — no cached Friends leak through
-     * (Brett, 2026-08-16). The sidecar may still be holding its last snapshot
+     * (2026-08-16). The sidecar may still be holding its last snapshot
      * while it reconnects or after a sign-out, so the gate is enforced here rather
      * than trusted to arrive empty. This is the friends.cppm contract: "Signed
      * out, this is empty." */
@@ -425,7 +425,7 @@ bool socket_provider::request_profile(const std::string& id) {
  * **Show it now, publish it after.** Both setters change *our own record* in the
  * cached list and bump the revision before the command even goes out, so the
  * column and any open profile redraw on the next frame instead of waiting for
- * Discord to acknowledge and the sidecar to push a fresh snapshot (Brett,
+ * Discord to acknowledge and the sidecar to push a fresh snapshot (by request,
  * 2026-08-20: the XMB takes a second to catch up and it should not).
  *
  * The sidecar's snapshot is still the truth: when it arrives it overwrites this.

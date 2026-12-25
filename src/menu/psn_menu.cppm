@@ -1,4 +1,4 @@
-/* OpenXMB — the PlayStation™Network column
+/* XMB Phoenix — the PlayStation™Network column
  *
  * Copyright (C) 2026 Brett
  *
@@ -23,7 +23,7 @@ module;
 #include <utility>
 #include <vector>
 
-export module openxmb.app:psn_menu;
+export module phoenix.app:psn_menu;
 
 import :menu_base;
 import dreamrender;

@@ -36,12 +36,12 @@ module;
 #include <type_traits>
 #include <vector>
 
-export module openxmb.app:files_menu;
+export module phoenix.app:files_menu;
 
 import spdlog;
 import dreamrender;
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import :menu_base;
 import :menu_utils;
 

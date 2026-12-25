@@ -1,4 +1,4 @@
-/* OpenXMB — game library service
+/* XMB Phoenix — game library service
  *
  * Copyright (C) 2026 Brett
  *
@@ -24,7 +24,7 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.library;
+export module phoenix.library;
 
 export namespace library {
 
@@ -90,7 +90,7 @@ struct game {
      * `msg_albumname_f` for the sort key and `msg_album_folder` for the grouping,
      * which is three strings for one idea.
      *
-     * Stored per title in OpenXMB's own config, never in the game's directory —
+     * Stored per title in XMB Phoenix's own config, never in the game's directory —
      * a Steam install belongs to Steam and gets rewritten under us.
      */
     std::string album;
@@ -131,10 +131,10 @@ void prepare_art(std::vector<game>& games, const std::vector<game>& previous);
  */
 bool fetch_backdrops(std::vector<game>& games, const std::atomic<bool>& stop);
 
-/* ~/.cache/openxmb/art */
+/* ~/.cache/xmb-phoenix/art */
 std::filesystem::path art_cache_dir();
 
-/* ~/.cache/openxmb/library.json */
+/* ~/.cache/xmb-phoenix/library.json */
 std::filesystem::path cache_path();
 
 /*

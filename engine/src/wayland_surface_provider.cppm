@@ -43,7 +43,7 @@ struct layer_shell_config {
     layer_shell_keyboard keyboard = layer_shell_keyboard::none;
 
     /* Shown by the compositor in window listings and rules. */
-    std::string surface_namespace = "openxmb";
+    std::string surface_namespace = "xmb-phoenix";
 
     /* Name of the wl_output to appear on ("DP-1"). Empty lets the compositor
      * pick, which on Niri means the focused monitor. */

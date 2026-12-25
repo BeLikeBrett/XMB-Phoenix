@@ -34,7 +34,7 @@ module;
 
 #include <glm/glm.hpp>
 
-export module openxmb.utils;
+export module phoenix.utils;
 
 export enum class result {
     unsupported  = (1<<0),
@@ -54,7 +54,7 @@ export enum class result {
      * The on-screen keyboard's own two sounds. `osk_plugin.rco` ships exactly
      * these and nothing else — accepting the whole entry and cancelling it — while
      * moving between keys and pressing one use the crossbar's shared samples
-     * (docs/PS3-XMB-REFERENCE.md §7.5). They are separate flags rather than reusing
+     * (docs/research/PS3-XMB-REFERENCE.md §7.5). They are separate flags rather than reusing
      * confirm/back because they are *different sounds on the console*, and the OSK
      * was playing the generic pair (§7.5g).
      */

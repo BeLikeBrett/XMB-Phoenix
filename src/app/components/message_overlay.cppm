@@ -28,13 +28,13 @@ module;
 #include <chrono>
 #include <vector>
 
-export module openxmb.app:message_overlay;
+export module phoenix.app:message_overlay;
 
 import dreamrender;
 import sdl2;
 import vulkan_hpp;
 import vma;
-import openxmb.utils;
+import phoenix.utils;
 import :component;
 
 namespace app {

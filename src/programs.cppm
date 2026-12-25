@@ -31,7 +31,7 @@ module;
 #include <unordered_map>
 #include <vector>
 
-export module openxmb.app:programs;
+export module phoenix.app:programs;
 
 import :component;
 

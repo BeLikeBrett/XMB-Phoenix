@@ -1,4 +1,4 @@
-/* OpenXMB — the web browser
+/* XMB Phoenix — the web browser
  *
  * Copyright (C) 2026 Brett
  *
@@ -29,13 +29,13 @@ module;
 
 #include <nlohmann/json.hpp>
 
-export module openxmb.app:browser_view;
+export module phoenix.app:browser_view;
 
 import dreamrender;
 import glm;
 import vma;
 import vulkan_hpp;
-import openxmb.utils;
+import phoenix.utils;
 import :component;
 
 namespace app {

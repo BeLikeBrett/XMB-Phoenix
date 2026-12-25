@@ -5,7 +5,7 @@ Heroic, a native binary — appears in the Game column the way a title downloade
 from PlayStation®Store appeared on a real PS3.
 
 This is the research pass. It records what the console does, with the evidence,
-and what OpenXMB does today; it is not an implementation plan yet.
+and what XMB Phoenix does today; it is not an implementation plan yet.
 
 ---
 
@@ -112,7 +112,7 @@ this column and what does not:
 | Installed Software | "PlayStation®3 or PlayStation®2 format software installed in the system storage." |
 | Downloaded Data | "This icon is displayed for game or expansion data downloaded to the system storage." |
 
-Note that **"Quit Game" only exists while a game is running** — which OpenXMB
+Note that **"Quit Game" only exists while a game is running** — which XMB Phoenix
 already models (`games_menu.cpp` adds and removes the row with the running
 process).
 
@@ -147,7 +147,7 @@ hiding the row.
 
 ## 5. Mapping a Steam title onto it
 
-| PS3 | Steam | Status in OpenXMB |
+| PS3 | Steam | Status in XMB Phoenix |
 | --- | --- | --- |
 | `ICON0.PNG` 320x176, **aspect 1.818** | `library_header.jpg` 460x215, **aspect 2.140** | **done** — `library.cpp` picks it, with `header.jpg` and the store CDN as fallbacks. **But the aspects do not match**: see below |
 | `PIC1.PNG` full-screen backdrop on selection, **1.778** | `library_hero.jpg` 1920x620, **aspect 3.097** | **not done**, and not a drop-in either — see below |
@@ -363,14 +363,14 @@ genuine retail title on the genuine shell, not a mock-up.
 
 * **There is no scrim.** The console draws `PIC1` at *full strength* across the
   whole screen. The crossbar stays readable because the labels carry a shadow —
-  typography, not dimming. OpenXMB's gradient scrim (§7) is a workaround for a
+  typography, not dimming. XMB Phoenix's gradient scrim (§7) is a workaround for a
   problem the console solves a better way, and should be removed once the
   crossbar's labels are shadowed.
 * **The row has a subtitle, and it is date + format.** Under the title:
   `21/8/2026 3:35 AM` on the left and **`PS3`** right-aligned. That is the "type
   information displayed next to their icons" Sony's manual mentions, it is the
   install date, and it is what `Sort By > Creation Date` and `Sort By > Format`
-  order on. OpenXMB draws no subtitle on a game row at all.
+  order on. XMB Phoenix draws no subtitle on a game row at all.
 
 Both are measurable off this frame and neither is guesswork any more.
 
@@ -417,7 +417,7 @@ first letter, which is an A-Z index and not something the console does.
 
 ### Where it lives
 
-    <config>/games/<id>/          e.g. ~/.config/openxmb/games/steam_1782210/
+    <config>/games/<id>/          e.g. ~/.config/xmb-phoenix/games/steam_1782210/
         info.json                 { "album": "Party Games" }
         PIC1.png | PIC1.jpg       your own 16:9 backdrop, if you drop one in
 
@@ -529,7 +529,7 @@ menu returns `result::success`. Every menu without nesting of its own returns
 `unsupported` and falls through to the old behaviour untouched.
 
 Verified end to end in the harness: two albums built from
-`~/.config/openxmb/games/*/info.json`, both folders drawn with correct counts,
+`~/.config/xmb-phoenix/games/*/info.json`, both folders drawn with correct counts,
 `Souls` entered showing exactly its three titles, ○ returning to the column with
 `Souls` still under the cursor.
 
@@ -693,7 +693,7 @@ otherwise.
 
 **Deliberately the same button and the same view.** □ is the one way to fold the
 column up, and it honours whatever you have said about a title — a separate
-album view would be a second thing to learn (Brett, 2026-08-21). The folder is
+album view would be a second thing to learn (2026-08-21). The folder is
 labelled with the album name exactly as typed; only a launcher key, which is
 lowercase, gets a capital.
 

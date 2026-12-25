@@ -39,10 +39,10 @@ module;
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
-export module openxmb.app:main;
+export module phoenix.app:main;
 
-import openxmb.render;
-import openxmb.utils;
+import phoenix.render;
+import phoenix.utils;
 import dreamrender;
 import glm;
 import sdl2;
@@ -57,10 +57,8 @@ import :message_overlay;
 import :message_view;
 import :friend_profile;
 import :comment_view;
-import :news_display;
 import :notification;
 import :osk_overlay;
-import :progress_overlay;
 import :startup_overlay;
 
 namespace app
@@ -133,11 +131,11 @@ namespace app
             /*
              * The button-prompt row -- "X Enter   O Back   /\ Options".
              *
-             * Measured off a real system modal dialog, docs/PS3-XMB-REFERENCE.md
+             * Measured off a real system modal dialog, docs/research/PS3-XMB-REFERENCE.md
              * §7.3a, 720p internal:
              *   - left-aligned, not centred: x is the row's *left* edge, not
              *     its centre (callers used to pass a centre x of 0.5f; that
-             *     was wrong, see docs/BRIEF-prompt-row.md).
+             *     was wrong, see docs/research/BRIEF-prompt-row.md).
              *   - glyph 12x13 px, nearly square.
              *   - 12 px gap between a glyph and its label.
              *   - label is Rodin at a 13 px cap height (~0.6x an unselected
@@ -183,7 +181,7 @@ namespace app
              * (tex_triangle and friends are 30x30 white outlines, checked in the
              * dump), so the colour is applied here rather than baked in.
              *
-             * Triangle green is measured off Brett's console reference: the ink
+             * Triangle green is measured off the author's console reference: the ink
              * runs 2,163,73 at the median to 25,215,96 at its brightest. The
              * other three are the PlayStation button colours by convention and
              * are NOT measured — they should be replaced the first time a
@@ -274,7 +272,7 @@ namespace app
                  */
                 /* The corner prompt row tints its glyphs; the confirmation page
                  * does not — its cross and circle are plain white on the
-                 * console (Brett's reference, 2026-08-15). */
+                 * console (the author's reference, 2026-08-15). */
                 const glm::vec4 tint = tinted ? button_colour(a) : glm::vec4(1.0f);
                 /* The callers' places were matched to the console with art whose
                  * ink sat 4 px of 30 too far right (a decoding fault, since
@@ -313,7 +311,7 @@ namespace app
                  * Refresh rides with Options: it is never offered on its own.
                  * A column that has nothing to configure has nothing worth
                  * reloading either, and a lone square in the corner reads as a
-                 * stray. Brett, 2026-08-15 — few things carry prompts, and that
+                 * stray. By request, 2026-08-15 — few things carry prompts, and that
                  * is intended.
                  */
                 bool has_options = false;
@@ -336,7 +334,7 @@ namespace app
 
                 /*
                  * The row's life cycle, all of it driven by *focus*, not by
-                 * input in general (Brett, 2026-08-15):
+                 * input in general (2026-08-15):
                  *
                  *   move to a new row -> if it is on screen it snaps away fast,
                  *   then the row stays hidden for a beat, eases in, sits for a
@@ -411,7 +409,7 @@ namespace app
                 /*
                  * Each prompt gets its own plate, side by side with a hairline
                  * between them — the console does not put two prompts in one
-                 * box (Brett's reference, 2026-08-15) — and at most two are
+                 * box (the author's reference, 2026-08-15) — and at most two are
                  * shown. Menus here offer more than the console ever did, and
                  * the row is meant to be a hint, not an index.
                  */
@@ -421,7 +419,7 @@ namespace app
 
                 /*
                  * The plate, 20% tighter around its contents than the measured
-                 * console figures (Brett, 2026-08-15) -- 2.6/1.7/1.4 glyph
+                 * console figures (2026-08-15) -- 2.6/1.7/1.4 glyph
                  * heights become 2.08/1.36/1.12. The glyph and label inside are
                  * untouched; only the box shrinks around them.
                  */
@@ -452,7 +450,7 @@ namespace app
 
                 /*
                  * Down in the corner rather than up on the 0.833 H line §7.3a
-                 * measured for a dialog's own prompt row: Brett wants it tucked
+                 * measured for a dialog's own prompt row: the author wants it tucked
                  * into the bottom right, offset from the corner along a ~30°
                  * ray, so it clears the bottom edge by half what it clears the
                  * right edge by.
@@ -647,7 +645,7 @@ namespace app
              * option list, which claims the right-hand band of the screen.
              *
              * The clock lives in that band, so it stands down while a list is
-             * open and comes back when you back out (Brett, 2026-08-16). Asked
+             * open and comes back when you back out (2026-08-16). Asked
              * as "is something inline open" rather than "is a choice_overlay
              * open" because it is the *claim on the band* that matters, not
              * which class made it.
@@ -760,7 +758,6 @@ namespace app
             std::unique_ptr<image_renderer> image_render;
             std::unique_ptr<simple_renderer> simple_render;
             std::unique_ptr<render::wave_renderer> wave_render;
-            std::unique_ptr<render::original_renderer> original_render;
             std::unique_ptr<render::spline_renderer> spline_render;
             std::unique_ptr<render::video_background> video_render;
 
@@ -803,7 +800,6 @@ namespace app
 
             std::unique_ptr<texture> backgroundTexture;
             main_menu menu{this};
-            news_display news{this};
             std::array<std::unique_ptr<texture>, std::to_underlying(action::_length)> buttonTextures;
             /*
              * The on-screen keyboard's skin, keyed by the firmware's own texture
@@ -897,8 +893,8 @@ namespace app
              * The schedule is the console's, measured off firmware 4.93's
              * vsh.self under RPCS3: the first repeat lands 300 ms after the
              * press, then every 50 ms along the crossbar and every ~72 ms
-             * down a column. See /satassd/rpcs3-xmb/notes/xmb-scroll-timing.md
-             * and docs/RESEARCH.md §8.5.
+             * down a column. See rpcs3-xmb/notes/xmb-scroll-timing.md
+             * and docs/research/RESEARCH.md §8.5.
              *
              * Tracking the held direction here also filters the compositor's
              * auto-repeat for free: a repeat arrives as another key_down for a
@@ -918,7 +914,7 @@ namespace app
             bool held_is_direction = true;
             time_point next_repeat_time;
             /*
-             * **Measured on the console** (docs/CLOCK-AND-REPEAT.md §8), not
+             * **Measured on the console** (docs/research/CLOCK-AND-REPEAT.md §8), not
              * guessed: 18 frames of delay then 3 frames between repeats
              * horizontally, 4 frames vertically, at 60 Hz.
              *
@@ -978,7 +974,7 @@ namespace app
             std::optional<clipboard> clipboard;
 
             // transition duration constants
-            /* The console's one easing constant (docs/CLOCK-AND-REPEAT.md). */
+            /* The console's one easing constant (docs/research/CLOCK-AND-REPEAT.md). */
             constexpr static float ease_time_constant = 0.0604f;
             // Slightly longer fade, PS3-like but still snappy
             constexpr static auto overlay_transition_duration = std::chrono::milliseconds(400);
@@ -1008,7 +1004,7 @@ namespace app
 
             /*
              * The prompt row is transient: it appears on input and hides again.
-             * Five seconds is Brett's figure (2026-08-15) from watching the
+             * Five seconds is the author's figure (2026-08-15) from watching the
              * console; it is not measured off a capture, and it could not be —
              * the row had already gone in every full frame captured so far,
              * which is itself the evidence that it hides.
@@ -1025,7 +1021,7 @@ namespace app
             /*
              * Tucked into the bottom-right corner, offset along a ~30 degree
              * ray from it, so it clears the bottom edge by about half what it
-             * clears the right edge by. Brett's placement, 2026-08-15 — the
+             * clears the right edge by. The author's placement, 2026-08-15 — the
              * 0.833 H line §7.3a measured belongs to a dialog's prompt row, not
              * to this one.
              */
@@ -1041,7 +1037,7 @@ namespace app
             constexpr static auto prompt_swap_out_duration = std::chrono::milliseconds(90);
             constexpr static auto prompt_swap_in_duration = std::chrono::milliseconds(220);
             /* How long a newly-selected row waits before its prompts appear,
-             * and how gently they leave when their time is up. Brett's, and
+             * and how gently they leave when their time is up. The author's, and
              * shortened on 2026-08-15: 2.75 s of wait plus the 220 ms fade puts
              * them on screen at about three seconds, which is what he asked
              * for. */

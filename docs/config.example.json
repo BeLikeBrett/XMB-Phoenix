@@ -1,0 +1,50 @@
+{
+  "shell": {
+    "background-color": "#1e1e1e",
+    "wave-color": "#ffffff",
+    "background-type": "spline",
+    "background-image": "",
+    "background-video": "",
+    "background-video-rect": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "background-video-sharpness": 0.0,
+    "font-path": "default",
+    "date-time-format": "%a %d %b %H:%M",
+    "date-time-x-offset": 0.0,
+    "language": "en",
+    "pictures-path": "~/Pictures",
+    "music-path": "~/Music",
+    "videos-path": "~/Videos",
+    "hide-login1-options": false,
+    "hide-power-options": false,
+    "autostart": false,
+    "excluded-applications": [],
+    "theme-colour-mode": "original",
+    "theme-custom-colour": "#a64da6"
+  },
+  "sound": {
+    "background-music": true
+  },
+  "friends": {
+    "provider": "stub",
+    "socket": ""
+  },
+  "controller": {
+    "rumble": true,
+    "analog-stick": true,
+    "cursor-speed": 1.0,
+    "type": "auto"
+  },
+  "render": {
+    "sample-count": 4,
+    "max-fps": 100,
+    "vsync": true,
+    "show-fps": false,
+    "show-mem": false,
+    "icon-glass-refraction": false
+  }
+}

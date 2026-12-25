@@ -1,4 +1,4 @@
-/* OpenXMB — what the shell and its browser process share. See helper.cpp. */
+/* XMB Phoenix — what the shell and its browser process share. See helper.cpp. */
 #pragma once
 
 #include <atomic>

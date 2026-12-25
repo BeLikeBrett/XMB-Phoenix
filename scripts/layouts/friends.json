@@ -1,7 +1,0 @@
-{
-  "$comment": "Headless test layout. PSN first so its row needs no navigation, Friends second and last so a repeated Right clamps onto it. Lives here rather than in output/, which is the gitignored render-frame dump and does not survive a move (it was lost when the tree went to /satassd).",
-  "columns": [
-    { "id": "psn",     "type": "psn" },
-    { "id": "friends", "type": "friends" }
-  ]
-}

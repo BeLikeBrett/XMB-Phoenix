@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OpenXMB — set up the Friends sidecar's virtualenv.
+# XMB Phoenix — set up the Friends sidecar's virtualenv.
 #
 # Python 3.12 on purpose: 3.13 removed `audioop`, which discord.py's voice path
 # still imports, and this box's system Python is 3.14. The sidecar needs no
@@ -30,7 +30,7 @@ cat <<EOF
 
 Done. Next:
 
-  1. Put your user token in ~/.config/openxmb/discord-token and chmod 600 it.
+  1. Put your user token in ~/.config/xmb-phoenix/discord-token and chmod 600 it.
   2. Start the sidecar:  $here/run.sh
   3. Point the shell at it — config.json:
 

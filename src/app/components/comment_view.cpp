@@ -1,4 +1,4 @@
-/* OpenXMB — the Comment screen
+/* XMB Phoenix — the Comment screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -27,7 +27,7 @@ module;
 #include <string_view>
 #include <utility>
 
-module openxmb.app;
+module phoenix.app;
 
 import :comment_view;
 import :main_menu;   // text_scale / cap_height, the crossbar's own metrics
@@ -43,7 +43,7 @@ constexpr float top_rule = 0.1815f;
 constexpr float bottom_rule = 0.8139f;
 
 /*
- * Off Brett's photograph, carried through those two hairlines. The photo's frame
+ * Off the author's photograph, carried through those two hairlines. The photo's frame
  * works out at 989.5 x 556.6 of its own pixels, so one photo pixel is about 1.94
  * of 1920 — these are good to a few percent, not to the pixel, and the comment on
  * the class says so.
@@ -54,7 +54,7 @@ constexpr float bottom_rule = 0.8139f;
  * 2560 wide, while the title and the OK plate centre themselves exactly. That
  * is perspective in a photograph of a television, not a console that puts its
  * field off to one side, and it is what read as *"make the comment text look
- * more centered"* (Brett, 2026-08-20): the title was fine, the box under it was
+ * more centered"* (2026-08-20): the title was fine, the box under it was
  * not. The measured **width** is kept; only the centre is corrected.
  */
 constexpr float field_w = 0.6640f - 0.3507f;
@@ -268,7 +268,7 @@ result comment_view::on_action(action action) {
                 /* And `cancelled` puts the screen back, because this one hides
                  * itself while the keyboard is up exactly as the message card
                  * does — without it, ○ out of the keyboard leaves an invisible
-                 * screen on the stack (Brett, 2026-08-20). */
+                 * screen on the stack (2026-08-20). */
                 auto ended = [this]() { editing = false; };
                 editing = true;
                 edit_callback("Comment", comment, done, live, ended);

@@ -1,4 +1,4 @@
-/* OpenXMB — the on-screen keyboard
+/* XMB Phoenix — the on-screen keyboard
  *
  * Copyright (C) 2026 Brett
  *
@@ -35,14 +35,14 @@ module;
 #include <SDL2/SDL_clipboard.h>
 #include <SDL2/SDL_stdinc.h>
 
-module openxmb.app;
+module phoenix.app;
 import :osk_overlay;
 import :main_menu; // cap_height and text_scale, shared with the rest of the shell
 
 import spdlog;
 import dreamrender;
 import glm;
-import openxmb.utils;
+import phoenix.utils;
 
 namespace app {
 
@@ -65,7 +65,7 @@ namespace {
  * of the *source texture*, and the OSK is composited at a uniform scale below 1.
  *
  * Measured off a real capture of the OSK at 1280x720 (the user-name field, via
- * `/satassd/rpcs3-xmb/osk/oskrun.sh`, frame `OSK-REAL.png`):
+ * `rpcs3-xmb/osk/oskrun.sh`, frame `OSK-REAL.png`):
  *
  *      window on screen        622 x 334 px      centred, to the pixel
  *      622 / 954 texture px  = 0.6520
@@ -88,7 +88,7 @@ namespace {
  */
 /*
  * **The scale is exactly 2/3, not 0.652.** Four rows of the console capture
- * settle it at once (docs/PS3-XMB-REFERENCE.md §7.5n). Measuring the window's
+ * settle it at once (docs/research/PS3-XMB-REFERENCE.md §7.5n). Measuring the window's
  * bands off `OSK-REAL.png` and dividing by 2/3 returns §7.5's texture figures to
  * the pixel:
  *
@@ -114,7 +114,7 @@ constexpr float row0_h = px_h(46.0f);    // the title bar
  * §7.5 records both: "row 1 — title area — a `_3L` variant at **106** for three
  * lines", and a window total of "512 px, or **559 px** with the three-line
  * title". The message OSK is the 559 variant, which a real capture of it settles
- * (Brett, 2026-08-17). Measured against that screenshot, as fractions of the
+ * (2026-08-17). Measured against that screenshot, as fractions of the
  * window:
  *
  *      region        measured   559 px model
@@ -132,7 +132,7 @@ constexpr float row0_h = px_h(46.0f);    // the title bar
  * which is a different caller, not this one.
  */
 /*
- * **The field is the 59 px row, not the 106 px three-line one** (Brett,
+ * **The field is the 59 px row, not the 106 px three-line one** (by request,
  * 2026-08-20: "the message box a little too thick"). Measured on the console
  * capture `docs/ref-osk/mode-alphabet.png`: its window runs y 20..520 and the
  * field 66..123, so 58 of 500 — which is 59 of the spec's 559, the single-line
@@ -445,7 +445,7 @@ const std::vector<osk_overlay::fn_key>& osk_overlay::function_row(unsigned int b
 }
 
 /* The invariant — each band row fills the grid's ten columns exactly, or the band
- * stops lining up with the keys. `scripts/osk-layout-test.py` checks it against
+ * stops lining up with the keys. `tests/osk-layout-test.py` checks it against
  * these literals; it is stated here so a future edit reads it before adding a
  * key. */
 static_assert(osk_overlay::band_rows == 2);
@@ -969,13 +969,13 @@ bool osk_overlay::move(action dir) {
  * button dispatches action::none. Those functions therefore live on the
  * on-screen function band, where the console also puts them and where the
  * d-pad reaches them. Closing that gap means extending the input layer, which
- * is noted in docs/RESEARCH-PLAN.md rather than bodged here.
+ * is noted in docs/research/RESEARCH-PLAN.md rather than bodged here.
  */
 /*
  * Dragging the window with the **right stick**.
  *
  * This is `cellOskDialog`'s own behaviour, from the implementation of the API the
- * console's OSK *is* (docs/PS3-XMB-REFERENCE.md §7.5e):
+ * console's OSK *is* (docs/research/PS3-XMB-REFERENCE.md §7.5e):
  *
  *  - the **right** stick moves the whole dialog — the input field and the key
  *    panel together — and the **left** stick is aliased to the d-pad and moves
@@ -1229,7 +1229,7 @@ result osk_overlay::on_action(action a) {
             return result::success | result::confirm_sound;
 
         /*
-         * **The band's printed buttons, now bound** (Brett, 2026-08-20: they did
+         * **The band's printed buttons, now bound** (2026-08-20: they did
          * nothing). Sony prints a pad glyph above each function key in their own
          * illustration (§7.5's pad map), and until now only △ and □ actually did
          * what the print said — so L1, R1, L2, R2 and START were decoration.
@@ -1375,7 +1375,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
         const float cap_r = px_w(20.0f);
         /*
          * **The left caps have a soft edge too**, and it was showing as a thin
-         * black line down the inside of the window (Brett, 2026-08-20). Their
+         * black line down the inside of the window (2026-08-20). Their
          * first column reads alpha 16 and the second 174 before the frame goes
          * solid — so drawn flush at `window_x` the first pixel and a half is
          * see-through and the background shows through it. Shifted left by that
@@ -1405,7 +1405,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
          * Their art is taller than the bar it draws: `tbase3x*` is 62 px with
          * only 51 of frame, `tbase4x*` is 25 px with only 15. Squashing the whole
          * thing into the row's height puts the shadow *inside* the window — which
-         * is what Brett saw as "a break and another grey rectangle" at the bottom
+         * is what the author saw as "a break and another grey rectangle" at the bottom
          * (2026-08-20): row 3's solid part ended early leaving a dark band, then
          * row 4's solid part drew below that gap, reading as a duplicate bar.
          *
@@ -1431,7 +1431,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
         } else {
             for(const auto& rw : rows) {
                 /*
-                 * **Row 4 is not drawn** (Brett, 2026-08-20, twice: "it's this
+                 * **Row 4 is not drawn** (2026-08-20, twice: "it's this
                  * very bottom strip that needs removed"). Its bar reads as a
                  * detached strip under the keyboard rather than as part of the
                  * frame. Its *height* stays in `window_h` so nothing else moves;
@@ -1447,7 +1447,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                  * Twelve of its twenty columns are drop shadow, and drawn past
                  * the window they stack row on row into a full-height ghost band
                  * beside the keyboard — which on a dark wallpaper reads as a
-                 * translucent box sitting on top of it (Brett, 2026-08-20, with a
+                 * translucent box sitting on top of it (2026-08-20, with a
                  * zoom that shows it plainly). The window ends where the frame
                  * ends; only the solid eight columns are drawn.
                  */
@@ -1730,7 +1730,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
      * the tell that the source is wrong rather than the placement.
      *
      * So: text, in Rodin, in the console's measured ink. Left as a live question in
-     * docs/RESEARCH-PLAN.md rather than papered over — the extraction is worth a
+     * docs/research/RESEARCH-PLAN.md rather than papered over — the extraction is worth a
      * second look, because a 140 px label that cannot hold its own word is more
      * likely a dump artefact than Sony shipping a broken asset.
      */
@@ -1826,7 +1826,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
     }   // pass
 
     /*
-     * The candidate window. RESEARCH-PLAN.md §22 settles the scope: build the
+     * The candidate window. docs/research/RESEARCH-PLAN.md §22 settles the scope: build the
      * IME's *chrome* because it sets the geometry, but do not reverse-engineer
      * Sony's conversion or prediction engine. So the frame is drawn at its real
      * place and size and stays empty — the keyboard is the right shape, and
@@ -1890,7 +1890,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                  * bottom caps carry 11 and 11 rows/columns of drop shadow past
                  * their solid part, and letting it fall outside the panel puts a
                  * dark outline on the window's own frame — a thin black rectangle
-                 * around the prediction panel, which is what Brett kept seeing on
+                 * around the prediction panel, which is what the author kept seeing on
                  * the right (2026-08-20). On the console that shadow lands on the
                  * *wallpaper*, because the panel is the window's edge; here it is
                  * inset, so there is nothing for it to fall on but frame.
@@ -1903,7 +1903,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                  * lets the filter reach into it, and column 8 is **pure black**.
                  * That removes a real hairline at the panel's own cap.
                  *
-                 * It is **not** what Brett kept seeing on the right, though —
+                 * It is **not** what the author kept seeing on the right, though —
                  * that was chased down by drawing the keyboard with this whole
                  * panel disabled, and the dark edge stayed. It is the *window's*
                  * drop shadow falling on the wallpaper outside the frame, plus
@@ -1947,7 +1947,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                  * **Clipped to the panel.** A candidate longer than the box used
                  * to run out of it and across the whole screen — the prediction
                  * list is a fixed-width column and its contents belong inside it
-                 * (Brett, 2026-08-21).
+                 * (2026-08-21).
                  */
                 list_size = shown;
                 if(beside == side::list && list_row >= shown) {

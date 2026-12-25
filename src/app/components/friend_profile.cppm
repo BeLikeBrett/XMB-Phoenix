@@ -1,4 +1,4 @@
-/* OpenXMB — a Friend's profile screen
+/* XMB Phoenix — a Friend's profile screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -26,12 +26,12 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.app:friend_profile;
+export module phoenix.app:friend_profile;
 
 import dreamrender;
 import glm;
-import openxmb.friends;
-import openxmb.utils;
+import phoenix.friends;
+import phoenix.utils;
 import :component;
 
 namespace app {
@@ -104,7 +104,7 @@ export class friend_profile : public component, public action_receiver,
             std::string online_id;      // msg_online_id
 
             /*
-             * **The card's colour.** Brett's capture of a real console
+             * **The card's colour.** the author's capture of a real console
              * (2026-08-19) shows the identity plate in a strong blue with the
              * avatar on a near-black tile — the plate is *not* grey, it wears the
              * colour that Friend has been given, the same one the column already
@@ -125,10 +125,10 @@ export class friend_profile : public component, public action_receiver,
              * Trophy summary, the detail panel's lower strip.
              *
              * **Level starts at 1 and the count is blank.** A PSN account with
-             * no trophies is level 1, not level 0, and OpenXMB has no trophy
+             * no trophies is level 1, not level 0, and XMB Phoenix has no trophy
              * store — so the honest reading of "how many trophies does this
              * Friend have" is *no answer*, which the console writes as nothing
-             * rather than as a zero (Brett, 2026-08-19). A negative count means
+             * rather than as a zero (2026-08-19). A negative count means
              * "not known" and draws blank.
              */
             int level = 1;
@@ -178,7 +178,7 @@ export class friend_profile : public component, public action_receiver,
          * those arrive a moment later in a new snapshot — by which time the
          * overlay is already on screen holding the old values. Without this the
          * card would show a blank About Me and level 1 forever, which is exactly
-         * what it did (Brett, 2026-08-19).
+         * what it did (2026-08-19).
          *
          * Called only when the provider's revision moves, not per frame: the
          * mapping lives in the Friends column, which is the one place that knows

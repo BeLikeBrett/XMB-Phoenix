@@ -1,4 +1,4 @@
-/* OpenXMB — the Message Box provider that talks to the sidecar
+/* XMB Phoenix — the Message Box provider that talks to the sidecar
  *
  * Copyright (C) 2026 Brett
  *
@@ -41,7 +41,7 @@ module;
 
 #include <nlohmann/json.hpp>
 
-module openxmb.messages;
+module phoenix.messages;
 
 import spdlog;
 
@@ -285,7 +285,7 @@ bool socket_provider::signed_in() const {
 std::vector<message_info> socket_provider::list() const {
     const std::lock_guard lock{self->mutex};
     /* Signed out, both boxes are empty — no cached messages leak through while the
-     * sidecar reconnects or after a sign-out (Brett, 2026-08-16), matching the
+     * sidecar reconnects or after a sign-out (2026-08-16), matching the
      * messages.cppm contract and the Friends column's own gate. */
     if(!self->signed_in) {
         return {};
@@ -314,7 +314,7 @@ bool socket_provider::remove(const std::string& id) {
 }
 
 bool socket_provider::set_protected(const std::string& /*id*/, bool /*on*/) {
-    /* Protection is OpenXMB-local state with no Discord equivalent (§1.5a); the
+    /* Protection is XMB Phoenix-local state with no Discord equivalent (§1.5a); the
      * sidecar has nowhere to put it yet, so this is not offered over the socket. */
     return false;
 }

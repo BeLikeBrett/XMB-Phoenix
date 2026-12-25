@@ -17,7 +17,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-PROBE = "/satassd/rpcs3-xmb/probe"
+PROBE = os.path.expanduser("~/rpcs3-xmb/probe")
 ORIG = f"{PROBE}/layout_grid_table_720.txt.orig"
 FACTOR = 1.20
 BITS = 13

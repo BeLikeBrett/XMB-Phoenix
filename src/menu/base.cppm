@@ -30,9 +30,9 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.app:menu_base;
+export module phoenix.app:menu_base;
 import dreamrender;
-import openxmb.utils;
+import phoenix.utils;
 
 export namespace menu {
 
@@ -45,7 +45,7 @@ class menu_entry {
         virtual const dreamrender::texture& get_icon() const = 0;
         /*
          * The setting's current value, drawn in the row's right-hand column
-         * (docs/PS3-XMB-REFERENCE.md §7.3c). Empty for a row that is not a
+         * (docs/research/PS3-XMB-REFERENCE.md §7.3c). Empty for a row that is not a
          * setting -- a folder, an action -- and such a row draws no second
          * column at all.
          */

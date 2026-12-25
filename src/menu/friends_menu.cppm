@@ -1,4 +1,4 @@
-/* OpenXMB — the Friends column
+/* XMB Phoenix — the Friends column
  *
  * Copyright (C) 2026 Brett
  *
@@ -27,12 +27,12 @@ module;
 #include <unordered_map>
 #include <vector>
 
-export module openxmb.app:friends_menu;
+export module phoenix.app:friends_menu;
 
 import :menu_base;
 import dreamrender;
 import glm;
-import openxmb.friends;
+import phoenix.friends;
 
 namespace app {
     class shell;
@@ -117,7 +117,7 @@ class friend_row : public simple_menu_entry_shared {
          * is a shared_ptr, not an owned texture, precisely so a rebuild reuses the
          * already-loaded GPU texture instead of making a fresh empty one and
          * loading it again — that empty window between the two was the flicker you
-         * saw scrolling (Brett, 2026-08-15).
+         * saw scrolling (2026-08-15).
          */
 
         /*
@@ -178,7 +178,7 @@ class friend_row : public simple_menu_entry_shared {
          * The whole action is handed over, not just "activated", because **△
          * matters as much as ✕ here**: the console's options menu on a Friend is
          * where Message List, Create Message, Compare Trophies, Delete and the
-         * block list live (docs/PS3-XMB-REFERENCE.md §7.7f). One closure, both
+         * block list live (docs/research/PS3-XMB-REFERENCE.md §7.7f). One closure, both
          * buttons.
          *
          * Without one, ✕ and △ are unsupported, which is what every row did
@@ -239,7 +239,7 @@ class friends_menu : public simple_menu {
         /*
          * The avatar for a Friend, from a cache keyed by the picture's path.
          *
-         * This is the whole flicker fix (Brett, 2026-08-15). The column rebuilds
+         * This is the whole flicker fix (2026-08-15). The column rebuilds
          * every time anyone's presence changes — which, with a live account, is
          * every few seconds — and the old code gave each rebuilt row a brand-new
          * empty texture and kicked off an async load from disk, so every avatar

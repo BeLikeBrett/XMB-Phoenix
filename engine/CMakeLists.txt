@@ -24,12 +24,11 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wno-nullability-completeness)
 endif()
 
-option(DREAMS_BUILD_EXAMPLES "Build examples" OFF)
 option(DREAMS_BUILD_WITH_POSIX_THREADS "Build with POSIX threads" OFF)
 option(DREAMS_ALIAS_MODULES "CMake: Alias C++ module libraries" ON)
 option(DREAMS_FIND_PACKAGES "CMake: Find packages (if you disable this, you need to provide them)" ON)
 
-if(DREAMS_BUILD_WITH_POSIX_THREADS AND NOT WIN32)
+if(DREAMS_BUILD_WITH_POSIX_THREADS)
   add_compile_options(-pthread)
 endif()
 
@@ -83,7 +82,3 @@ FetchContent_MakeAvailable(spdlog)
 add_subdirectory(third_party)
 add_subdirectory(shaders)
 add_subdirectory(src)
-
-if(DREAMS_BUILD_EXAMPLES)
-  add_subdirectory(examples)
-endif()

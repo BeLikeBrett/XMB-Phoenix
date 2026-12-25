@@ -11,9 +11,9 @@ set -eu
 
 OUT=$1
 SETTLE=${2:-75}
-RPCS3=/satassd/rpcs3-xmb/rpcs3.AppImage
+RPCS3=${XMB_RIG:-$HOME/rpcs3-xmb}/rpcs3.AppImage
 VSH=$HOME/.config/rpcs3/dev_flash/vsh/module/vsh.self
-LOG=/satassd/rpcs3-xmb/probe-last.log
+LOG=${XMB_RIG:-$HOME/rpcs3-xmb}/probe-last.log
 
 stop_emulator() {
     local pid=$1

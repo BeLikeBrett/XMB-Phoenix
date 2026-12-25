@@ -1,4 +1,4 @@
-/* OpenXMB — data-driven XMB layout
+/* XMB Phoenix — data-driven XMB layout
  *
  * Copyright (C) 2026 Brett
  *
@@ -25,10 +25,10 @@ module;
 
 #include <nlohmann/json.hpp>
 
-module openxmb.layout;
+module phoenix.layout;
 
 import spdlog;
-import openxmb.config;
+import phoenix.config;
 
 namespace layout {
 
@@ -39,26 +39,6 @@ std::filesystem::path env_path(const char* name) {
         return value;
     }
     return {};
-}
-
-std::filesystem::path user_config_directory() {
-#if defined(_WIN32)
-    if(auto path = env_path("LOCALAPPDATA"); !path.empty()) {
-        return path / "OpenXMB";
-    }
-#elif defined(__APPLE__)
-    if(auto path = env_path("HOME"); !path.empty()) {
-        return path / "Library" / "Application Support" / "OpenXMB";
-    }
-#else
-    if(auto path = env_path("XDG_CONFIG_HOME"); !path.empty()) {
-        return path / "openxmb";
-    }
-    if(auto path = env_path("HOME"); !path.empty()) {
-        return path / ".config" / "openxmb";
-    }
-#endif
-    return std::filesystem::current_path();
 }
 
 column_spec column(std::string id, std::string type,
@@ -111,7 +91,7 @@ spec builtin_default() {
         column("game",        "applications", {}, "Game"),
         column("network",     "placeholder"),
         /* The console's own order, observed end to end on firmware 4.93
-         * (docs/PS3-XMB-REFERENCE.md §7.3). There is no TV column — TV is
+         * (docs/research/PS3-XMB-REFERENCE.md §7.3). There is no TV column — TV is
          * conditional and this console does not show it. */
         column("psn",         "psn"),
         column("friends",     "friends"),
@@ -123,12 +103,12 @@ spec builtin_default() {
 std::filesystem::path layout_path() {
     std::error_code ec;
 
-    if(auto path = env_path("OPENXMB_LAYOUT"); !path.empty()) {
+    if(auto path = env_path("PHOENIX_LAYOUT"); !path.empty()) {
         /* An explicit override is honoured even if missing, so a typo surfaces
          * as a warning instead of silently loading a different file. */
         return path;
     }
-    if(auto path = user_config_directory() / "layout.json"; std::filesystem::exists(path, ec)) {
+    if(auto path = ::config::user_config_directory() / "layout.json"; std::filesystem::exists(path, ec)) {
         return path;
     }
     if(auto path = config::CONFIG.asset_directory / "layout.json"; std::filesystem::exists(path, ec)) {

@@ -11,16 +11,16 @@
 #   1. downloads the firmware resource containers and system fonts
 #   2. builds RCOMage (the only tool that reads .rco) and dumps them
 #   3. decodes GIM textures to PNG and VAG sounds to WAV with tools/ps3-assets
-#   4. maps them onto OpenXMB's asset filenames
+#   4. maps them onto XMB Phoenix's asset filenames
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-WORK_DIR=${OPENXMB_PS3_WORK_DIR:-"${TMPDIR:-/tmp}/openxmb-ps3-assets"}
+WORK_DIR=${PHOENIX_PS3_WORK_DIR:-"${TMPDIR:-/tmp}/xmb-phoenix-ps3-assets"}
 OUT_DIR="$ROOT_DIR/assets/ps3"
 
 # Firmware 4.11 resources. The XMB's look barely changed across firmwares, and
 # this tree is a plain checkout rather than a PUP that would need unpacking.
-FW_BASE=${OPENXMB_PS3_FW_BASE:-"https://raw.githubusercontent.com/skrptktty/ps3-firmware-beginners-luck/master/PS3_411/update_files/dev_flash"}
+FW_BASE=${PHOENIX_PS3_FW_BASE:-"https://raw.githubusercontent.com/skrptktty/ps3-firmware-beginners-luck/master/PS3_411/update_files/dev_flash"}
 
 RCOS="system_plugin.rco xmb_ingame.rco xmb_plugin_normal.rco
       friendim_plugin.rco friendml_plugin.rco profile_plugin.rco
@@ -125,7 +125,7 @@ python3 "$ROOT_DIR/tools/ps3-assets/vag2wav.py" \
 # The keyboard's own two sounds live in osk_plugin, not system_plugin: accepting
 # the whole entry and cancelling it. Everything else the OSK plays -- moving
 # between keys, pressing one -- is the crossbar's shared sample
-# (docs/PS3-XMB-REFERENCE.md 7.5).
+# (docs/research/PS3-XMB-REFERENCE.md 7.5).
 if [ -d "$WORK_DIR/dump/osk_plugin" ]; then
     python3 "$ROOT_DIR/tools/ps3-assets/vag2wav.py" \
         "$WORK_DIR/dump/osk_plugin" "$WORK_DIR/sounds" >/dev/null || true
@@ -144,7 +144,7 @@ python3 "$ROOT_DIR/tools/ps3-assets/build-asset-set.py" \
 
 # PlayStation Network. build-asset-set.py has no mapping for it because the
 # column was only confirmed to exist once the crossbar was observed end to end
-# (docs/PS3-XMB-REFERENCE.md §7.3), and unlike every other category it has no
+# (docs/research/PS3-XMB-REFERENCE.md §7.3), and unlike every other category it has no
 # icon_* theme slot, so xmb_ingame.rco's copy is the only art there is.
 if [ -f "$WORK_DIR/icons/tex_psn.png" ]; then
     cp "$WORK_DIR/icons/tex_psn.png" "$OUT_DIR/icons/icon_category_psn.png"
@@ -265,7 +265,7 @@ if [ -d "$_friend_dump" ]; then
     # The Message Box's own icons — the category card, the Received/Sent trays,
     # Create Message, and the per-message read/unread/sent/pin/clip states — all
     # live in explore_category_friend too, and are the real thing rather than the
-    # hand-drawn stand-ins (Brett, 2026-08-16).
+    # hand-drawn stand-ins (2026-08-16).
     python3 "$ROOT_DIR/tools/ps3-assets/gim2png.py" "$_friend_dump" "$WORK_DIR/icons/friend" \
         item_tex_Messages item_tex_InBox item_tex_OutBox item_tex_NewMessage \
         tex_Message_Read tex_Message_Unread tex_Message_Sent \
@@ -309,7 +309,7 @@ fi
 # The on-screen keyboard's own sounds and skin.
 #
 # The sounds are `snd_oskenter` / `snd_oskcancel`; the shell falls back to its
-# generic confirm/cancel pair without them (docs/PS3-XMB-REFERENCE.md 7.5g).
+# generic confirm/cancel pair without them (docs/research/PS3-XMB-REFERENCE.md 7.5g).
 mkdir -p "$OUT_DIR/sounds"
 _osk_snd=0
 for snd in snd_oskenter snd_oskcancel; do
@@ -400,7 +400,7 @@ done
 # pressing X on a Friend. The nine option buttons are the interesting part: they
 # are 90x60 white-on-transparent icons that sit on the `tex_card_button` plate,
 # and which of them appear depends on the Friend's state (Sony's own manual,
-# docs/PS3-XMB-REFERENCE.md S7.7). Copied wholesale rather than by name because
+# docs/research/PS3-XMB-REFERENCE.md S7.7). Copied wholesale rather than by name because
 # the plugin is small and every texture in it belongs to this one screen.
 mkdir -p "$OUT_DIR/prof"
 _prof_tex=0
@@ -413,7 +413,7 @@ done
 
 # Settings rows whose label matches a row in the console's own Settings column
 # take the console's icon for that row, from the table in
-# docs/PS3-XMB-REFERENCE.md §3.3. build-asset-set.py predates that table and
+# docs/research/PS3-XMB-REFERENCE.md §3.3. build-asset-set.py predates that table and
 # guesses by theme instead, which put a bare controller on Accessory Settings
 # where the console uses a wrench beside a peripheral.
 #

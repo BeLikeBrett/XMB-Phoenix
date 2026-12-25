@@ -1,4 +1,4 @@
-/* OpenXMB — the message view screen
+/* XMB Phoenix — the message view screen
  *
  * Copyright (C) 2026 Brett
  *
@@ -25,10 +25,10 @@ module;
 #include <chrono>
 #include <vector>
 
-export module openxmb.app:message_view;
+export module phoenix.app:message_view;
 
 import dreamrender;
-import openxmb.messages;
+import phoenix.messages;
 import :component;
 
 namespace app {
@@ -96,7 +96,7 @@ export class message_view : public component, public action_receiver {
          * (see `editing`) and has no other way to learn the keyboard is gone. A
          * cancel that ran nothing left the card invisible and the shell looking
          * like the bare XMB, with the card still on the overlay stack eating the
-         * next ○ (Brett, 2026-08-20).
+         * next ○ (2026-08-20).
          */
         using edit_fn = std::function<void(std::string title, std::string current,
             std::function<void(std::string)> done,

@@ -420,7 +420,7 @@ console reads *"DC Universe Online"* — the title. Elsewhere it reads
 on the focused card stays **empty** rather than being filled with a substitute —
 an invented number there would read as real. The slot is kept in the layout
 because something may earn it later (Discord has no trophy analogue, but a
-mutual-server count, a friendship age or an OpenXMB-local playtime figure could
+mutual-server count, a friendship age or an XMB Phoenix-local playtime figure could
 all sit there). **Leave the space; do not fill it.**
 
 ### 1.4c Cross-checked against Sony's own manual — 2026-08-15
@@ -542,7 +542,7 @@ into two lists by author, which is doable but is a real transformation rather
 than a rename. **Decide this before building the message box**, and record which
 way it went.
 
-**Protect has no Discord equivalent** and would be OpenXMB-local state — the
+**Protect has no Discord equivalent** and would be XMB Phoenix-local state — the
 same shape as the last-seen store (§2.5), and it should live beside it rather
 than in a cache. The 50 cap can come with it or not; it is Sony's storage
 limit, not a design rule.
@@ -719,8 +719,8 @@ never sees a Discord object. Three reasons this matters more than usual here:
    game → the **Game** indicator with the title in the subtitle, exactly where
    the PS3 puts `msg_game_title`. The seam still holds: the shell's vocabulary is
    its own and no Discord word crosses the socket.
-3. The sort rule is a **presentation** rule and belongs on the OpenXMB side, not
-   the provider. **This fork diverges from §1.2 (Brett, 2026-08-15):** the
+3. The sort rule is a **presentation** rule and belongs on the XMB Phoenix side, not
+   the provider. **This fork diverges from §1.2 (2026-08-15):** the
    console groups the online Friends by state and orders the offline ones
    most-recent-first; this fork sorts *everyone alphabetically by name with the
    offline Friends pinned to the bottom*, and nothing else. The *"Last Sign-In: …
@@ -730,10 +730,10 @@ never sees a Discord object. Three reasons this matters more than usual here:
 
 ## 2.3a The Discord client is a separate process
 
-OpenXMB is **C++23**; `discord.py-self` is **Python**. Do not embed a Python
+XMB Phoenix is **C++23**; `discord.py-self` is **Python**. Do not embed a Python
 runtime in the shell. Run the Discord client as its **own process** and talk to
 it over a Unix socket with newline-delimited JSON — the same shape as the
-control socket `PLAN.md` S5 already specifies for `openxmb-ctl`.
+control socket `docs/research/PLAN.md` S5 already specifies for `xmb-phoenix-ctl`.
 
 This is not a workaround, it is the right shape for three reasons:
 
@@ -816,7 +816,7 @@ goal point the same way, which is a rare piece of luck.
 ## 2.5 Last-seen tracking — ours, for friends only
 
 **Decision, Brett, 2026-08-15.** Discord exposes no last-seen for offline users,
-so OpenXMB keeps its own record. **Friends only. Not guild members, not server
+so XMB Phoenix keeps its own record. **Friends only. Not guild members, not server
 activity, not anyone who is not on the friends list.**
 
 ### Why this is cheap and safe
@@ -829,8 +829,8 @@ call.
 
 ### Where it lives — and why not the cache
 
-`~/.local/share/openxmb/friends-lastseen.json`, **not** `~/.cache/openxmb/`.
-The game library index at `~/.cache/openxmb/library.json` (`PLAN.md` S2) is a
+`~/.local/share/xmb-phoenix/friends-lastseen.json`, **not** `~/.cache/xmb-phoenix/`.
+The game library index at `~/.cache/xmb-phoenix/library.json` (`docs/research/PLAN.md` S2) is a
 cache because it can be rebuilt by rescanning. **This cannot be regenerated** —
 if it is deleted, the history is gone for good, because Discord will not tell us
 again. Data that cannot be re-derived does not belong under `.cache`, where
@@ -854,7 +854,7 @@ the shell runs.
 
 ### The gap the shell cannot see, and why it mostly does not matter
 
-If a friend goes offline while OpenXMB is not running, the recorded time is when
+If a friend goes offline while XMB Phoenix is not running, the recorded time is when
 they were *last observed*, which can be earlier than when they actually left. So
 the caption is a lower bound, not a measurement.
 
@@ -867,7 +867,7 @@ compute or display anything finer, because we do not have data that fine.
 ## 2.6 Open questions
 
 1. ~~**Offline "last seen" has no Discord equivalent.**~~ **Decided, Brett,
-   2026-08-15: OpenXMB records last-seen itself — for friends only.** See §2.5.
+   2026-08-15: XMB Phoenix records last-seen itself — for friends only.** See §2.5.
 2. **Which numeric PS3 status maps to which `tex_indi_*`** is unconfirmed
    (§1.3).
 3. **Notification toast geometry and timing** are unmeasured (§1.8).

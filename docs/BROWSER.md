@@ -2,7 +2,7 @@
 
 A web page over the whole screen with the console's own bar, menu, pointer and
 window list over it. The page is Chromium (CEF, off-screen) in a process of its
-own, `openxmb-browser` (`src/browser/`), so a page that crashes does not take the
+own, `xmb-phoenix-browser` (`src/browser/`), so a page that crashes does not take the
 shell along and nothing runs while nobody browses. The shell's side is
 `src/app/components/browser_view.*`.
 
@@ -28,7 +28,7 @@ default browser.
 A real keyboard and mouse work as well (Ctrl+L, Ctrl+T, Ctrl+W, Ctrl+Tab, F5,
 Alt+arrows).
 
-**Kept in** `~/.local/share/openxmb/browser`, readable only by its owner: sign-ins,
+**Kept in** `~/.local/share/xmb-phoenix/browser`, readable only by its owner: sign-ins,
 bookmarks, history, home page. Downloads go to the desktop's download folder.
 
 **Not there:** uploading a file from a page. The browser keeps running if the
@@ -36,4 +36,4 @@ overlay is closed over a game.
 
 **Inferred:** where the menu sits on the screen.
 
-Test: `scripts/browser-test.py`.
+Test: `tests/browser-test.py`.

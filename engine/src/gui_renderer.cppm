@@ -70,7 +70,7 @@ export class gui_renderer {
              * say) would get NO clipping and any "clip one band of a shape" trick
              * would draw the whole shape instead. That is what filled the avatar
              * frames into solid boxes over the picture at the top of the Friends
-             * column (Brett, 2026-08-16). Clamp both corners into range and the band
+             * column (2026-08-16). Clamp both corners into range and the band
              * simply shrinks to the visible part.
              */
             const float fw = static_cast<float>(frame_size.width);

@@ -28,13 +28,13 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.app:choice_overlay;
+export module phoenix.app:choice_overlay;
 
 import dreamrender;
 import sdl2;
 import vulkan_hpp;
 import vma;
-import openxmb.utils;
+import phoenix.utils;
 import :component;
 import glm;
 

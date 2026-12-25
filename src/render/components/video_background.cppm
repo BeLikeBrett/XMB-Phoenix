@@ -3,8 +3,8 @@
  *
  * Draws the background from a video file instead of a shader. The procedural
  * wave never matched the console, so the console's own background was recorded
- * off RPCS3 as video and is played back here. See docs/RESEARCH.md §9 and
- * /satassd/rpcs3-xmb/wave/README.md for how the capture was made.
+ * off RPCS3 as video and is played back here. See docs/research/RESEARCH.md §9 and
+ * rpcs3-xmb/wave/README.md for how the capture was made.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -53,7 +53,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-export module openxmb.render:video_background;
+export module phoenix.render:video_background;
 
 import dreamrender;
 import glm;
@@ -140,7 +140,7 @@ export class video_background {
         pipelineLayout = device.createPipelineLayoutUnique(
             vk::PipelineLayoutCreateInfo({}, descriptorSetLayout.get(), range));
 
-        auto vert = shaders::original_bg::vert(device); // shared fullscreen triangle
+        auto vert = shaders::fullscreen::vert(device); // shared fullscreen triangle
         auto frag = shaders::video_bg::frag(device);
         std::array<vk::PipelineShaderStageCreateInfo, 2> stages{
             vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eVertex, vert.get(), "main"),
@@ -617,7 +617,7 @@ export class video_background {
      * is deliberate: the capture carries no colour tags, and swscale's default
      * is the exact inverse of what wf-recorder used to encode it, so a frame on
      * screen matches one pulled from the file with ffmpeg. Verified identical,
-     * every pixel, in docs/RESEARCH.md §9. */
+     * every pixel, in docs/research/RESEARCH.md §9. */
     bool open_converter() {
         // The frame's own: a card's come back in another layout than the file's.
         auto src_format = static_cast<AVPixelFormat>(frame->format);
@@ -779,7 +779,7 @@ export class video_background {
     AVFrame* hw_frame = nullptr;
     AVBufferRef* hw_device = nullptr;
     /* Decoding on the graphics card, until it turns out that it cannot. */
-    bool use_hardware = std::getenv("OPENXMB_VIDEO_SOFTWARE") == nullptr;
+    bool use_hardware = std::getenv("PHOENIX_VIDEO_SOFTWARE") == nullptr;
     SwsContext* sws_ctx = nullptr;
     SwsContext* split_ctx = nullptr;
     int video_stream_index = -1;

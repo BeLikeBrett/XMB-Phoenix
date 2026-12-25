@@ -621,12 +621,8 @@ export class font_renderer {
                     float cx = 0; float cy = 0; std::mbstate_t mb{};
                     for(int i=0; i<static_cast<int>(text.size());) {
                         char32_t c{};
-#if __linux__
                         int j = std::mbrtoc32(&c, text.data()+i, text.size()-i, &mb);
                         if(j < 0) { spdlog::error("Failed to convert character at {}", i); break; } else { i += j; }
-#else
-                        c = static_cast<char32_t>(text[i]); i++;
-#endif
                         if(c == '\n') { cy += 1; cx = 0; continue; }
                         if(!glyphs.contains(c)) c = '?';
                         const GlyphMetrics& g = glyphs.at(c);

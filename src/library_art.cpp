@@ -1,4 +1,4 @@
-/* OpenXMB — game tiles and backdrops
+/* XMB Phoenix — game tiles and backdrops
  *
  * Copyright (C) 2026 Brett
  *
@@ -42,7 +42,7 @@ module;
 
 #include <sys/wait.h>
 
-module openxmb.library;
+module phoenix.library;
 
 import sdl2;
 import spdlog;
@@ -454,7 +454,7 @@ void prepare_art(std::vector<game>& games, const std::vector<game>& previous) {
 }
 
 bool fetch_backdrops(std::vector<game>& games, const std::atomic<bool>& stop) {
-    if(const char* off = std::getenv("OPENXMB_NO_ART_DOWNLOAD"); off && *off && std::string_view{off} != "0") {
+    if(const char* off = std::getenv("PHOENIX_NO_ART_DOWNLOAD"); off && *off && std::string_view{off} != "0") {
         return false;
     }
     bool changed = false;

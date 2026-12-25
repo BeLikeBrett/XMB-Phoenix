@@ -88,14 +88,14 @@ struct surface_geometry {
  * The seam between the renderer and the thing it draws into.
  *
  * dreamrender historically talked to SDL directly for its window, its Vulkan
- * instance extensions and its VkSurfaceKHR. OpenXMB needs to render into a
+ * instance extensions and its VkSurfaceKHR. XMB Phoenix needs to render into a
  * wlr-layer-shell surface instead, which SDL cannot create, so those five
  * touch points live behind this interface. `sdl_surface_provider` is the
  * default and behaves exactly as the old inline code did.
  *
  * Input is *not* part of this seam. SDL keeps pumping keyboard and controller
  * events; a layer-shell overlay takes its input from evdev instead (see
- * OpenXMB PLAN.md §2), so there is nothing to abstract here yet.
+ * XMB Phoenix docs/research/PLAN.md §2), so there is nothing to abstract here yet.
  */
 constexpr std::uint32_t sdl_fullscreen_flag(fullscreen_mode mode) {
     switch(mode) {

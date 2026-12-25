@@ -40,19 +40,19 @@ module;
 #include <sys/wait.h>
 #include <unistd.h>
 
-export module openxmb.app:image_viewer;
+export module phoenix.app:image_viewer;
 
 import dreamrender;
 import glm;
 import spdlog;
 import vulkan_hpp;
 import i18n;
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import :component;
 import :programs;
 import :message_overlay;
-import openxmb.app;
+import phoenix.app;
 
 namespace programs {
 

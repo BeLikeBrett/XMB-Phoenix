@@ -1,4 +1,4 @@
-/* OpenXMB — the Friends provider seam
+/* XMB Phoenix — the Friends provider seam
  *
  * Copyright (C) 2026 Brett
  *
@@ -27,7 +27,7 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.friends;
+export module phoenix.friends;
 
 export namespace friends {
 
@@ -40,7 +40,7 @@ enum class friend_status {
     online,
     not_available,
     /*
-     * **Do Not Disturb — ours, not the console's** (Brett, 2026-08-20).
+     * **Do Not Disturb — ours, not the console's** (2026-08-20).
      *
      * No PS3 firmware string exists for it: `explore_category_friend` and
      * `profile_plugin` carry `msg_online` and `msg_afk` and nothing else, so this
@@ -239,7 +239,7 @@ class stub_provider : public provider {
 /*
  * The Friends the sidecar has.
  *
- * OpenXMB is C++23 and the only library that can read a Discord friends list is
+ * XMB Phoenix is C++23 and the only library that can read a Discord friends list is
  * Python, so the account lives in its own process and this talks to it over a
  * Unix socket with newline-delimited JSON (docs/FRIENDS.md §2.3a). What arrives
  * is already in the vocabulary above — the sidecar maps Discord's status set
@@ -326,7 +326,7 @@ void set_provider(std::unique_ptr<provider> p);
  *   every reachable Friend first, in alphabetical order by display name;
  *   offline Friends last, also alphabetical.
  *
- * A deliberate divergence from the console's §1.2 rule (Brett, 2026-08-15): the
+ * A deliberate divergence from the console's §1.2 rule (2026-08-15): the
  * console sub-groups the online Friends by presence state and orders the offline
  * ones most-recently-seen first, where this draws a single line — reachable or
  * not — and sorts by name on either side of it. See the implementation.

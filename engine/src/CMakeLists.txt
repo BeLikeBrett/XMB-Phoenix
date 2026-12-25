@@ -1,26 +1,17 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Native Wayland surface backend (wlr-layer-shell). Linux only, and only if the
-# client library, the scanner and wayland-protocols are all present. Everything
-# else about dreamrender still builds when they are not.
-set(DREAMRENDER_HAVE_WAYLAND OFF)
-if(UNIX AND NOT APPLE)
-  find_package(PkgConfig QUIET)
-  if(PKG_CONFIG_FOUND)
-    pkg_check_modules(PC_WAYLAND_CLIENT QUIET wayland-client)
-    pkg_get_variable(WAYLAND_SCANNER_FROM_PC wayland-scanner wayland_scanner)
-    pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
-    find_program(WAYLAND_SCANNER_EXECUTABLE
-      NAMES ${WAYLAND_SCANNER_FROM_PC} wayland-scanner)
-    if(PC_WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER_EXECUTABLE AND WAYLAND_PROTOCOLS_DIR)
-      set(DREAMRENDER_HAVE_WAYLAND ON)
-    endif()
-  endif()
-  if(NOT DREAMRENDER_HAVE_WAYLAND)
-    message(STATUS "dreamrender: wayland-client/wayland-scanner/wayland-protocols not all found — native Wayland backend disabled")
-  endif()
+# Native Wayland surface backend: the overlay over a running game is a
+# wlr-layer-shell surface, which SDL cannot make.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PC_WAYLAND_CLIENT REQUIRED wayland-client)
+pkg_get_variable(WAYLAND_SCANNER_FROM_PC wayland-scanner wayland_scanner)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+find_program(WAYLAND_SCANNER_EXECUTABLE NAMES ${WAYLAND_SCANNER_FROM_PC} wayland-scanner REQUIRED)
+if(NOT WAYLAND_PROTOCOLS_DIR)
+  message(FATAL_ERROR "wayland-protocols is needed to build the overlay.")
 endif()
+set(DREAMRENDER_HAVE_WAYLAND ON)
 
 set(SOURCES
   implementations.cpp

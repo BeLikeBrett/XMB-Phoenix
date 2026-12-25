@@ -2,7 +2,7 @@
 """Extract the PS3 on-screen keyboard's key layouts from the firmware plugins.
 
 The keycaps are not in any RCO resource — the key art is blank and the object
-tree has no keycap object (docs/PS3-XMB-REFERENCE.md 7.5). They are plain
+tree has no keycap object (docs/research/PS3-XMB-REFERENCE.md 7.5). They are plain
 null-terminated UTF-16BE string tables inside the decrypted plugin binaries,
 one string per keyboard row, on a 24-byte stride.
 

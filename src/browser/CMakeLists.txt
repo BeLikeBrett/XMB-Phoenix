@@ -7,11 +7,11 @@ if(NOT CEF_FOUND)
   return()
 endif()
 target_compile_options(libcef_dll_wrapper PRIVATE -w)
-add_executable(openxmb-browser helper.cpp)
-target_link_libraries(openxmb-browser PRIVATE ${CEF_LIBRARIES} nlohmann_json::nlohmann_json)
-target_compile_features(openxmb-browser PRIVATE cxx_std_23)
-set_target_properties(openxmb-browser libcef_dll_wrapper PROPERTIES CXX_SCAN_FOR_MODULES OFF)
-set_target_properties(openxmb-browser PROPERTIES
+add_executable(xmb-phoenix-browser helper.cpp)
+target_link_libraries(xmb-phoenix-browser PRIVATE ${CEF_LIBRARIES} nlohmann_json::nlohmann_json)
+target_compile_features(xmb-phoenix-browser PRIVATE cxx_std_23)
+set_target_properties(xmb-phoenix-browser libcef_dll_wrapper PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+set_target_properties(xmb-phoenix-browser PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   BUILD_RPATH /usr/lib/cef INSTALL_RPATH /usr/lib/cef)
-install(TARGETS openxmb-browser RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS xmb-phoenix-browser RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

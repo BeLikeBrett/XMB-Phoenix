@@ -29,10 +29,10 @@ module;
 #include <utility>
 #include <variant>
 
-export module openxmb.app:component;
+export module phoenix.app:component;
 
 import dreamrender;
-import openxmb.utils;
+import phoenix.utils;
 import vulkan_hpp;
 
 namespace app {
@@ -216,7 +216,7 @@ export class component {
          * The on-screen keyboard is the case that needs it: on the console,
          * holding a key types it repeatedly and holding Backspace deletes
          * repeatedly, both at the same 300 ms / 50 ms the crossbar uses
-         * (docs/CLOCK-AND-REPEAT.md §8).
+         * (docs/research/CLOCK-AND-REPEAT.md §8).
          */
         [[nodiscard]] virtual bool repeats(action /*a*/) const { return false; }
         /*

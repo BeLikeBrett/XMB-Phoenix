@@ -1,4 +1,4 @@
-/* OpenXMB — the web browser process
+/* XMB Phoenix — the web browser process
  *
  * Copyright (C) 2026 Brett
  *
@@ -375,7 +375,7 @@ public:
         CefRefPtr<CefBeforeDownloadCallback> callback) override
     {
         namespace fs = std::filesystem;
-        const char* where = std::getenv("OPENXMB_DOWNLOADS");
+        const char* where = std::getenv("PHOENIX_DOWNLOADS");
         const fs::path dir = where ? where : ".";
         auto name = fs::path(suggested.ToString()).filename().string();
         while(name.starts_with('.')) {
@@ -852,7 +852,7 @@ public:
         }
         line->AppendSwitch("no-first-run");
         line->AppendSwitch("disable-background-mode");
-        const char* flags = std::getenv("OPENXMB_BROWSER_MUTE");
+        const char* flags = std::getenv("PHOENIX_BROWSER_MUTE");
         if(flags) {
             line->AppendSwitch("mute-audio");
         }
@@ -896,7 +896,7 @@ __attribute__((no_stack_protector)) int main(int argc, char** argv) {
 
     struct stat info{};
     if(::fstat(memory_fd, &info) != 0 || info.st_size < static_cast<off_t>(ipc::header_bytes)) {
-        std::fputs("openxmb-browser is started by the shell and does nothing by itself.\n", stderr);
+        std::fputs("xmb-phoenix-browser is started by the shell and does nothing by itself.\n", stderr);
         return 2;
     }
     void* memory = ::mmap(nullptr, static_cast<std::size_t>(info.st_size), PROT_READ | PROT_WRITE, MAP_SHARED, memory_fd, 0);
@@ -904,7 +904,7 @@ __attribute__((no_stack_protector)) int main(int argc, char** argv) {
     if(memory == MAP_FAILED || head->magic != ipc::magic
         || static_cast<std::size_t>(info.st_size) < ipc::total_bytes(head->width, head->height))
     {
-        std::fputs("openxmb-browser: that is not the shell's memory\n", stderr);
+        std::fputs("xmb-phoenix-browser: that is not the shell's memory\n", stderr);
         return 2;
     }
     /* Not for the pages' processes. */
@@ -917,7 +917,7 @@ __attribute__((no_stack_protector)) int main(int argc, char** argv) {
     settings.log_severity = LOGSEVERITY_ERROR;
     CefString(&settings.resources_dir_path) = "/usr/lib/cef";
     CefString(&settings.locales_dir_path) = "/usr/lib/cef/locales";
-    if(const char* data = std::getenv("OPENXMB_BROWSER_DATA")) {
+    if(const char* data = std::getenv("PHOENIX_BROWSER_DATA")) {
         CefString(&settings.root_cache_path) = data;
         CefString(&settings.cache_path) = std::string(data) + "/profile";
     }

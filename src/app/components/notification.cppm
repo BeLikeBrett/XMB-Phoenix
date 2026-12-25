@@ -1,4 +1,4 @@
-/* OpenXMB — the notification toasts
+/* XMB Phoenix — the notification toasts
  *
  * Copyright (C) 2026 Brett
  *
@@ -26,7 +26,7 @@ module;
 #include <string_view>
 #include <vector>
 
-export module openxmb.app:notification;
+export module phoenix.app:notification;
 
 import dreamrender;
 import glm;

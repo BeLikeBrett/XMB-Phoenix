@@ -9,27 +9,21 @@
     {
       "name": "default",
       "displayName": "Release",
-      "description": "Release build against the local AuroreEngine fork. Linux only; see PLAN.md. Pinned to clang 22: clang 23.1.7 crashes on the engine's phase module.",
+      "description": "What to install and run. Pinned to clang 22: clang 23.1.7 crashes on the engine's phase module.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/default",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_C_COMPILER": "/usr/lib/llvm22/bin/clang",
         "CMAKE_CXX_COMPILER": "/usr/lib/llvm22/bin/clang++",
-        "DREAMRENDER_LOCAL": "$env{HOME}/Projects/AuroreEngine",
-        "ENABLE_BROWSER": "ON",
-        "ENABLE_VIDEO_PLAYER": "ON",
-        "ENABLE_DISC_MEDIA": "OFF",
-        "ENABLE_LIBRETRO": "OFF",
-        "INTERFACE_FX_DEBUG": "OFF",
         "CLANG_SCAN_DEPS_EXECUTABLE": "/usr/lib/llvm22/bin/clang-scan-deps",
         "CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS": "/usr/lib/llvm22/bin/clang-scan-deps"
       }
     },
     {
       "name": "dev",
-      "displayName": "Developer Debug",
-      "description": "Debug build with compile commands for editor tooling.",
+      "displayName": "Developer",
+      "description": "Debug build with compile commands for the editor.",
       "inherits": "default",
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
@@ -38,20 +32,9 @@
       }
     },
     {
-      "name": "ci",
-      "displayName": "CI Release",
-      "description": "Release configuration used by scripts/headless-smoke.sh.",
-      "inherits": "default",
-      "binaryDir": "${sourceDir}/build/ci",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      }
-    },
-    {
       "name": "asan",
       "displayName": "Memory checks",
-      "description": "Finds memory faults and undefined behaviour while the regression scripts run: OPENXMB_BUILD_DIR=build/asan scripts/<test>.",
+      "description": "Finds memory faults while the tests run: PHOENIX_BUILD_DIR=build/asan tests/<test>.",
       "inherits": "default",
       "binaryDir": "${sourceDir}/build/asan",
       "cacheVariables": {
@@ -71,10 +54,6 @@
     {
       "name": "dev",
       "configurePreset": "dev"
-    },
-    {
-      "name": "ci",
-      "configurePreset": "ci"
     },
     {
       "name": "asan",

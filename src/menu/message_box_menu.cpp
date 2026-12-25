@@ -1,4 +1,4 @@
-/* OpenXMB — the Message Box column
+/* XMB Phoenix — the Message Box column
  *
  * Copyright (C) 2026 Brett
  *
@@ -26,13 +26,13 @@ module;
 #include <system_error>
 #include <vector>
 
-module openxmb.app;
+module phoenix.app;
 
 import spdlog;
 import dreamrender;
-import openxmb.config;
-import openxmb.friends;
-import openxmb.messages;
+import phoenix.config;
+import phoenix.friends;
+import phoenix.messages;
 import :menu_base;
 import :menu_utils;
 import :message_box_menu;
@@ -115,7 +115,7 @@ app::message_view::send_fn compose_sender(app::shell* shell, std::string context
         /*
          * The console carries a subject; Discord does not, so a non-empty one
          * rides as its own **first line**, `Subject: X`, with the message under
-         * it (Brett, 2026-08-20):
+         * it (2026-08-20):
          *
          *     Subject: dinner plans
          *     are we still on for 8?
@@ -248,7 +248,7 @@ void message_box_menu::tick() {
 std::unique_ptr<menu_entry> message_box_menu::message_row(const ::messages::message_info& m) {
     std::string title = m.correspondent_name;
     /*
-     * The row's second line is the **date it was sent** (Brett, 2026-08-16), an
+     * The row's second line is the **date it was sent** (2026-08-16), an
      * absolute "M/D/YYYY h:mm AM". A subject rides in front of it only when the
      * message actually has one — DMs do not, unless the sender used the
      * `subject -` convention the sidecar parses, so this is usually just the date.
@@ -280,7 +280,7 @@ std::unique_ptr<menu_entry> message_box_menu::message_row(const ::messages::mess
              *
              * The OSK's title is the person you are replying to, which is what
              * the console does — it titles the keyboard by its context rather
-             * than calling it "Keyboard" (docs/PS3-XMB-REFERENCE.md §7.5c).
+             * than calling it "Keyboard" (docs/research/PS3-XMB-REFERENCE.md §7.5c).
              *
              * **This sends.** `messages::provider::send` puts a `send_message`
              * line on the sidecar's socket and the sidecar writes it to

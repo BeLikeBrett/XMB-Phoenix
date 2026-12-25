@@ -1,4 +1,4 @@
-/* OpenXMB — game session supervisor
+/* XMB Phoenix — game session supervisor
  *
  * Copyright (C) 2026 Brett
  *
@@ -24,9 +24,9 @@ module;
 #include <string>
 #include <vector>
 
-export module openxmb.session;
+export module phoenix.session;
 
-import openxmb.library;
+import phoenix.library;
 
 export namespace session {
 

@@ -5,13 +5,8 @@
  */
 module;
 
-#if defined(__unix__) || defined(__APPLE__)
 #include <termios.h>
 #include <unistd.h> // For STDIN_FILENO
-#endif
-#if defined(_WIN32) && !defined(STDIN_FILENO)
-#define STDIN_FILENO 0
-#endif
 
 #include <algorithm>
 #include <array>
@@ -179,29 +174,12 @@ static std::filesystem::path env_path(const char* name) {
 }
 
 static std::filesystem::path get_cache_dir() {
-#if defined(_WIN32)
-    if(auto path = env_path("LOCALAPPDATA"); !path.empty()) {
-        return path / "DreamRender" / "Cache";
-    }
-    if(auto path = env_path("APPDATA"); !path.empty()) {
-        return path / "DreamRender" / "Cache";
-    }
-#elif defined(__APPLE__)
-    if(auto path = env_path("HOME"); !path.empty()) {
-        return path / "Library" / "Caches" / "dreamrender";
-    }
-#elif defined(__linux__)
     if(auto path = env_path("XDG_CACHE_HOME"); !path.empty()) {
         return path / "dreamrender";
     }
     if(auto path = env_path("HOME"); !path.empty()) {
         return path / ".cache" / "dreamrender";
     }
-#else
-    if(auto path = env_path("HOME"); !path.empty()) {
-        return path / ".cache" / "dreamrender";
-    }
-#endif
     return std::filesystem::temp_directory_path() / "dreamrender";
 }
 
@@ -277,7 +255,7 @@ export class window
          * Replaces the surface backend. Must be called before init().
          *
          * Defaults to sdl_surface_provider, which is an ordinary SDL window.
-         * OpenXMB substitutes a wlr-layer-shell provider so the shell can draw
+         * XMB Phoenix substitutes a wlr-layer-shell provider so the shell can draw
          * itself over a running game.
          */
         /* Switch fullscreen mode on a window that is already up. Returns false
@@ -355,12 +333,10 @@ export class window
                     //spdlog::set_default_logger(spdlog::stderr_color_st("temp")); does not work :(
                     spdlog::set_default_logger(spdlog::stderr_color_st("stderr"));
 
-#if __linux__
                     struct termios term{};
                     tcgetattr(STDIN_FILENO, &term);
                     term.c_lflag &= ~ICANON & ~ECHO;
                     tcsetattr(STDIN_FILENO, TCSANOW, &term);
-#endif
 
                     static std::vector<char> buffer(32*1024*1024); // 32 MiB buffer, so it is smooth
                     std::setvbuf(stdout, buffer.data(), _IOFBF, buffer.size());
@@ -1122,7 +1098,7 @@ export class window
             VULKAN_HPP_DEFAULT_DISPATCHER.init(vkGetInstanceProcAddr);
             spdlog::debug("Initialized Vulkan dispatch loader");
 
-            bool validationEnabled = env_truthy("DREAMRENDER_VULKAN_VALIDATION") || env_truthy("OPENXMB_VULKAN_VALIDATION");
+            bool validationEnabled = env_truthy("DREAMRENDER_VULKAN_VALIDATION") || env_truthy("PHOENIX_VULKAN_VALIDATION");
 #if !defined(NDEBUG) && __linux__
             validationEnabled = true;
 #endif
@@ -1148,10 +1124,6 @@ export class window
                 std::ranges::copy(surface_source->instance_extensions(), std::back_inserter(extensions));
             }
 
-            #if defined(__APPLE__)
-            // Enable portability enumeration for MoltenVK
-            extensions.push_back(vk::KHRPortabilityEnumerationExtensionName);
-            #endif
 
             spdlog::debug("Using extensions: {}", fmt::join(extensions, ", "));
 
@@ -1165,9 +1137,6 @@ export class window
                 .setPApplicationInfo(&app)
                 .setPEnabledLayerNames(layers)
                 .setPEnabledExtensionNames(extensions)
-                #if defined(__APPLE__)
-                .setFlags(vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR)
-                #endif
                 ;
             instance = vk::createInstanceUnique(inst_info);
             VULKAN_HPP_DEFAULT_DISPATCHER.init(*instance);
@@ -1358,9 +1327,6 @@ export class window
             if(!config.headless && !config.workaround_no_swapchain) {
                 deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
             }
-            #if defined(__APPLE__)
-            deviceExtensions.push_back("VK_KHR_portability_subset");
-            #endif
             vk::DeviceCreateInfo device_info = vk::DeviceCreateInfo()
                 .setQueueCreateInfos(queueInfos)
                 .setPEnabledLayerNames(layers)

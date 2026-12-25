@@ -20,27 +20,21 @@ module;
 
 #include <cstdint>
 
-export module openxmb.constants;
+export module phoenix.constants;
 
 export namespace constants
 {
-    constexpr auto displayname = "XMB Shell";
-    constexpr auto name = "shell";
+    constexpr auto displayname = "XMB Phoenix";
+    constexpr auto name = "xmb-phoenix";
 
     constexpr uint32_t version = 1;
 
-#if defined(_WIN32)
-    constexpr auto asset_directory = "./shell/";
-    constexpr auto locale_directory = "./locale/";
-    constexpr auto fallback_font = "./shell/Play-Regular.ttf";
-#else
-    constexpr auto asset_directory = "../share/shell/";
+    constexpr auto asset_directory = "../share/xmb-phoenix/";
     constexpr auto locale_directory = "../share/locale/";
-    constexpr auto fallback_font = "../share/shell/Play-Regular.ttf";
-#endif
+    constexpr auto fallback_font = "../share/xmb-phoenix/Play-Regular.ttf";
 
     /* The console's own clock reads "15/8 4:35 AM" -- day/month, 12-hour, with
-     * the meridiem (Brett's capture, 2026-08-15). */
+     * the meridiem (the author's capture, 2026-08-15). */
     constexpr auto fallback_datetime_format = "%d/%m %I:%M %p";
     constexpr auto pipeline_cache_file = "pipeline_cache.bin";
 }

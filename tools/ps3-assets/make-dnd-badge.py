@@ -5,7 +5,7 @@
 status strings in `explore_category_friend` and `profile_plugin` are `msg_online`
 and `msg_afk`, and there is no `tex_indi_*` for a third one. Discord has the
 state, the Friends column is backed by Discord, and folding DND into Not
-Available threw away a distinction the account really makes — so OpenXMB adds it
+Available threw away a distinction the account really makes — so XMB Phoenix adds it
 as a **deliberate divergence** (docs/FRIENDS.md §1.4c, docs/DISCORD-CLIENT.md §5).
 
 Because it cannot be extracted, it is generated, and this file is the recipe —
@@ -16,7 +16,7 @@ and nothing has to be committed.
 ## How it is drawn, and why it is not a guess
 
 The console's three status badges — `indi_online`, `indi_not_available` and
-`indi_offline` — were measured (UI-REPLICATION.md's rule: measure, do not
+`indi_offline` — were measured (docs/research/UI-REPLICATION.md's rule: measure, do not
 eyeball). They are **the same disc three times**:
 
     canvas          28 x 28

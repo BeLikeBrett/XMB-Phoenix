@@ -36,27 +36,24 @@ module;
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
-export module openxmb.config;
+export module phoenix.config;
 
 import vulkan_hpp;
-import openxmb.constants;
+import phoenix.constants;
 
 export namespace config
 {
+    /* ~/.config/xmb-phoenix, or wherever XDG_CONFIG_HOME says. */
+    std::filesystem::path user_config_directory();
+
     class config
     {
         public:
             config();
 
             enum class background_type {
-                original, wave, color, image,
+                wave, color, image,
                 /* The PS3's own background: per-month gradient plus the spline
                  * wave. See src/render/ps3_spline.cppm. */
                 spline,
@@ -65,28 +62,15 @@ export namespace config
                 video
             };
 
-#if __linux__
             std::filesystem::path exe_directory = std::filesystem::canonical("/proc/self/exe").parent_path();
-#elif _WIN32
-            std::filesystem::path exe_directory = [](){
-                std::array<char, 32768> buffer{};
-                const auto length = GetModuleFileNameA(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-                if (length == 0 || length >= buffer.size()) {
-                    return std::filesystem::current_path();
-                }
-                return std::filesystem::path(buffer.data()).parent_path();
-            }();
-#else
-            std::filesystem::path exe_directory = std::filesystem::current_path(); // best guess for other platforms
-#endif
             std::filesystem::path asset_directory = [this](){
-                if(auto v = std::getenv("XMB_ASSET_DIR"); v != nullptr) {
+                if(auto v = std::getenv("PHOENIX_ASSET_DIR"); v != nullptr) {
                     return std::filesystem::path(v);
                 }
                 return exe_directory / std::string(constants::asset_directory);
             }();
             std::filesystem::path locale_directory = [this](){
-                if(auto v = std::getenv("XMB_LOCALE_DIR"); v != nullptr) {
+                if(auto v = std::getenv("PHOENIX_LOCALE_DIR"); v != nullptr) {
                     return std::filesystem::path(v);
                 }
                 // Prefer build-tree locales (CMake symlinks) when running from build dir
@@ -107,7 +91,7 @@ export namespace config
             /* The *ambient* background blur, the one the user chooses. It is
              * deliberately not the whole story: opening a settings submenu
              * blurs regardless, and turning this off must never take that away
-             * (Brett, 2026-08-15). See main_menu::render. */
+             * (2026-08-15). See main_menu::render. */
             bool backgroundBlur = false;
             /* "borderless" (SDL's FULLSCREEN_DESKTOP) is what this shell has
              * always done when told to go fullscreen; "on" is real
@@ -118,7 +102,7 @@ export namespace config
             bool ingameMode = false;
             bool showFPS    = false;
             bool showMemory = false;
-            /* On by default (Brett, 2026-08-15). It is what gives the flat
+            /* On by default (2026-08-15). It is what gives the flat
              * icon art its moulded, lit look -- see image_renderer.glass.frag.
              * It was off because the effect used to be a radial blur that made
              * icons worse, and because the glass path aliased its descriptors
@@ -138,7 +122,7 @@ export namespace config
              * screen fractions. The captures are a crop of the console's frame
              * rather than a whole one, so stretching them over the screen
              * magnifies the wave; this puts the crop back where it came from.
-             * {0,0,1,1} fills the screen. See docs/RESEARCH.md §9. */
+             * {0,0,1,1} fills the screen. See docs/research/RESEARCH.md §9. */
             glm::vec4               backgroundVideoRect{0.0f, 0.0f, 1.0f, 1.0f};
             /* Contrast-adaptive sharpening applied to the recording at draw
              * time, 0 (off) to 1. The shell shows the file's pixels exactly, so
@@ -183,7 +167,7 @@ export namespace config
              * The PS3 has one row, `msg_notification_message`, reading *"Sets
              * whether or not to notify when Friends are online or when a message
              * has been received from a Friend"* — one switch over both triggers.
-             * Brett wanted them separately switchable (2026-08-20), so this is
+             * the author wanted them separately switchable (2026-08-20), so this is
              * one row per trigger under a submenu of the console's name. A
              * **deliberate divergence**, and the only one on this screen: the
              * wording, the ordering and the `Do Not Display | Display` pair are
@@ -204,7 +188,7 @@ export namespace config
              *
              * "sidecar" talks to tools/discord-friends over a Unix socket. An
              * empty path means the default,
-             * $XDG_RUNTIME_DIR/openxmb/discord-friends.sock. */
+             * $XDG_RUNTIME_DIR/xmb-phoenix/discord-friends.sock. */
             std::string             friendsProvider = "stub";
             std::filesystem::path   friendsSocket;
 

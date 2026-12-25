@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OpenXMB — launch the shell fullscreen on a chosen monitor.
+# XMB Phoenix — launch the shell fullscreen on a chosen monitor.
 #
 # The catch this solves: under SDL's default X11/XWayland path every monitor is
 # one X screen, so a fullscreen window grabs the *primary's* resolution and a
@@ -8,15 +8,15 @@
 # monitor's own mode.
 #
 # Usage:
-#   scripts/run-on.sh            # DP-2 by default (Brett's second monitor)
+#   scripts/run-on.sh            # DP-2 by default (the second monitor)
 #   scripts/run-on.sh DP-1       # by connector name
 #   scripts/run-on.sh 0          # by SDL display index
 #
-# Any further args pass straight through to XMS.bin.
+# Any further args pass straight through to xmb-phoenix.bin.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-bin="$here/build/dev/XMS.bin"
+bin="$here/build/dev/xmb-phoenix.bin"
 [[ -x "$bin" ]] || { echo "build first: cmake --build --preset dev" >&2; exit 1; }
 
 target="${1:-DP-2}"
@@ -37,10 +37,10 @@ print(names.index(name) if name in names else 0)
 " 2>/dev/null || echo 0)"
 fi
 
-export XMB_ASSET_DIR="$here/build/dev/share/shell"
-export XMB_LOCALE_DIR="$here/build/dev/locales"
-export OPENXMB_CONFIG="${OPENXMB_CONFIG:-$HOME/.config/openxmb/config.json}"
+export PHOENIX_ASSET_DIR="$here/build/dev/share/xmb-phoenix"
+export PHOENIX_LOCALE_DIR="$here/build/dev/locales"
+export PHOENIX_CONFIG="${PHOENIX_CONFIG:-$HOME/.config/xmb-phoenix/config.json}"
 export SDL_VIDEODRIVER=wayland
 
-echo "opening OpenXMB on $target (SDL display $index)"
+echo "opening XMB Phoenix on $target (SDL display $index)"
 exec "$bin" --display "$index" "$@"

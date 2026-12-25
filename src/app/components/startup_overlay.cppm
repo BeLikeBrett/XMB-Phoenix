@@ -21,12 +21,12 @@ module;
 #include <chrono>
 #include <string>
 
-export module openxmb.app:startup_overlay;
+export module phoenix.app:startup_overlay;
 
 import dreamrender;
 import glm;
 import spdlog;
-import openxmb.config;
+import phoenix.config;
 import :component;
 
 namespace app {
@@ -44,7 +44,7 @@ export class startup_overlay : public component {
     /* No fade *in*. The shell's overlay fade ramps an overlay up from fully
      * transparent over 400 ms, and there is a lit wave behind this one: fading
      * it in showed the crossbar's background for a fifth of a second before the
-     * black arrived, which is the one thing a boot splash must not do (Brett,
+     * black arrived, which is the one thing a boot splash must not do (by request,
      * 2026-08-15). It is black from its first frame and dissolves out on its
      * own timeline. */
     [[nodiscard]] bool do_fade_in() const override { return false; }
@@ -71,7 +71,7 @@ export class startup_overlay : public component {
      *
      * The console's chime is audible from 0.50 s to 8.61 s inside a 10.016 s
      * file. Holding the black through all of it is faithful but too slow to
-     * boot into (Brett, 2026-08-12), so the splash is cut short and the chime
+     * boot into (2026-08-12), so the splash is cut short and the chime
      * is faded out under the dissolve rather than played to the end. It was 6 s;
      * two more came off on 2026-08-15, leaving 4 — the last 1.1 s of that is
      * the dissolve, so the black itself holds for 2.9 s.

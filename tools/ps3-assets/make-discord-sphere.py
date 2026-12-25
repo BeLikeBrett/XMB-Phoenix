@@ -110,7 +110,7 @@ def main() -> None:
                   mark.point(lambda v: int(v * 0.96)))
     out = Image.alpha_composite(sphere, overlay)
 
-    # No trademark sign on the sphere (Brett, 2026-08-16). The mark belongs in
+    # No trademark sign on the sphere (2026-08-16). The mark belongs in
     # the column's *label* -- "Discord™Network", which the shell draws as text --
     # and repeating it inside a 128 px icon put an unreadable four-pixel glyph on
     # the artwork. One mark, in the words, is what the console does with

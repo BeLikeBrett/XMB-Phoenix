@@ -7,7 +7,7 @@
  * Adapted for OpenXMB from:
  *   gfx/drivers/vulkan_shaders/pipeline_ribbon.vert/.frag
  *
- * Licensed under GPLv3; see LICENSE and LICENSE.RetroArch.
+ * Licensed under GPLv3; see LICENSE and LICENSES/RetroArch.txt.
  */
 
 #version 450

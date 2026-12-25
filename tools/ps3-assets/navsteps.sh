@@ -3,14 +3,14 @@
 #   navsteps.sh <outdir> "<keycode> <keycode> ..."
 set -eu
 OUTDIR=$1; KEYS=$2
-RPCS3=/satassd/rpcs3-xmb/rpcs3.AppImage
+RPCS3=${XMB_RIG:-$HOME/rpcs3-xmb}/rpcs3.AppImage
 VSH=$HOME/.config/rpcs3/dev_flash/vsh/module/vsh.self
 export YDOTOOL_SOCKET=/run/ydotoold/socket
 mkdir -p "$OUTDIR"
 stop(){ local p=$1; [ -z "${p:-}" ]&&return 0; [ "$p" -le 1 ]&&return 0; [ "$p" = "$$" ]&&return 0
   kill -TERM "$p" 2>/dev/null||true; for _ in $(seq 30); do kill -0 "$p" 2>/dev/null||return 0; sleep .25; done
   kill -KILL "$p" 2>/dev/null||true; }
-"$RPCS3" --no-gui "$VSH" >/satassd/rpcs3-xmb/navsteps.log 2>&1 & PID=$!
+"$RPCS3" --no-gui "$VSH" >${XMB_RIG:-$HOME/rpcs3-xmb}/navsteps.log 2>&1 & PID=$!
 trap 'stop "$PID"' EXIT INT TERM
 for _ in $(seq 90); do sleep 1
   WID=$(niri msg --json windows | python3 -c 'import json,sys

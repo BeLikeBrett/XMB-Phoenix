@@ -1,7 +1,7 @@
 # Icon quality — why ours look softer than the console's
 
 **Scope note.** Sprite *behaviour* and background rendering are out of scope for
-the current work (`RESEARCH-PLAN.md`). Icon **asset quality** is explicitly back
+the current work (`docs/research/RESEARCH-PLAN.md`). Icon **asset quality** is explicitly back
 in, at Brett's request on 2026-08-14: *if icons are lower quality than the
 console's, they should be upscaled.* This document establishes whether they are,
 by how much, and what to do about it. It covers all menu icons, not only the

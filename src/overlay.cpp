@@ -1,4 +1,4 @@
-/* OpenXMB — game library service
+/* XMB Phoenix — game library service
  *
  * Copyright (C) 2026 Brett
  *
@@ -51,7 +51,7 @@ module;
 
 #include <SDL2/SDL_gamecontroller.h>
 
-module openxmb.overlay;
+module phoenix.overlay;
 
 import spdlog;
 
@@ -82,7 +82,7 @@ bool has_bit(const Words& words, unsigned int bit) {
 
 std::filesystem::path socket_path() {
     const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    return std::filesystem::path(runtime && *runtime ? runtime : "/tmp") / "openxmb" / "overlay.sock";
+    return std::filesystem::path(runtime && *runtime ? runtime : "/tmp") / "xmb-phoenix" / "overlay.sock";
 }
 
 int connect_to(const std::filesystem::path& path) {
@@ -227,7 +227,7 @@ struct control::impl {
 void control::impl::scan() {
     last_scan = clock::now();
     /* For the tests: only pads whose name contains this. */
-    const char* only = std::getenv("OPENXMB_PAD_FILTER");
+    const char* only = std::getenv("PHOENIX_PAD_FILTER");
 
     std::error_code ec;
     for(const auto& entry : std::filesystem::directory_iterator("/dev/input", ec)) {
@@ -539,7 +539,7 @@ bool control::start() {
 
     if(const int probe = connect_to(path); probe >= 0) {
         ::close(probe);
-        spdlog::error("An OpenXMB overlay is already running");
+        spdlog::error("An XMB Phoenix overlay is already running");
         return false;
     }
     /* Nobody answered, so whatever is there was left by one that died. */
@@ -584,7 +584,7 @@ void control::set_open(bool open) {
 int send_command(const std::string& word) {
     const int fd = connect_to(socket_path());
     if(fd < 0) {
-        std::cerr << "openxmb: no overlay is running\n";
+        std::cerr << "xmb-phoenix: no overlay is running\n";
         return 1;
     }
     [[maybe_unused]] auto sent = ::send(fd, word.data(), word.size(), MSG_NOSIGNAL);

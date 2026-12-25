@@ -1,4 +1,4 @@
-/* OpenXMB — the web browser
+/* XMB Phoenix — the web browser
  *
  * Copyright (C) 2026 Brett
  *
@@ -45,7 +45,7 @@ module;
 
 #include "../../browser/shared.h"
 
-module openxmb.app;
+module phoenix.app;
 import :browser_view;
 
 import dreamrender;
@@ -55,8 +55,8 @@ import sdl2;
 import spdlog;
 import vma;
 import vulkan_hpp;
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import :component;
 import :main_menu;
 import :message_overlay;
@@ -77,15 +77,15 @@ constexpr float px = 1.0f/1080.0f;
 
 fs::path program() {
     std::error_code ec;
-    return fs::read_symlink("/proc/self/exe", ec).parent_path()/"openxmb-browser";
+    return fs::read_symlink("/proc/self/exe", ec).parent_path()/"xmb-phoenix-browser";
 }
 
 fs::path data_dir() {
     if(const char* d = std::getenv("XDG_DATA_HOME"); d && *d) {
-        return fs::path{d}/"openxmb"/"browser";
+        return fs::path{d}/"xmb-phoenix"/"browser";
     }
     const char* home = std::getenv("HOME");
-    return fs::path{home ? home : "."}/".local/share/openxmb/browser";
+    return fs::path{home ? home : "."}/".local/share/xmb-phoenix/browser";
 }
 
 /* The desktop's own idea of where downloads go. */
@@ -255,7 +255,7 @@ void browser_view::start(app::shell* xmb) {
         ::close(fd);
         return up;
     };
-    const int shared = high(::memfd_create("openxmb-browser", MFD_CLOEXEC));
+    const int shared = high(::memfd_create("xmb-phoenix-browser", MFD_CLOEXEC));
     int pair[2]{-1, -1};
     if(shared < 0 || ::ftruncate(shared, static_cast<off_t>(memory_size)) != 0
         || ::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) != 0)
@@ -286,11 +286,11 @@ void browser_view::start(app::shell* xmb) {
     for(char** e = environ; *e; e++) {
         env.emplace_back(*e);
     }
-    env.push_back("OPENXMB_BROWSER_DATA=" + data_dir().string());
-    env.push_back("OPENXMB_DOWNLOADS=" + downloads_dir().string());
+    env.push_back("PHOENIX_BROWSER_DATA=" + data_dir().string());
+    env.push_back("PHOENIX_DOWNLOADS=" + downloads_dir().string());
     const char* driver = std::getenv("SDL_AUDIODRIVER");
     if(std::getenv("DREAMRENDER_HEADLESS") || (driver && std::string_view{driver} == "dummy")) {
-        env.push_back("OPENXMB_BROWSER_MUTE=1");
+        env.push_back("PHOENIX_BROWSER_MUTE=1");
     }
     std::vector<char*> envp;
     for(auto& e : env) {

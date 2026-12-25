@@ -36,7 +36,7 @@ module;
 #include <string_view>
 #include <vector>
 
-export module openxmb.app:main_menu;
+export module phoenix.app:main_menu;
 
 import :menu_base;
 import dreamrender;
@@ -44,8 +44,8 @@ import glm;
 import sdl2;
 import vulkan_hpp;
 import vma;
-import openxmb.utils;
-import openxmb.layout;
+import phoenix.utils;
+import phoenix.layout;
 
 namespace app {
 
@@ -164,11 +164,11 @@ class main_menu : public action_receiver {
          * constant k rather than from any acceleration curve, and that a
          * per-step tween cannot produce because it restarts at zero velocity.
          *
-         * Stored as a time constant so it is frame-rate independent; OpenXMB
+         * Stored as a time constant so it is frame-rate independent; XMB Phoenix
          * does not run at the console's 60 Hz.
          *     tau = -1 / (60 * ln(1 - 0.2411)) = 60.4 ms
          *
-         * Measurements: /satassd/rpcs3-xmb/notes/xmb-scroll-timing.md.
+         * Measurements: rpcs3-xmb/notes/xmb-scroll-timing.md.
          */
         constexpr static float scroll_time_constant = 0.0604f;
 
@@ -184,7 +184,7 @@ class main_menu : public action_receiver {
 
         /*
          * The vertical scrolls — the selected row of a column, and of an open
-         * submenu — chase their target the same continuous way (Brett,
+         * submenu — chase their target the same continuous way (by request,
          * 2026-08-16). They used to replay a fixed-duration ease from the
          * *previous* row index, so a held Up/Down snapped to each index and
          * re-eased from rest on every auto-repeat: rough, and worse the higher
@@ -267,19 +267,19 @@ class main_menu : public action_receiver {
  * use, not baked in here.
  *
  * The numbers come from two captures of firmware 4.93's vsh.self under RPCS3
- * (/satassd/rpcs3-xmb/reference), measured with
+ * (rpcs3-xmb/reference), measured with
  * tools/ps3-assets/measure-xmb.py — icon quads by correlating the console's
  * own art against the gradient-cancelled frame, type by solving Rodin's
  * advance width. The layout is resolution-independent: native 720p and native
  * 1080p captures of the same state overlay to 0.0 px.
  *
- * Where a figure here disagrees with docs/PS3-XMB-REFERENCE.md, the
+ * Where a figure here disagrees with docs/research/PS3-XMB-REFERENCE.md, the
  * disagreement and the evidence that settles it are in
- * docs/IMPLEMENTATION-NOTES.md. Nothing below is a fit to make our own output
+ * docs/research/IMPLEMENTATION-NOTES.md. Nothing below is a fit to make our own output
  * match; each is either measured or marked as an assumption.
  */
 
-// measured: 0.1856 H +/- 0.0007, docs/IMPLEMENTATION-BRIEF.md "The numbers" / §6.2a
+// measured: 0.1856 H +/- 0.0007, docs/research/IMPLEMENTATION-BRIEF.md "The numbers" / §6.2a
 constexpr float crossbar_pitch = 0.1856f;
 
 /* measured: the *unselected* category icons' centre line, 193/720 — five ink
@@ -301,7 +301,7 @@ constexpr float crossbar_gap_factor = 1.057f;
 
 /* measured: 81.1 px @720p, 13 unselected icons across two captures, template
  * correlation 0.86-0.97 with a sharp peak. §6.2's 0.0930 H does not reproduce
- * by the method §10.2 documents — see IMPLEMENTATION-NOTES.md. */
+ * by the method §10.2 documents — see docs/research/IMPLEMENTATION-NOTES.md. */
 constexpr float category_icon_size = 0.1126f;
 /* measured: 116-118 px @720p on both captures, i.e. 1.44x the unselected quad.
  * That the selected category is drawn larger at all is the structural point;
@@ -312,7 +312,7 @@ constexpr float category_icon_size_selected = 0.1618f;
  * Category icons are glass on the console, not paint. Solving
  * rendered = white*a + background*(1-a) over the glyph core gives a ~= 0.20
  * unselected (0.196, 0.196, 0.205, 0.117 across two captures) and ~= 0.28
- * selected. docs/RESEARCH.md's long-standing 0.59 is far too high: at 0.59 an
+ * selected. docs/research/RESEARCH.md's long-standing 0.59 is far too high: at 0.59 an
  * icon reads as a solid white sticker, where at 0.20 it takes its colour from
  * whatever is behind it, which over a moving wave is the shifting glassy look
  * the console has.
@@ -329,7 +329,7 @@ constexpr float category_icon_size_selected = 0.1618f;
  */
 constexpr float category_icon_alpha = 0.506f;
 /*
- * Raised on Brett's call, 2026-08-15, in steps: 0.20 -> 0.23 -> 0.265 -> 0.40
+ * Raised on the author's call, 2026-08-15, in steps: 0.20 -> 0.23 -> 0.265 -> 0.40
  * -> 0.46 -> 0.506 unselected, 0.28 -> ... -> 0.638 -> 0.702 selected. The
  * measurement above stands and
  * is why the ratio between the two is preserved rather than each being nudged
@@ -376,7 +376,7 @@ constexpr float row_icon_size = 0.0764f;
 constexpr float row_icon_size_selected = 0.1764f;
 
 /*
- * The Friend row's status badge (docs/BRIEF-friend-row.md).
+ * The Friend row's status badge (docs/research/BRIEF-friend-row.md).
  *
  * **Size: measured against the Online ID's cap height**, which is the one thing
  * in these photographs this fork already has a hard number for. On
@@ -389,7 +389,7 @@ constexpr float row_icon_size_selected = 0.1764f;
  * pixel size, 28/720 of screen height. That was reasonable — the XMB's internal
  * frame is 1280x720 and firmware art is authored in those pixels — but it draws
  * the badge half again too big, which is what a fresh pair of eyes saw
- * immediately (Brett, 2026-08-15) and what three photographs then confirmed. The
+ * immediately (2026-08-15) and what three photographs then confirmed. The
  * firmware evidently does not draw this art 1:1.
  *
  * The badge is **one size on every row**, focused or not: on
@@ -404,7 +404,7 @@ constexpr float badge_scale = badge_size/28.0f;      // per pixel of the 28x28 a
 /*
  * Placement: **immediately left of the Online ID**, vertically centred on the
  * name's cap height. Confirmed by the console — it is what Sony's screenshot
- * shows — where it started life as Brett's design decision (2026-08-15), the
+ * shows — where it started life as the author's design decision (2026-08-15), the
  * firmware itself carrying no geometry for it at all.
  *
  * The gap to the name is 12 px against a 230 px card on
@@ -436,7 +436,7 @@ constexpr float badge_gap = 0.36f*badge_size;
 constexpr float badge_avatar_clearance = 0.0186f;
 
 /*
- * The focused Friend row's card (docs/BRIEF-friend-row.md, "FINAL SPEC").
+ * The focused Friend row's card (docs/research/BRIEF-friend-row.md, "FINAL SPEC").
  *
  * The console draws a glossy, theme-coloured, rounded card behind the *selected*
  * Friend row and behind no other. Unfocused rows have no card at all — the wave
@@ -553,7 +553,7 @@ constexpr float balloon_middle_col = 60.0f;
  * is what the thickness is now set from. It was drawn at 0.055 for a while on the
  * theory that a heavier line reads better at a distance; on screen it read as a
  * band rather than a frame and ate an eighth of the picture's width between the
- * two sides, so the measured number wins (Brett, 2026-08-15).
+ * two sides, so the measured number wins (2026-08-15).
  *
  * **The rules the picture and its outline obey, so every row looks the same:**
  *
@@ -590,7 +590,7 @@ constexpr float balloon_middle_col = 60.0f;
  * it, so the line's width at the corner is `b*sqrt2 - r*(sqrt2-1)`: it equals
  * the edge width when r = b, and thins as r grows past it. At r = 0.10 with a
  * line 0.0375 thick it came out at a third of its width and read as four holes
- * in the frame (Brett, 2026-08-15). **Keep r <= avatar_frame_thickness or the
+ * in the frame (2026-08-15). **Keep r <= avatar_frame_thickness or the
  * corners pinch.** Zero is the value that also lets a square picture meet the
  * line all the way round with no gap at all, which is why it is the one here.
  */
@@ -646,7 +646,7 @@ constexpr float row_gap_above = 0.1560f;     // measured: bar centre -> the row 
  * measured: every row label on both captures solves to 21 px @720p, and the
  * *selected* row's label solves to 21 px as well. The console does not enlarge
  * it — it draws it white with a glow where the others are grey. §5.4's 27 px /
- * 1.227x is a mis-measurement; see IMPLEMENTATION-NOTES.md for the crops.
+ * 1.227x is a mis-measurement; see docs/research/IMPLEMENTATION-NOTES.md for the crops.
  */
 constexpr float row_label_alpha = 0.32f;     // unselected; blended in linear light
 constexpr float row_label_size = 0.0292f;    // measured: 21 px @720p
@@ -775,7 +775,7 @@ constexpr float row_value_size = 0.537f*row_label_size;
 /*
  * What a parent column's rows fade to once you are inside one of them.
  *
- * Brett's call, 2026-08-15, and deliberately not the console's own value: the
+ * the author's call, 2026-08-15, and deliberately not the console's own value: the
  * console ghosts these against the Classic theme's near-black field, where a
  * pale translucent shape reads perfectly, and the same treatment over this
  * fork's bright wave washes out to nothing. Tinting dark instead of light keeps
@@ -799,7 +799,7 @@ constexpr float option_alpha = 160.0f/183.0f;
  * The plate an option list sits on.
  *
  * Sourced from a hardware photograph of the console's Account Management row
- * with its △ list open (Brett, 2026-08-16): the list is not naked text over the
+ * with its △ list open (2026-08-16): the list is not naked text over the
  * wave, it sits inside a **translucent panel filling the right-hand band of the
  * screen, top edge to bottom edge**, with a brighter hairline down its left
  * side. The photo puts that edge at ~0.68 W, which lands just left of
@@ -810,14 +810,14 @@ constexpr float option_alpha = 160.0f/183.0f;
  * This supersedes the earlier reading in §7.3c that a list is drawn inline over
  * the shell with no plate. That was inferred from a 720p capture where the
  * panel's wash is nearly invisible against a pale background; the photograph is
- * direct evidence and outranks it (docs/RESEARCH.md §8).
+ * direct evidence and outranks it (docs/research/RESEARCH.md §8).
  *
  * The plate is **frosted glass**: the background behind it is really blurred,
  * through shell::request_blur_region, and this colour is only the tint laid
  * over the blur. So the alpha here is low — it is a wash on top of a blur, not
  * a wash standing in for one.
  *
- * A deliberate divergence, on Brett's call (2026-08-16). §7.3c measured the
+ * A deliberate divergence, on the author's call (2026-08-16). §7.3c measured the
  * console with a list open and found *no* blur — edge energy against contrast²
  * unchanged from baseline — so the hardware composites a flat translucent
  * plate. The glass reads better on a 1440p panel than the console's flat wash
@@ -850,7 +850,7 @@ constexpr std::array<panel_stop, 12> option_panel_falloff{{
 
 /*
  * The button-prompt row's left edge and baseline; see shell::render_controller_buttons
- * and docs/BRIEF-prompt-row.md. Named here because the option list has to stop
+ * and docs/research/BRIEF-prompt-row.md. Named here because the option list has to stop
  * short of it.
  */
 constexpr float button_row_x = 0.05f;

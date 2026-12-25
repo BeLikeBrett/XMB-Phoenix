@@ -40,7 +40,7 @@ module;
 #include <mpv/client.h>
 #include <mpv/render.h>
 
-export module openxmb.app:media_player;
+export module phoenix.app:media_player;
 
 import dreamrender;
 import glm;
@@ -48,14 +48,14 @@ import spdlog;
 import vulkan_hpp;
 import vma;
 import i18n;
-import openxmb.config;
-import openxmb.utils;
+import phoenix.config;
+import phoenix.utils;
 import :component;
 import :programs;
 import :choice_overlay;
 import :message_overlay;
 import :base_viewer;
-import openxmb.app;
+import phoenix.app;
 
 namespace programs {
 
@@ -290,7 +290,7 @@ export class media_player : private base_viewer, public component, public action
             option("vo", "libmpv");
             option("hwdec", "auto-copy-safe");
             option("idle", "yes");
-            option("audio-client-name", "OpenXMB");
+            option("audio-client-name", "XMB Phoenix");
             option("audio-display", music ? "embedded-first" : "no");
             option("volume-max", "100");
             // A frame dump or a muted run has nobody listening.

@@ -5,7 +5,7 @@
  *
  * Placement: the recording is a crop of the console's frame, not a whole one --
  * the crossbar icons forced it -- so `rect` says where that crop sits. The
- * default is the whole screen; see docs/RESEARCH.md §9.1 for why, and for what
+ * default is the whole screen; see docs/research/RESEARCH.md §9.1 for why, and for what
  * placing it properly would cost. Outside the crop the sampler clamps and the
  * edge is averaged along its length, so a continuation fades rather than
  * drawing a hard streak.
@@ -62,7 +62,7 @@ const int taps = 5;
  * is *coherence*: grain is isolated pixels, a ribbon edge is sustained across
  * several. So the gate measures range over a wider sparse probe -- the 3x3 plus
  * a ring at radius 2-3, 17 taps. Measured on the shipped file
- * (docs/RESEARCH.md §9.4): a 3-level floor holds the top-of-screen speck count
+ * (docs/research/RESEARCH.md §9.4): a 3-level floor holds the top-of-screen speck count
  * to 1.2-1.5x the source's own, where ungated CAS multiplied it by 116.
  * 3/255 = 0.0118, fading in to 6/255. */
 const float noise_floor = 0.0118;

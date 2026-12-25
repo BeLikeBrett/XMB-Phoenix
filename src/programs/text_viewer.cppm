@@ -34,19 +34,17 @@ module;
 #include <span>
 #include <utility>
 
-#if __linux__
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#endif
 
-export module openxmb.app:text_viewer;
+export module phoenix.app:text_viewer;
 
 import dreamrender;
 import glm;
 import spdlog;
 import vulkan_hpp;
-import openxmb.utils;
+import phoenix.utils;
 import :component;
 import :programs;
 
@@ -54,7 +52,6 @@ namespace programs {
 
 using namespace app;
 
-#if __linux__
 class mapped_memory {
     public:
         mapped_memory(const std::filesystem::path& path) {
@@ -116,58 +113,6 @@ class mapped_memory {
         std::size_t m_size = 0;
         void* m_data = nullptr;
 };
-#else
-class mapped_memory {
-    public:
-        mapped_memory(const std::filesystem::path& path) {
-            std::ifstream file(path, std::ios::binary | std::ios::ate);
-            if(!file.is_open()) {
-                spdlog::error("Failed to open file {}: {}", path.string(), strerror(errno));
-                throw std::runtime_error("Failed to open file");
-            }
-            std::streamsize size = -1;
-            if(size < 0) {
-                spdlog::error("Failed to get size of file {}: {}", path.string(), strerror(errno));
-                throw std::runtime_error("Failed to get file size");
-            }
-            file.seekg(0, std::ios::beg);
-
-            m_data.resize(static_cast<std::size_t>(size));
-            if(!file.read(m_data.data(), size)) {
-                spdlog::error("Failed to read file {}: {}", path.string(), strerror(errno));
-                throw std::runtime_error("Failed to read file");
-            }
-        }
-        mapped_memory(const mapped_memory&) = delete;
-        mapped_memory(mapped_memory&& other) noexcept : m_data(std::move(other.m_data)) {
-        }
-        ~mapped_memory() = default;
-
-        mapped_memory& operator=(const mapped_memory&) = delete;
-        mapped_memory& operator=(mapped_memory&& other) noexcept {
-            if(this != &other) {
-                m_data = std::move(other.m_data);
-            }
-            return *this;
-        }
-
-        template<typename T>
-        const T* data() const {
-            return reinterpret_cast<const T*>(m_data.data());
-        }
-
-        std::size_t size() const {
-            return m_data.size();
-        }
-
-        template<typename T>
-        operator std::span<const T>() const {
-            return std::span<const T>(reinterpret_cast<const T*>(m_data.data()), m_data.size() / sizeof(T));
-        }
-    private:
-        std::string m_data;
-};
-#endif
 
 struct hyperlink {
     std::size_t pos{};
@@ -197,13 +142,7 @@ namespace {
 
     void open_uri(std::string_view uri)
     {
-#if defined(__APPLE__)
-        std::string command = "open " + shell_quote(uri);
-#elif defined(_WIN32)
-        std::string command = "start \"\" \"" + std::string(uri) + "\"";
-#else
         std::string command = "xdg-open " + shell_quote(uri) + " >/dev/null 2>&1 &";
-#endif
         if(std::system(command.c_str()) != 0) {
             spdlog::warn("Failed to open URI: {}", uri);
         }
@@ -234,7 +173,7 @@ export class text_viewer : public component, public action_receiver, public even
             const double offset_x = 0.01;
             const double offset_y = 0.01 * renderer.aspect_ratio;
 
-            // Left-aligned at y ~= 0.833 H (docs/PS3-XMB-REFERENCE.md §7.3a);
+            // Left-aligned at y ~= 0.833 H (docs/research/PS3-XMB-REFERENCE.md §7.3a);
             // see main_menu.cpp's render() for the x-margin citation.
             render_controller_buttons(xmb, renderer, std::array{
                 std::pair{action::ok, std::string_view{"Open Link"}},

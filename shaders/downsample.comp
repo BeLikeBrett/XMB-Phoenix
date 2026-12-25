@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* OpenXMB downsample compute (2x2 box filter)
+/* XMB Phoenix downsample compute (2x2 box filter)
  * Produces an image at approximately half resolution of the input.
  */
 #version 450

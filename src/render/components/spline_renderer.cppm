@@ -3,7 +3,7 @@
  *
  * Draws the PS3 background: a per-month two-stop gradient, then the spline wave
  * as a displaced translucent mesh. Ported from linkev/PlayStation-3-XMB (MIT,
- * Copyright (c) 2025 Mart). See docs/RESEARCH.md §8.6.
+ * Copyright (c) 2025 Mart). See docs/research/RESEARCH.md §8.6.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,7 +28,7 @@ module;
 #include <random>
 #include <vector>
 
-export module openxmb.render:spline_renderer;
+export module phoenix.render:spline_renderer;
 
 import dreamrender;
 import :shaders;
@@ -69,7 +69,7 @@ export class spline_renderer {
             vk::PushConstantRange range(vk::ShaderStageFlagBits::eFragment, 0, sizeof(BgPush));
             bgLayout = device.createPipelineLayoutUnique(vk::PipelineLayoutCreateInfo({}, {}, range));
 
-            auto vert = shaders::original_bg::vert(device);   // shared fullscreen triangle
+            auto vert = shaders::fullscreen::vert(device);   // shared fullscreen triangle
             auto frag = shaders::spline_bg::frag(device);
             std::array<vk::PipelineShaderStageCreateInfo,2> stages{
                 vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eVertex, vert.get(), "main"),
@@ -107,7 +107,7 @@ export class spline_renderer {
 
             /* The wave is a fragment-stage shader now, not a mesh, so it
              * shares the background's fullscreen triangle. */
-            auto vert = shaders::original_bg::vert(device);
+            auto vert = shaders::fullscreen::vert(device);
             auto frag = shaders::spline_wave::frag(device);
             std::array<vk::PipelineShaderStageCreateInfo,2> stages{
                 vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eVertex, vert.get(), "main"),

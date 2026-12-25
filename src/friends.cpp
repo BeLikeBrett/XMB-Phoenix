@@ -1,4 +1,4 @@
-/* OpenXMB — the Friends provider seam
+/* XMB Phoenix — the Friends provider seam
  *
  * Copyright (C) 2026 Brett
  *
@@ -30,7 +30,7 @@ module;
 #include <utility>
 #include <vector>
 
-module openxmb.friends;
+module phoenix.friends;
 
 import spdlog;
 
@@ -246,11 +246,11 @@ void set_provider(std::unique_ptr<provider> p) {
 
 void sort_for_display(std::vector<friend_info>& list) {
     /*
-     * Two groups, alphabetical within each, offline last (Brett, 2026-08-15).
+     * Two groups, alphabetical within each, offline last (2026-08-15).
      *
      * This is a deliberate divergence from the console's own §1.2 rule, which
      * sub-groups the online friends by presence state and orders the offline
-     * ones most-recently-seen first. Brett wants a plainer list: everyone in
+     * ones most-recently-seen first. The author wants a plainer list: everyone in
      * name order, with the offline block pinned to the bottom — so the only
      * distinction the sort still draws is "reachable or not". The sort has
      * always been a presentation rule that lives on this side rather than in the

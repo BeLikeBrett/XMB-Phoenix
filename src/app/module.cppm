@@ -18,5 +18,5 @@
 
 module;
 
-export module openxmb.app;
+export module phoenix.app;
 export import :main;

@@ -1,7 +1,7 @@
 # How the XMB moves
 
 Read frame by frame off recordings of the real XMB at 60 fps (2026-12-24). Lengths
-are of a 1920x1080 picture unless they say otherwise. `scripts/transition-test.py`
+are of a 1920x1080 picture unless they say otherwise. `tests/transition-test.py`
 holds the shell to the first table.
 
 ## One curve
