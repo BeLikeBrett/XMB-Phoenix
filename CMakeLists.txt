@@ -196,6 +196,11 @@ else()
   message(FATAL_ERROR "FFmpeg was not found. Install FFmpeg development libraries or use vcpkg/pkg-config.")
 endif()
 
+# Films and music play through libmpv.
+if(ENABLE_VIDEO_PLAYER)
+  pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+endif()
+
 set(SDL_BUILDING_LIBRARY ON CACHE BOOL "" FORCE)
 find_package(SDL2 REQUIRED)
 find_package(SDL2_image REQUIRED)
@@ -340,6 +345,7 @@ set(XMS_SOURCES
   src/layout.cpp
   src/library.cpp
   src/session.cpp
+  src/overlay.cpp
   src/main.cpp
   src/utils.cpp
   src/programs.cpp
@@ -367,6 +373,7 @@ set(XMS_MODULE_SOURCES
   src/layout.cppm
   src/library.cppm
   src/session.cppm
+  src/overlay.cppm
   src/menu/applications_menu.cppm
   src/menu/base.cppm
   src/menu/files_menu.cppm
@@ -394,7 +401,7 @@ set(XMS_MODULE_SOURCES
 list(APPEND XMS_MODULE_SOURCES src/debug.cppm)
 
 if(ENABLE_VIDEO_PLAYER)
-  list(APPEND XMS_MODULE_SOURCES src/programs/video_player.cppm)
+  list(APPEND XMS_MODULE_SOURCES src/programs/media_player.cppm)
   add_compile_definitions(OPENXMB_ENABLE_VIDEO_PLAYER=1)
 else()
   add_compile_definitions(OPENXMB_ENABLE_VIDEO_PLAYER=0)
@@ -498,6 +505,9 @@ target_link_libraries(XMS PRIVATE nlohmann_json::nlohmann_json)
 target_link_directories(XMS PRIVATE ${OPENXMB_FFMPEG_LIBRARY_DIRS})
 
 target_link_libraries(XMS PRIVATE ${OPENXMB_FFMPEG_LIBRARIES})
+if(ENABLE_VIDEO_PLAYER)
+  target_link_libraries(XMS PRIVATE PkgConfig::MPV)
+endif()
 target_link_libraries(XMS PRIVATE i18n::i18n-lib)
 if(TARGET Intl::Intl)
   target_link_libraries(XMS PRIVATE Intl::Intl)

@@ -22,6 +22,7 @@ module;
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 export module openxmb.session;
 
@@ -62,6 +63,14 @@ struct status {
  * target; it does not kill the previous game.
  */
 bool launch(const library::game& game);
+
+/*
+ * Supervises a game somebody else started -- Steam itself, usually -- so the
+ * overlay can name it and quit it. Looks for a running process belonging to any
+ * of `games`; does nothing if a game is already being supervised. Returns true
+ * when it found one.
+ */
+bool adopt(const std::vector<library::game>& games);
 
 /* Advances the state machine: finds the real game process after a launch, and
  * notices when it exits. Cheap enough to call once a frame — it rate-limits

@@ -98,3 +98,10 @@ compile_commands.json
 # neither the link nor the video. See PROGRESS.md and config.json's
 # shell.background-video.
 /assets/backgrounds
+
+# Captures of the console's own screens and of Sony's manual, used as
+# measuring references. Sony's, same rule as assets/ps3.
+/docs/ref-osk/
+/docs/data/friends-manual/
+
+__pycache__/

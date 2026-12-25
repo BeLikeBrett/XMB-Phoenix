@@ -287,6 +287,7 @@ namespace app
         });
         config::CONFIG.addCallback("ingame-mode", [this](const std::string&){
             set_ingame_mode(config::CONFIG.ingameMode);
+            ensure_video_background();
         });
         config::CONFIG.addCallback("vsync", [this](const std::string&){
             spdlog::info("VSync changed to {}", config::CONFIG.preferredPresentMode == vk::PresentModeKHR::eFifoRelaxed ? "on" : "off");
@@ -310,7 +311,7 @@ namespace app
 
         /* Decided up here because the ambience needs to know: with a splash
          * coming, the music is the splash's to start. */
-        bool splash = !win->config.headless;
+        bool splash = !win->config.headless && !ingame_mode;
         if(const char* c = std::getenv("OPENXMB_HEADLESS_SPLASH"); c && std::string_view{c} == "1") {
             splash = true;
         }
@@ -887,7 +888,9 @@ namespace app
             font_render->stage_glyphs(commandBuffer, "™");
         }
 
-        if(video_render) {
+        const bool background_hidden = std::ranges::any_of(overlays,
+            [](const auto& overlay) { return overlay->covers_background(); });
+        if(video_render && !background_hidden) {
             /* Outside the render pass: this is a transfer. */
             video_render->upload(commandBuffer, frame);
         }
@@ -905,7 +908,7 @@ namespace app
                 color = vk::ClearColorValue(std::array<float, 4>{ c.r, c.g, c.b, 1.0f });
             }
             if(ingame_mode) {
-                color = vk::ClearColorValue(std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.5f});
+                color = vk::ClearColorValue(std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.5f * ingame_fade()});
             }
             commandBuffer.beginRenderPass(vk::RenderPassBeginInfo(backgroundRenderPass.get(), backgroundFramebuffers[frame].get(),
                 vk::Rect2D({0, 0}, win->swapchainExtent), color), vk::SubpassContents::eInline);
@@ -916,7 +919,7 @@ namespace app
             commandBuffer.setViewport(0, viewport);
             commandBuffer.setScissor(0, scissor);
 
-            if(!ingame_mode) {
+            if(!ingame_mode && !background_hidden) {
                 auto backgroundType = config::CONFIG.backgroundType;
                 if(backgroundType == config::config::background_type::video &&
                    !(video_render && video_render->showing()))
@@ -1535,7 +1538,13 @@ namespace app
                 ctx.draw_text("InterfaceFX TEXT PROBE: The quick brown fox jumps over the lazy dog.", 0.02f, 0.14f, 0.06f, glm::vec4(1.0f, 1.0f, 0.0f, 1.0f));
             }
             if(!background_only) {
+                if(ingame_mode) {
+                    ctx.push_color(glm::vec4(1.0f, 1.0f, 1.0f, ingame_fade()));
+                }
                 render_gui(ctx);
+                if(ingame_mode) {
+                    ctx.pop_color();
+                }
             }
 
             commandBuffer.endRenderPass();
@@ -2107,7 +2116,8 @@ namespace app
         if(!background_music) {
             return;
         }
-        if(config::CONFIG.backgroundMusic) {
+        /* Not over a game: that has its own sound. */
+        if(config::CONFIG.backgroundMusic && !ingame_mode && !media_playing) {
             /* Music that is on its way *out* still counts as playing, so
              * toggling the setting off and straight back on would return here
              * and then let the fade finish into silence. Cut it and start
@@ -2133,6 +2143,11 @@ namespace app
 
     void shell::ensure_video_background() {
         if(config::CONFIG.backgroundType != config::config::background_type::video || video_render) {
+            return;
+        }
+        /* Over a game there is no background to draw, and decoding one would
+         * cost the game frames for nothing. */
+        if(ingame_mode) {
             return;
         }
         const auto& path = config::CONFIG.backgroundVideo;
@@ -2311,7 +2326,12 @@ namespace app
             }
         }
 
-        handle(menu.on_action(event.action));
+        const auto res = menu.on_action(event.action);
+        if(on_back_out && event.action == action::cancel && (res & result::error_rumble)) {
+            on_back_out();
+            return;
+        }
+        handle(res);
     }
 
     void shell::poll_mouse()
@@ -2581,6 +2601,18 @@ namespace app
         if(held_direction == direction) {
             held_direction.reset();
             held_event.reset();
+        }
+    }
+
+    void shell::release_input()
+    {
+        held_direction.reset();
+        held_event.reset();
+        last_controller_button_input.reset();
+        for(unsigned int i = 0; i < 2; i++) {
+            last_controller_axis_input[i].reset();
+            controller_axis_position[i] = {};
+            trigger_held[i] = false;
         }
     }
 

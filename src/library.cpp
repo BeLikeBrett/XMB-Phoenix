@@ -580,7 +580,18 @@ std::vector<game> scan_lutris() {
             if(!entry.is_object()) {
                 continue;
             }
-            auto id = entry.value("id", 0);
+            /* Lutris used to print the id as a number and now prints it as a
+             * string. value() throws on the mismatch, and that one throw used to
+             * lose every Lutris game, so take either. */
+            std::uint64_t id = 0;
+            if(auto it = entry.find("id"); it != entry.end()) {
+                if(it->is_number_unsigned()) {
+                    id = it->get<std::uint64_t>();
+                } else if(it->is_string()) {
+                    const auto text = it->get<std::string>();
+                    id = to_number<std::uint64_t>(&text);
+                }
+            }
             auto name = entry.value("name", std::string{});
             if(id == 0 || name.empty()) {
                 continue;
@@ -768,8 +779,17 @@ std::vector<game> load_cache() {
                   : src == "heroic" ? source::heroic
                                     : source::unknown;
             g.launch_args = entry.value("launch", std::vector<std::string>{});
-            g.cover = entry.value("cover", std::string{});
-            g.banner = entry.value("banner", std::string{});
+            /* Steam keeps art under a per-asset hash and drops the old directory
+             * when it re-caches, so a path saved last time may be gone. A missing
+             * one is left empty and the background scan fills it in. */
+            const auto art = [&](const char* key) -> std::filesystem::path {
+                std::filesystem::path p{entry.value(key, std::string{})};
+                std::error_code missing;
+                return !p.empty() && std::filesystem::exists(p, missing) ? p : std::filesystem::path{};
+            };
+            g.cover = art("cover");
+            g.banner = art("banner");
+            g.hero = art("hero");
             g.last_played = entry.value("last_played", std::int64_t{0});
             g.size_on_disk = entry.value("size_on_disk", std::uint64_t{0});
             g.install_dir = entry.value("install_dir", std::string{});
@@ -802,6 +822,7 @@ bool save_cache(const std::vector<game>& games) {
             entry["launch"] = g.launch_args;
             entry["cover"] = g.cover.string();
             entry["banner"] = g.banner.string();
+            entry["hero"] = g.hero.string();
             entry["last_played"] = g.last_played;
             entry["size_on_disk"] = g.size_on_disk;
             entry["install_dir"] = g.install_dir;

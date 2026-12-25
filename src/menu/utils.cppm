@@ -166,6 +166,32 @@ inline bool launch_detached(const std::vector<std::string>& args)
 #endif
 }
 
+/* The desktop's default browser, on `url`, or on its own start page without one. */
+inline bool open_browser(const std::string& url)
+{
+    if(!url.empty()) {
+        return launch_detached({"xdg-open", url});
+    }
+    return launch_detached({"sh", "-c", "exec gtk-launch \"$(xdg-settings get default-web-browser)\""});
+}
+
+inline std::string url_encode(std::string_view text)
+{
+    constexpr std::string_view digits = "0123456789ABCDEF";
+    std::string out;
+    for(const unsigned char c : text) {
+        if((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+            || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += digits[c >> 4];
+            out += digits[c & 15];
+        }
+    }
+    return out;
+}
+
 inline std::vector<std::string> terminal_command(std::vector<std::string> command)
 {
     if(command.empty()) {

@@ -38,6 +38,8 @@ GROUP_PID=""
 cleanup() {
     # Kill our own scaffolding by group; safe because we created that group.
     [ -n "$GROUP_PID" ] && kill -TERM -- "-$GROUP_PID" 2>/dev/null
+    [ -n "${TERMINAL_PID:-}" ] && kill "$TERMINAL_PID" 2>/dev/null
+    [ -n "${SCRIPT_PID:-}" ] && kill "$SCRIPT_PID" 2>/dev/null
     rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
@@ -120,27 +122,32 @@ if [ "$(ps -o pgid= -p "$GAME_PID" | tr -d ' ')" != "$(ps -o pgid= -p "$BYSTANDE
     exit 1
 fi
 
+# A terminal left sitting in the game's folder. It matches on working directory
+# just as the game does, and quitting the game must not close it.
+script -qfc "cd '$INSTALL_DIR' && echo \$\$ > '$SANDBOX/terminal.pid' && exec sleep 900" /dev/null \
+    </dev/null >/dev/null 2>&1 &
+SCRIPT_PID=$!
+for _ in $(seq 1 50); do [ -s "$SANDBOX/terminal.pid" ] && break; sleep 0.1; done
+TERMINAL_PID=$(cat "$SANDBOX/terminal.pid" 2>/dev/null)
+
 # --- Drive the shell --------------------------------------------------------
 #
-# 6x RIGHT reaches the 'game' column (layout.json index 6), DOWN enters it,
-# RETURN launches, RETURN again hits the "Quit <title>" row that takes its place
-# at the top of the column.
+# The layout holds the Game column and nothing else, so no keypress is spent
+# finding it: RETURN launches, RETURN again hits the "Quit <title>" row that
+# takes its place at the top of the column.
 #
+echo '{"columns":[{"id":"game","type":"games"}]}' > "$SANDBOX/layout.json"
 key() {  # key <scancode> <keysym>
     echo "keyboard down $1 $2 0"
     echo "keyboard up $1 $2 0"
 }
 
-RIGHT="79 1073741903"
-DOWN="81 1073741905"
 RETURN="40 13"
 
 LOG="$SANDBOX/xms.log"
 
 {
     sleep 6                       # library scan + first frames
-    for _ in 1 2 3 4 5 6; do key $RIGHT; sleep 0.3; done
-    key $DOWN;   sleep 0.5
     key $RETURN; sleep 4          # launch -> /proc scan finds the game
     key $RETURN; sleep 3          # quit
     echo quit
@@ -152,7 +159,9 @@ LOG="$SANDBOX/xms.log"
         XDG_RUNTIME_SANDBOX="$SANDBOX" \
         XMB_ASSET_DIR="$BUILD_DIR/share/shell" \
         XMB_LOCALE_DIR="$BUILD_DIR/locales" \
+        OPENXMB_LAYOUT="$SANDBOX/layout.json" \
         DREAMRENDER_HEADLESS=1 \
+        DREAMRENDER_HEADLESS_OUTPUT_DIR="$SANDBOX/frames" \
         SPDLOG_LEVEL=debug \
         "$BIN" > "$LOG" 2>&1
 
@@ -166,12 +175,18 @@ grep -E "Library:|Games:|Session:" "$LOG" || echo "(no supervisor output — che
 echo "-------------------"
 echo "game still alive:      $game_alive  (want: no)"
 echo "bystander still alive: $bystander_alive  (want: yes)"
+terminal_alive=no;  [ -n "$TERMINAL_PID" ] && kill -0 "$TERMINAL_PID" 2>/dev/null && terminal_alive=yes
+echo "terminal still alive:  $terminal_alive  (want: yes)"
 echo
 
 status=0
 if [ "$bystander_alive" != "yes" ]; then
     echo "FAIL: the bystander was killed — quit_current is signalling the process"
     echo "      group again. This is the bug that logs the user out."
+    status=1
+fi
+if [ "$terminal_alive" != "yes" ]; then
+    echo "FAIL: a terminal in the game's folder was closed along with the game."
     status=1
 fi
 if [ "$game_alive" != "no" ]; then

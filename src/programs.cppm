@@ -43,6 +43,13 @@ export struct open_info {
     std::function<std::unique_ptr<app::component>(std::filesystem::path, dreamrender::resource_loader&)> create;
 };
 
+/* What a file holds, told from its name. One table for the whole shell: the
+ * columns and the viewers disagreeing is a file that lists but will not open. */
+export std::string mime_type_for(const std::filesystem::path& path);
+export std::string lower_extension(const std::filesystem::path& path);
+/* The files beside `path` of the same kind ("image/", "audio/"...), itself included. */
+export std::vector<std::filesystem::path> siblings_of(const std::filesystem::path& path, std::string_view mime_prefix);
+
 // JSON-based file info structure to replace Gio::FileInfo
 export struct file_info {
     std::string mime_type;
@@ -108,7 +115,10 @@ export std::vector<open_info> get_open_infos(const std::filesystem::path& path, 
     std::vector<open_info> infos;
 
     program_registry::get_program_mime(info.fast_content_type, std::back_inserter(infos));
-    program_registry::get_program_ext(path.extension().string(), std::back_inserter(infos));
+    if(!infos.empty()) {
+        return infos; // the name would only find the same program again
+    }
+    program_registry::get_program_ext(lower_extension(path), std::back_inserter(infos));
 
     return infos;
 }

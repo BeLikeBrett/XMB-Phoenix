@@ -53,6 +53,8 @@ class main_menu : public action_receiver {
         void render(dreamrender::gui_renderer& renderer);
 
         result on_action(action action) override;
+        /* Lands on the running game's row, wherever the cursor was left. */
+        void show_running_game();
     private:
         using time_point = std::chrono::time_point<std::chrono::system_clock>;
 

@@ -6,6 +6,57 @@ happened.
 
 ---
 
+## 2026-12-24 — In-game overlay, a real media player, and a pile of faults
+
+First session since August. Nothing here has been used on the real desktop yet;
+everything below was seen working off-screen, by the tests named.
+
+**Build.** clang 23.1.7 crashes on the engine's `phase.cppm`. The preset now pins
+clang 22 *and* its dependency scanner; mixing the two breaks the scan.
+
+**Overlay (M5).** `openxmb --overlay` waits hidden, with no surface and no
+measurable CPU use. A tap of the PS button (or `openxmb ctl toggle`) fades the
+XMB in over whatever is on screen and takes the pad. Before the grab, the game is
+sent "everything released", so a held stick does not stay held. It opens on the
+running game's Quit row even if the XMB did not start the game
+(`session::adopt`). PS, or ○ at the top level, goes back; the game gets the pad
+once every button is up. `scripts/install-overlay-service.sh` keeps it running.
+`scripts/m5-overlay-test.py` covers all of it and caught two bugs on the way.
+
+**Media.** The old video player decoded nothing for ordinary YUV 4:2:0 files and
+had no sound, and Music had no player at all. Both now play through libmpv
+(`src/programs/media_player.cppm`): sound, seeking, tracks, cover art, next song.
+Photos fill the screen, step left and right, and keep their shape: the engine used
+to squash anything over 16 MB to 256×256. Folders and files wear the console's own
+icons, `.JPG` opens like `.jpg`, Back climbs out of a folder (it could not before),
+and an empty folder says "There are no titles." `scripts/media-columns-test.py`.
+
+**Quitting a game** no longer closes a terminal that is sitting in the game's
+folder. `session-quit-safety-test.sh` checks it, and the August build fails that
+check. The script itself had stopped finding the Game column; it now uses a
+one-column layout.
+
+**Library.** Lutris imports again (it sends ids as numbers now), and artwork that
+was deleted from disk is no longer requested on every start.
+
+**Network.** Internet Browser opens the default browser; Internet Search asks for
+words on the on-screen keyboard first. The keyboard was seen to open; the browser
+launch itself has not been run.
+
+**Test tool.** Scripted key releases could be read late, so one press moved several
+rows. See TESTING.md §1.
+
+**Discord.** Off-screen test runs shared the real config and made the helper try to
+sign in 11 times; Discord refused them. The helper now waits after a refusal, and
+the shell never uses it without a screen. The service has not been restarted, so it
+still runs the old code.
+
+**Still open:** System Update and "Restore Default Settings" do nothing useful;
+most rows in SETTINGS-MAPPING.md are missing; subtitles overlap titles in Game;
+its dates are day-first; phone photos ignore their rotation tag.
+
+---
+
 ## 2026-08-16 — Message Box icons: the REAL Sony ones, from firmware
 
 Stopped hand-drawing the icons — they looked bad, and the genuine ones were

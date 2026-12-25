@@ -338,6 +338,7 @@ shell against it.
 | --- | --- |
 | column empty, log says "sidecar gone" | the sidecar is not running; the shell retries with a backoff |
 | `detail: auth-failed` | the token is wrong or expired. Get a new one; do not retry in a loop |
+| signing in does nothing for a while | the last try was refused. The sidecar ignores further requests for 60 s, doubling to an hour with each refusal, and never runs two logins at once (2026-12-24) |
 | `detail: captcha` | solve it in the real Discord client, then restart the sidecar |
 | `detail: rate-limited` | **a pacing defect of ours.** Find what asked, do not add a retry |
 | avatars missing | first run, or the CDN fetch failed; they fill in as they download |

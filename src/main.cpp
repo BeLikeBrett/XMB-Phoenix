@@ -51,6 +51,9 @@ import openxmb.config;
 import openxmb.constants;
 import openxmb.friends;
 import openxmb.messages;
+import openxmb.library;
+import openxmb.overlay;
+import openxmb.session;
 
 #ifdef _WIN32
 namespace {
@@ -122,6 +125,12 @@ int main(int argc, char *argv[])
     spdlog::cfg::load_env_levels();
     spdlog::cfg::load_argv_levels(argc, argv);
 
+    /* `ctl toggle|show|hide|status|quit` talks to the overlay that is already
+     * running. Before anything else, because it has to be quick on a hotkey. */
+    if(argc == 3 && std::string_view{argv[1]} == "ctl") {
+        return overlay::send_command(argv[2]);
+    }
+
     argparse::ArgumentParser program("OpenXMB");
     /* Windowed default is the display this fork targets: 1440p. Fullscreen,
      * which is the default mode, takes the output's own mode instead. */
@@ -147,6 +156,8 @@ int main(int argc, char *argv[])
     program.add_argument("--ingame").flag()
         .help("Start in in-game overlay mode: no wave background, dimmed transparent clear");
 #ifdef DREAMRENDER_HAVE_WAYLAND
+    program.add_argument("--overlay").flag()
+        .help("Stay resident and out of sight; the PS button, or \"ctl toggle\", brings the XMB up over the running game");
     program.add_argument("--layer-shell").flag()
         .help("Render into a wlr-layer-shell surface above other windows instead of a window");
     program.add_argument("--layer")
@@ -257,6 +268,12 @@ int main(int argc, char *argv[])
     if(program.get<bool>("--notify-demo")) {
         openxmb::debug::notify_demo = true;
     }
+#ifdef DREAMRENDER_HAVE_WAYLAND
+    const bool resident = program.get<bool>("--overlay");
+#else
+    const bool resident = false;
+#endif
+
     std::set_terminate([]() {
         spdlog::critical("Uncaught exception");
 
@@ -291,7 +308,14 @@ int main(int argc, char *argv[])
      * own thread, retries with a backoff, and reports a signed-out column until
      * it succeeds.
      */
-    if(config::CONFIG.friendsProvider == "sidecar") {
+    /* Never from a run with no screen. Connecting makes the sidecar sign in to a
+     * real account, and a few test runs side by side were enough to get it
+     * refused (2026-12-24). OPENXMB_FRIENDS_LIVE=1 overrides. */
+    const bool friends_live = std::getenv("DREAMRENDER_HEADLESS") == nullptr
+        || std::getenv("OPENXMB_FRIENDS_LIVE") != nullptr;
+    if(config::CONFIG.friendsProvider == "sidecar" && !friends_live) {
+        spdlog::info("Friends: headless run, using the stand-in cast");
+    } else if(config::CONFIG.friendsProvider == "sidecar") {
         auto path = config::CONFIG.friendsSocket;
         if(path.empty()) {
             const char* runtime = std::getenv("XDG_RUNTIME_DIR");
@@ -332,7 +356,11 @@ int main(int argc, char *argv[])
      * has drawn anything — black, because the console boots to black and the
      * startup overlay carries straight on from it. In-game mode is the one
      * exception: it is an overlay on a live game, so it starts invisible. */
-    if(program.get<bool>("--ingame") || config::CONFIG.ingameMode) {
+    if(resident) {
+        window_config.start_hidden = true;
+        window_config.sdl_gamepads = false;
+    }
+    if(resident || program.get<bool>("--ingame") || config::CONFIG.ingameMode) {
         window_config.initialColor = {0.0f, 0.0f, 0.0f, 0.0f};
     }
     window_config.fullscreen = program.get<bool>("--no-fullscreen")
@@ -344,7 +372,7 @@ int main(int argc, char *argv[])
     dreamrender::window window{window_config};
 
 #ifdef DREAMRENDER_HAVE_WAYLAND
-    if(program.get<bool>("--layer-shell")) {
+    if(resident || program.get<bool>("--layer-shell")) {
         if(!dreamrender::wayland_surface_provider::available()) {
             spdlog::error("--layer-shell needs a Wayland compositor, but WAYLAND_DISPLAY is not set");
             return 1;
@@ -361,7 +389,11 @@ int main(int argc, char *argv[])
             return 1;
         }
 
-        const auto keyboard = program.get<std::string>("--layer-keyboard");
+        /* The keyboard is the overlay's for as long as it is on screen, the
+         * same bargain as the pad. The surface does not exist while hidden, so
+         * nothing is held then. */
+        const auto keyboard = resident ? std::string{"exclusive"}
+                                       : program.get<std::string>("--layer-keyboard");
         if(keyboard == "none") layer_config.keyboard = dreamrender::layer_shell_keyboard::none;
         else if(keyboard == "on-demand") layer_config.keyboard = dreamrender::layer_shell_keyboard::on_demand;
         else if(keyboard == "exclusive") layer_config.keyboard = dreamrender::layer_shell_keyboard::exclusive;
@@ -393,8 +425,62 @@ int main(int argc, char *argv[])
     if(program.get<bool>("--background-only")) {
         shell->set_background_only(true);
     }
-    if(program.get<bool>("--ingame")) {
+    if(resident || program.get<bool>("--ingame")) {
         shell->set_ingame_mode(true);
+    }
+
+    std::unique_ptr<overlay::control> control;
+    if(resident) {
+        control = std::make_unique<overlay::control>([&window]{ window.wake(); });
+        if(!control->start()) {
+            return 1;
+        }
+        const auto set_open = [&window, &control, shell](bool open) {
+            shell->release_input();
+            if(open) {
+                /* Whatever is running now, however it was started. */
+                session::adopt(library::load_cache());
+                if(session::current().state != session::state::idle) {
+                    shell->show_running_game();
+                }
+                window.set_visible(true);
+            }
+            /* Closing leaves the surface up until the fade is over; the pad goes
+             * back to the game at once. */
+            shell->fade_ingame(open);
+            control->set_open(open);
+        };
+        shell->fade_ingame(false);
+        shell->on_back_out = [set_open]{ set_open(false); };
+        window.poll_hook = [&window, &control, shell, set_open]() {
+            if(!shell->ingame_open() && window.is_visible() && shell->ingame_fade() <= 0.0f) {
+                window.set_visible(false);
+            }
+            for(auto command : control->take_commands()) {
+                const bool open = shell->ingame_open();
+                switch(command) {
+                    case overlay::command::toggle: set_open(!open); break;
+                    case overlay::command::show:   if(!open) { set_open(true); } break;
+                    case overlay::command::hide:   if(open) { set_open(false); } break;
+                    case overlay::command::quit: {
+                        SDL_Event event{};
+                        event.type = SDL_QUIT;
+                        SDL_PushEvent(&event);
+                        break;
+                    }
+                }
+            }
+            for(const auto& e : control->take_pad_events()) {
+                if(e.type == overlay::pad_event::kind::axis) {
+                    shell->axis_motion(nullptr, static_cast<sdl::GameControllerAxis>(e.code),
+                        static_cast<int16_t>(e.value));
+                } else if(e.value != 0) {
+                    shell->button_down(nullptr, static_cast<sdl::GameControllerButton>(e.code));
+                } else {
+                    shell->button_up(nullptr, static_cast<sdl::GameControllerButton>(e.code));
+                }
+            }
+        };
     }
     spdlog::debug("Installing OpenXMB shell phase");
     window.set_phase(shell, shell, shell);

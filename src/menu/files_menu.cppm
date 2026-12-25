@@ -90,6 +90,7 @@ class files_menu : public simple_menu {
         unsigned int get_submenus_count() const override;
         menu_entry& get_submenu(unsigned int index) const override;
         result activate(action action) override;
+        bool go_up() override;
 
         void get_button_actions(std::vector<std::pair<action, std::string>>& v) override;
 
@@ -134,6 +135,7 @@ class files_menu : public simple_menu {
 
         app::shell* xmb;
         std::filesystem::path path;
+        const std::filesystem::path root = path; // Back never climbs above this
         dreamrender::resource_loader& loader;
 
         struct extra_data {

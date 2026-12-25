@@ -1057,12 +1057,10 @@ std::unique_ptr<menu::menu> main_menu::make_column(
     }
     if(column.type == "placeholder") {
         /*
-         * Network carries the console's own two rows. They are placeholders —
-         * nothing is wired behind them yet — but the art is the firmware's
-         * (tex_browser, tex_kensaku) and the wording is the console's, so the
-         * column reads right while the behaviour is still missing. Activating
-         * one reports "unsupported", which the shell already answers with the
-         * error rumble rather than a silent no-op.
+         * Network carries the console's own two rows, with the firmware's art
+         * (tex_browser, tex_kensaku) and the console's wording. Both hand over
+         * to the desktop's default browser; a search is typed on the on-screen
+         * keyboard first.
          *
          * No subtitles: the console gives neither row one, and the names say
          * what they do (Brett, 2026-08-15).
@@ -1072,10 +1070,18 @@ std::unique_ptr<menu::menu> main_menu::make_column(
             std::array rows{
                 make_simple<menu::action_menu_entry>("Internet Browser"_(),
                     assets/"icons/icon_network_browser.png", loader,
-                    []{ return result::unsupported; }),
+                    []{ return menu::open_browser("") ? result::success : result::failure; }),
                 make_simple<menu::action_menu_entry>("Internet Search"_(),
                     assets/"icons/icon_network_search.png", loader,
-                    []{ return result::unsupported; }),
+                    [this]{
+                        xmb->emplace_overlay<app::osk_overlay>("Internet Search"_(), std::string{},
+                            [](std::string words) {
+                                if(!words.empty()) {
+                                    menu::open_browser("https://duckduckgo.com/?q=" + menu::url_encode(words));
+                                }
+                            });
+                        return result::success;
+                    }),
             };
             return make_simple<menu::simple_menu>(std::move(name), std::move(icon), loader, std::move(rows));
         }
@@ -1188,6 +1194,10 @@ result main_menu::on_action(action action) {
             return entered_submenu ? (result::success | result::ok_sound)
                                    : result::success;
         case action::cancel:
+            if(in_submenu ? current_submenu->go_up()
+                          : (selected < menus.size() && menus[selected]->go_up())) {
+                return result::success | result::back_sound;
+            }
             return back() ? (result::success | result::back_sound) : result::unsupported | result::error_rumble;
         default:
             return result::unsupported;
@@ -1278,6 +1288,19 @@ bool main_menu::activate_current(action action) {
     }
     return res == result::success;
 }
+void main_menu::show_running_game() {
+    for(std::size_t i = 0; i < menus.size(); i++) {
+        if(auto* games = dynamic_cast<menu::games_menu*>(menus[i].get())) {
+            while(back()) {}
+            select(static_cast<int>(i));
+            games->show_running();
+            last_selected_menu_item = 0;
+            real_menu_item = -1.0f;
+            return;
+        }
+    }
+}
+
 bool main_menu::back() {
     if(in_submenu) {
         xmb->note_prompt_reset();

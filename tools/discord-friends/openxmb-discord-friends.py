@@ -961,6 +961,8 @@ class DiscordSource:
         self.client: Any = None
         self._task: Optional[asyncio.Task[None]] = None
         self._stopping = False
+        self._refusals = 0
+        self._retry_at = 0.0
         # Whether opening a message writes an ack back to Discord. Off unless
         # the shell's config turns it on; see `read_ack_on_open` for why the
         # default is the quiet one.
@@ -1631,8 +1633,31 @@ class DiscordSource:
 
     # -- session ----------------------------------------------------------
 
+    # After a refused login, how long before another is allowed. Doubles each time
+    # up to the cap, and a login that reaches ready clears it.
+    retry_first = 60.0
+    retry_cap = 3600.0
+
+    def note_refused(self) -> None:
+        self._refusals += 1
+        wait = min(self.retry_first * 2 ** (self._refusals - 1), self.retry_cap)
+        self._retry_at = time.monotonic() + wait
+        LOG.warning("sign-in refused %d time(s); not trying again for %.0f s",
+                    self._refusals, wait)
+
     async def start(self, token: str) -> None:
         import discord
+
+        # Every shell that attaches asks to sign in when Auto Sign-In is on, so
+        # one login serves them all, and a refusal is not answered with another
+        # attempt straight away.
+        if self._task is not None and not self._task.done():
+            LOG.debug("sign in asked for while one is already running, ignored")
+            return
+        wait = self._retry_at - time.monotonic()
+        if wait > 0:
+            LOG.warning("sign in asked for %.0f s too early after a refusal, ignored", wait)
+            return
 
         self._stopping = False
         # Two options that keep the request surface equal to the visible surface
@@ -1651,6 +1676,7 @@ class DiscordSource:
         async def on_ready() -> None:                    # noqa: ANN202
             LOG.info("gateway ready as %s (%d friend(s))",
                      source.client.user, len(source.client.friends))
+            source._refusals = 0
             source.state.signed_in = True
             source.state.detail = "ready"
             source.rebuild()
@@ -1780,6 +1806,7 @@ class DiscordSource:
             # exactly the pattern a credential-stuffer produces (§2.4-8).
             LOG.error("sign-in rejected: %s", exc)
             self.state.detail = "auth-failed"
+            self.note_refused()
         except discord.HTTPException as exc:
             if getattr(exc, "status", 0) == 429:
                 LOG.error("rate limited (429) — treat this as our bug, not as normal: %s", exc)
@@ -1790,9 +1817,11 @@ class DiscordSource:
             else:
                 LOG.error("gateway error: %s", exc)
                 self.state.detail = "error"
+            self.note_refused()
         except Exception as exc:                         # noqa: BLE001
             LOG.error("client stopped: %s", exc)
             self.state.detail = "error"
+            self.note_refused()
         finally:
             self.state.signed_in = False
             self.state.friends = {}

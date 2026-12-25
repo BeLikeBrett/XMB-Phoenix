@@ -9,19 +9,21 @@
     {
       "name": "default",
       "displayName": "Release",
-      "description": "Release build against the local AuroreEngine fork. Linux only; see PLAN.md.",
+      "description": "Release build against the local AuroreEngine fork. Linux only; see PLAN.md. Pinned to clang 22: clang 23.1.7 crashes on the engine's phase module.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/default",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_C_COMPILER": "/usr/lib/llvm22/bin/clang",
+        "CMAKE_CXX_COMPILER": "/usr/lib/llvm22/bin/clang++",
         "DREAMRENDER_LOCAL": "$env{HOME}/Projects/AuroreEngine",
         "ENABLE_BROWSER": "OFF",
         "ENABLE_VIDEO_PLAYER": "ON",
         "ENABLE_DISC_MEDIA": "OFF",
         "ENABLE_LIBRETRO": "OFF",
-        "INTERFACE_FX_DEBUG": "OFF"
+        "INTERFACE_FX_DEBUG": "OFF",
+        "CLANG_SCAN_DEPS_EXECUTABLE": "/usr/lib/llvm22/bin/clang-scan-deps",
+        "CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS": "/usr/lib/llvm22/bin/clang-scan-deps"
       }
     },
     {

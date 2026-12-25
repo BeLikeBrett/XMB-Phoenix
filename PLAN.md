@@ -162,15 +162,22 @@ refactor:
   arrives via evdev in M5, so the seam deliberately does not abstract it — which
   means nothing can drive the XMB in layer-shell mode until M5 lands.
 
-### M5 — Overlay mode (S4 + S5) — **the payoff**
-Wire it together: persistent process, Home/PS button and niri keybind both
-toggle the overlay, `EVIOCGRAB` isolates the pad, dimmed scrim over the live
-game, dismiss returns to play, quit-game from the overlay.
+### M5 — Overlay mode (S4 + S5) — **the payoff** — built, not yet proven on the real desktop
+Persistent process, PS button and `openxmb ctl toggle` both open it, `EVIOCGRAB`
+isolates the pad, the XMB fades in dimmed over the live game and lands on the
+running game's Quit row, dismissing returns to play.
 - **Done when:** Home during a Steam game opens the XMB over it, the stick drives
   the XMB and not the game, and dismissing returns to play cleanly.
+- **Shown so far (2026-12-24):** all of that in `scripts/m5-overlay-test.py`, with
+  a made-up pad and a pretend game in a private compositor.
+- **Still to do before this is ✅:** the same with the real DualSense, Steam Input
+  and a real game on niri. A game that reads the DualSense over hidraw is not
+  isolated by `EVIOCGRAB`; the launch-time `SDL_JOYSTICK_HIDAPI=0` covers only
+  games started from the XMB.
 
 ### M6 — Music and visualiser *(upstream M3)*
-Background music bus, PS3-style visualiser, ducking when overlays open.
+Playback is in (libmpv, 2026-12-24): Music and Video both play, with cover art and
+the next song following. Left: music that keeps playing while you browse, PS3-style visualiser, ducking when overlays open.
 
 ### M7 — Polish and measurement-driven perf
 Final theme artwork over placeholders, metadata panels, and a perf pass driven

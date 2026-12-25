@@ -31,7 +31,7 @@ The rendering backend is powered by [**AuroreEngine**](https://github.com/phenom
 *   **Built-in Media Viewers:**
     *   Image viewer for common formats.
     *   Text viewer.
-    *   FFmpeg-based video player with GPU-accelerated YUV decoding.
+    *   Film and music player built on libmpv.
 *   **Highly Configurable:** Runtime behavior, colors, fonts, and more can be configured via a simple `config.json` file.
 *   **Optional Modules:** The build system allows enabling or disabling major features like the video player, a planned CEF-based web browser, and libretro core support.
 
@@ -53,6 +53,7 @@ Before you begin, ensure you have the following tools and libraries installed (v
   - Vulkan headers and loader: `libvulkan-dev`, `vulkan-utility-libraries-dev`
   - SDL2 core + image + mixer: `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-mixer-dev`
   - FFmpeg (if `ENABLE_VIDEO_PLAYER=ON`): `libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev`
+  - libmpv (if `ENABLE_VIDEO_PLAYER=ON`): `libmpv-dev`
   - Freetype: `libfreetype-dev`
   - glm: `libglm-dev`
   - fmt: `libfmt-dev`

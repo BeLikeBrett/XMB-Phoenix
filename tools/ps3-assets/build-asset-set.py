@@ -64,8 +64,16 @@ ICONS = {
     "icon_settings_hide-login1-options": "tex_user",
 
     # Files and misc.
-    "icon_files_file": "tex_file_icon",
+    # tex_file_icon is a 3 px strip, not a picture; the question mark is what the
+    # console shows for something it cannot read.
+    "icon_files_file": "tex_unknown_icon",
     "icon_files_folder": "item_tex_plain_folder",
+    "icon_files_photo": "photo_tex_default",
+    "icon_files_photo_folder": "photo_tex_album_default",
+    "icon_files_music": "music_tex_default",
+    "icon_files_music_folder": "music_tex_album_default",
+    "icon_files_video": "video_tex_default",
+    "icon_files_video_folder": "video_tex_album_default",
     "icon_cursor": "tex_pointer_arrow",
     "icon_bug": "tex_console",
     "icon_licenses": "tex_security",

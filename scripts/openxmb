@@ -9,6 +9,8 @@
 # Usage:
 #   openxmb                  windowed (the default)
 #   openxmb --fullscreen     take over the display
+#   openxmb --overlay        wait hidden; the PS button brings it up over a game
+#   openxmb ctl <word>       talk to the waiting overlay: toggle, show, hide, status, quit
 #   openxmb <anything else>  passed straight through to the binary
 #
 # Windowed is the default deliberately. A capture rig has been living on DP-2
@@ -64,6 +66,11 @@ fi
 export XMB_ASSET_DIR="${XMB_ASSET_DIR:-$BUILD_DIR/share/shell}"
 export XMB_LOCALE_DIR="${XMB_LOCALE_DIR:-$BUILD_DIR/locales}"
 
+cd "$BUILD_DIR"
+case "${1:-}" in
+    ctl|--overlay) exec ./XMS.bin "$@" ;;
+esac
+
 fullscreen=0
 args=""
 for arg in "$@"; do
@@ -73,7 +80,6 @@ for arg in "$@"; do
     esac
 done
 
-cd "$BUILD_DIR"
 if [ "$fullscreen" -eq 1 ]; then
     # shellcheck disable=SC2086
     exec ./XMS.bin $args

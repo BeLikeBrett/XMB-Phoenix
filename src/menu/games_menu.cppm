@@ -124,6 +124,8 @@ class games_menu : public simple_menu {
          * frame for the selected column. */
         void tick() override;
 
+        /* Puts the cursor on the running game's Quit row. */
+        void show_running();
     private:
         void start_scan();
         void rebuild_entries();

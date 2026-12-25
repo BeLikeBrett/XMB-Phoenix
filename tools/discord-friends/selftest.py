@@ -355,12 +355,60 @@ def test_mark_read() -> None:
                 proc.wait(timeout=5)
 
 
+def test_sign_in_guard() -> None:
+    """A burst of sign-in requests must be one login, and a refusal must cost time.
+
+    Every shell that attaches asks to sign in when Auto Sign-In is on. On
+    2026-12-24 eleven shells attached within a minute and each one became its own
+    login, which Discord answered with 403s. The client here is a stub that is
+    refused, so nothing reaches the network.
+    """
+    print("sign-in guard (stub client, no network)")
+
+    async def scenario(tmp: str) -> None:
+        attempts: list[str] = []
+        src = _source(tmp)
+
+        async def refused(token: str) -> None:
+            attempts.append(token)
+            await asyncio.sleep(0.05)
+            src.state.detail = "error"
+            if hasattr(src, "note_refused"):
+                src.note_refused()
+
+        src._run = refused
+        for _ in range(10):
+            await src.start("x")
+        await asyncio.sleep(0.2)
+        check("ten requests at once are one login", len(attempts), 1)
+        await src.start("x")
+        await asyncio.sleep(0.1)
+        check("no new login straight after a refusal", len(attempts), 1)
+        if hasattr(src, "_retry_at"):
+            first = src._retry_at - time.monotonic()
+            src._retry_at = 0.0
+        await src.start("x")
+        await asyncio.sleep(0.1)
+        check("allowed again once the wait is over", len(attempts), 2)
+        if hasattr(src, "_retry_at"):
+            check("the second wait is longer", src._retry_at - time.monotonic() > first, True)
+
+    try:
+        import discord  # noqa: F401
+    except ImportError:
+        print("  skip  (no venv - run setup-venv.sh)")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        asyncio.run(scenario(tmp))
+
+
 def main() -> int:
     test_status_mapping()
     test_activity_split()
     test_presence()
     test_protocol()
     test_mark_read()
+    test_sign_in_guard()
     print()
     if failures:
         print(f"{len(failures)} failure(s)")

@@ -18,7 +18,13 @@
 
 module;
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <map>
@@ -29,65 +35,63 @@ import :programs;
 
 namespace programs {
 
+std::string lower_extension(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
+}
+
+std::string mime_type_for(const std::filesystem::path& path) {
+    static const std::map<std::string, std::string, std::less<>> mime_types = {
+        {".txt", "text/plain"}, {".md", "text/markdown"}, {".html", "text/html"}, {".htm", "text/html"},
+        {".css", "text/css"}, {".js", "application/javascript"}, {".json", "application/json"},
+        {".xml", "application/xml"}, {".pdf", "application/pdf"},
+
+        {".jpg", "image/jpeg"}, {".jpeg", "image/jpeg"}, {".png", "image/png"}, {".gif", "image/gif"},
+        {".bmp", "image/bmp"}, {".svg", "image/svg+xml"}, {".ico", "image/x-icon"}, {".webp", "image/webp"},
+        {".tif", "image/tiff"}, {".tiff", "image/tiff"}, {".tga", "image/x-tga"},
+
+        {".mp3", "audio/mpeg"}, {".wav", "audio/wav"}, {".ogg", "audio/ogg"}, {".oga", "audio/ogg"},
+        {".opus", "audio/opus"}, {".flac", "audio/flac"}, {".m4a", "audio/mp4"}, {".aac", "audio/aac"},
+        {".wma", "audio/x-ms-wma"}, {".aif", "audio/aiff"}, {".aiff", "audio/aiff"},
+
+        {".mp4", "video/mp4"}, {".m4v", "video/mp4"}, {".avi", "video/x-msvideo"}, {".mkv", "video/x-matroska"},
+        {".mov", "video/quicktime"}, {".webm", "video/webm"}, {".mpg", "video/mpeg"}, {".mpeg", "video/mpeg"},
+        {".wmv", "video/x-ms-wmv"}, {".flv", "video/x-flv"}, {".ts", "video/mp2t"}, {".m2ts", "video/mp2t"},
+
+        {".zip", "application/zip"}, {".tar", "application/x-tar"}, {".gz", "application/gzip"},
+        {".7z", "application/x-7z-compressed"}, {".exe", "application/x-executable"},
+        {".deb", "application/vnd.debian.binary-package"}, {".rpm", "application/x-rpm"},
+        {".app", "application/x-executable"}, {".dmg", "application/x-apple-diskimage"},
+    };
+    const auto it = mime_types.find(lower_extension(path));
+    return it == mime_types.end() ? "application/octet-stream" : it->second;
+}
+
+std::vector<std::filesystem::path> siblings_of(const std::filesystem::path& path, std::string_view mime_prefix) {
+    std::vector<std::filesystem::path> found;
+    std::error_code ec;
+    for(std::filesystem::directory_iterator it{path.parent_path(), ec}, end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        const auto& p = it->path();
+        if(it->is_regular_file(entry_ec) && p.filename().native()[0] != '.' && mime_type_for(p).starts_with(mime_prefix)) {
+            found.push_back(p);
+        }
+    }
+    std::ranges::sort(found); // the order the column lists them in
+    if(std::ranges::find(found, path) == found.end()) {
+        found = {path};
+    }
+    return found;
+}
+
 file_info::file_info(const std::filesystem::path& path) {
     name = path.filename().string();
     display_name = name;
-    
-    // Determine MIME type based on file extension
-    std::string ext = path.extension().string();
-    if (ext.empty()) {
-        mime_type = "application/octet-stream";
-        content_type = "unknown";
-        fast_content_type = "unknown";
-    } else {
-        // Common MIME type mappings
-        static const std::map<std::string, std::string> mime_types = {
-            {".txt", "text/plain"},
-            {".md", "text/markdown"},
-            {".html", "text/html"},
-            {".htm", "text/html"},
-            {".css", "text/css"},
-            {".js", "application/javascript"},
-            {".json", "application/json"},
-            {".xml", "application/xml"},
-            {".pdf", "application/pdf"},
-            {".jpg", "image/jpeg"},
-            {".jpeg", "image/jpeg"},
-            {".png", "image/png"},
-            {".gif", "image/gif"},
-            {".bmp", "image/bmp"},
-            {".svg", "image/svg+xml"},
-            {".ico", "image/x-icon"},
-            {".mp3", "audio/mpeg"},
-            {".wav", "audio/wav"},
-            {".ogg", "audio/ogg"},
-            {".mp4", "video/mp4"},
-            {".avi", "video/x-msvideo"},
-            {".mkv", "video/x-matroska"},
-            {".mov", "video/quicktime"},
-            {".zip", "application/zip"},
-            {".tar", "application/x-tar"},
-            {".gz", "application/gzip"},
-            {".7z", "application/x-7z-compressed"},
-            {".exe", "application/x-executable"},
-            {".deb", "application/vnd.debian.binary-package"},
-            {".rpm", "application/x-rpm"},
-            {".app", "application/x-executable"},
-            {".dmg", "application/x-apple-diskimage"}
-        };
-        
-        auto it = mime_types.find(ext);
-        if (it != mime_types.end()) {
-            mime_type = it->second;
-            content_type = it->second;
-            fast_content_type = it->second;
-        } else {
-            mime_type = "application/octet-stream";
-            content_type = "unknown";
-            fast_content_type = "unknown";
-        }
-    }
-    
+    mime_type = mime_type_for(path);
+    content_type = mime_type;
+    fast_content_type = mime_type;
+
     // Try to determine icon name based on file type
     if (mime_type.find("text/") == 0) {
         icon_name = "text-x-generic";

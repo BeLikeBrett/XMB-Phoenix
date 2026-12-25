@@ -20,11 +20,13 @@
 
 module;
 
+#include <algorithm>
 #include <array>
-#include <cassert>
+#include <chrono>
 #include <filesystem>
-#include <future>
+#include <memory>
 #include <string_view>
+#include <vector>
 
 export module openxmb.app:image_viewer;
 
@@ -42,15 +44,26 @@ using namespace app;
 
 export class image_viewer : private base_viewer, public component, public action_receiver, public event_receiver, public joystick_receiver, public mouse_receiver {
     public:
-        image_viewer(std::filesystem::path path, dreamrender::resource_loader& loader) : path(std::move(path)) {
-            texture = std::make_shared<dreamrender::texture>(loader.getDevice(), loader.getAllocator());
-            load_future = loader.loadTexture(texture.get(), this->path);
+        image_viewer(std::filesystem::path path, dreamrender::resource_loader& loader)
+            : loader(&loader), files(siblings_of(path, "image/")) {
+            index = static_cast<std::size_t>(std::ranges::find(files, path) - files.begin());
+            load();
         }
         image_viewer(std::shared_ptr<dreamrender::texture> texture) : texture(std::move(texture)) {
         }
 
         result tick(shell*) override {
-            if(!texture->loaded) {
+            // The picture on screen stays up until the next one is ready.
+            if(incoming && incoming->loaded) {
+                if(texture) {
+                    loader->getDevice().waitIdle(); // a frame in flight may still be drawing it
+                }
+                texture = std::move(incoming);
+                zoom = 1.0f;
+                offset = {0.0f, 0.0f};
+                shown_at = std::chrono::steady_clock::now();
+            }
+            if(!ready()) {
                 return result::success;
             }
             image_width = texture->width;
@@ -61,32 +74,43 @@ export class image_viewer : private base_viewer, public component, public action
         }
 
         void render(dreamrender::gui_renderer& renderer, class shell* xmb) override {
-            if(!texture->loaded) {
+            if(!ready()) {
                 return;
             }
-            // Left-aligned at y ~= 0.833 H (docs/PS3-XMB-REFERENCE.md §7.3a);
-            // see main_menu.cpp's render() for the x-margin citation.
+            renderer.draw_rect(glm::vec2(0.0f), glm::vec2(1.0f), glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+            base_viewer::render(texture->imageView.get(), 1.0f, renderer);
+
+            // The hints would sit on the photograph, so they leave after a moment.
+            if(std::chrono::steady_clock::now() - shown_at > std::chrono::seconds(4)) {
+                return;
+            }
             render_controller_buttons(xmb, renderer, std::array{
                 std::pair{action::up, std::string_view{"Zoom In"}},
                 std::pair{action::down, std::string_view{"Zoom Out"}},
                 std::pair{action::extra, std::string_view{"Reset"}},
-                std::pair{action::cancel, std::string_view{"Close"}},
+                std::pair{action::cancel, std::string_view{"Back"}},
             });
-
-            constexpr float size = 0.875f;
-            base_viewer::render(texture->imageView.get(), size, renderer);
         }
         result on_action(action action) override {
+            shown_at = std::chrono::steady_clock::now();
             if(action == action::cancel) {
                 return result::close;
             }
-            else {
-                result r = base_viewer::on_action(action);
-                if(r != result::unsupported) {
-                    return r;
+            const bool back = action == action::left || action == action::page_left;
+            const bool forward = action == action::right || action == action::page_right;
+            if(back || forward) {
+                if(incoming) {
+                    return result::success; // still fetching the last one asked for
                 }
+                if(back ? index == 0 : index + 1 >= files.size()) {
+                    return result::unsupported | result::error_rumble;
+                }
+                index += back ? -1 : 1;
+                load();
+                return result::success;
             }
-            return result::failure;
+            const result r = base_viewer::on_action(action);
+            return r != result::unsupported ? r : result::failure;
         }
 
         result on_joystick(unsigned int index, float x, float y) override {
@@ -108,14 +132,25 @@ export class image_viewer : private base_viewer, public component, public action
         }
 
         [[nodiscard]] bool is_opaque() const override {
-            // This is probably undefined behavior/a race condition, but it works well enough.
-            // Maybe one day the entire program will explode due to this, oh well!
-            return texture->loaded;
+            return ready();
+        }
+        [[nodiscard]] bool covers_background() const override {
+            return ready();
         }
     private:
-        std::filesystem::path path;
+        [[nodiscard]] bool ready() const { return texture && texture->loaded; }
+
+        void load() {
+            incoming = std::make_shared<dreamrender::texture>(loader->getDevice(), loader->getAllocator());
+            loader->loadTexture(incoming.get(), files[index]);
+        }
+
+        dreamrender::resource_loader* loader = nullptr;
+        std::vector<std::filesystem::path> files;
+        std::size_t index = 0;
         std::shared_ptr<dreamrender::texture> texture;
-        std::shared_future<void> load_future;
+        std::shared_ptr<dreamrender::texture> incoming;
+        std::chrono::steady_clock::time_point shown_at = std::chrono::steady_clock::now();
 };
 
 namespace {

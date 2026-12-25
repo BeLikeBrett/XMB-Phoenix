@@ -126,6 +126,34 @@ std::unordered_set<int> ancestors_of_self() {
  *
  * Stops after the first match when `first_only`, which is what polling wants.
  */
+/*
+ * A working directory alone is weak evidence: a terminal, or an editor started
+ * from one, sitting in the game's folder has it too, and quitting the game must
+ * not close it. So it only counts for something Steam started, or something with
+ * no terminal behind it.
+ */
+bool cwd_counts(int pid) {
+    std::ifstream env("/proc/" + std::to_string(pid) + "/environ", std::ios::binary);
+    std::string entry;
+    while(std::getline(env, entry, '\0')) {
+        if(entry.starts_with("SteamAppId=")) {
+            return true;
+        }
+    }
+    std::ifstream stat("/proc/" + std::to_string(pid) + "/stat");
+    std::string line;
+    std::getline(stat, line);
+    const auto close = line.rfind(')');
+    if(close == std::string::npos) {
+        return false;
+    }
+    /* state, ppid, pgrp, session, tty_nr */
+    std::istringstream rest(line.substr(close + 1));
+    char state = 0;
+    int ppid = 0, pgrp = 0, sid = 0, tty = 0;
+    return (rest >> state >> ppid >> pgrp >> sid >> tty) && tty == 0;
+}
+
 std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool first_only) {
     std::vector<int> found;
     if(dir.empty()) {
@@ -178,7 +206,9 @@ std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool fir
             if(link_ec) {
                 continue;
             }
-            if(under_prefix(target.string())) {
+            if(under_prefix(target.string())
+                && (std::string_view{link} == "exe" || cwd_counts(pid)))
+            {
                 found.push_back(pid);
                 break;
             }
@@ -284,6 +314,30 @@ bool launch(const library::game& game) {
 
     spdlog::info("Session: launched {}, waiting for its process", game.title);
     return true;
+}
+
+bool adopt(const std::vector<library::game>& games) {
+    std::lock_guard lock(mutex);
+    if(current_status.state != state::idle) {
+        return false;
+    }
+    for(const auto& game : games) {
+        if(game.install_dir.empty()) {
+            continue;
+        }
+        if(const int pid = find_process_in(game.install_dir); pid != 0) {
+            current_status = status{};
+            current_status.state = state::running;
+            current_status.game_id = game.id;
+            current_status.title = game.title;
+            current_status.pid = pid;
+            current_status.started_at = std::chrono::steady_clock::now();
+            watch_dir = game.install_dir;
+            spdlog::info("Session: {} was already running as pid {}", game.title, pid);
+            return true;
+        }
+    }
+    return false;
 }
 
 void poll() {

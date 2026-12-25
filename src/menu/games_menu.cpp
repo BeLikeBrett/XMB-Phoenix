@@ -68,6 +68,12 @@ games_menu::~games_menu() {
     }
 }
 
+void games_menu::show_running() {
+    running_game_id = session::current().game_id;
+    rebuild_entries();
+    selected_submenu = 0;
+}
+
 void games_menu::start_scan() {
     if(scanning.exchange(true)) {
         return;

@@ -127,6 +127,11 @@ class menu : public menu_entry {
          * loop. Default is a no-op. */
         virtual void tick() {
         }
+        /* Back, inside a column that browses folders: up to the folder above.
+         * False when there is nothing above, and Back means what it always does. */
+        virtual bool go_up() {
+            return false;
+        }
         virtual void get_button_actions(std::vector<std::pair<action, std::string>>& v) {
 
         }
@@ -205,8 +210,8 @@ class action_menu_entry_generic : public Base {
         result activate(action action) override {
             if(on_action) {
                 return on_action(action);
-            } else if(action != action::ok) {
-                return result::unsupported;
+            } else if(action != action::ok || !on_activate) {
+                return result::unsupported; // a row may be text only, like "Loading..."
             }
             return on_activate();
         }

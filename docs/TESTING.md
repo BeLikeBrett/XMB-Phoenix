@@ -54,12 +54,11 @@ Crossbar navigation: columns are ordered by `layout.json` (`users, settings,
 photo, music, video, tv, game, application, network, friends`) and selection
 starts at index 0, so the Game column is 6× Right. Down enters the column.
 
-**A held direction key auto-repeats, and the harness holds them.** The shell
-repeats after 300 ms and then every 50 ms, and stdin lines are not consumed the
-instant they are written — a `down` and its `up` a line apart routinely land
-half a second apart, which is three or four extra moves per press. Counting
-Rights to reach a column therefore does not work. Either drive the crossbar into
-an end stop (selection clamps at the last column) or, better, point
+**One press is one move, since 2026-12-24.** Before that a `down` and its `up`
+could land half a second apart and the shell auto-repeated in between, so counted
+key presses drifted. The release was stuck in C's `stdin` buffer, where the
+engine's check could not see it; `headless_line_ready()` now unties `std::cin`.
+It is still more robust not to walk the crossbar at all: point
 `$OPENXMB_LAYOUT` at a cut-down layout that puts the column you want first:
 
 ```json
@@ -72,9 +71,15 @@ That exact layout is checked in at `scripts/layouts/friends.json`. **Point
 an error, and the shell quietly falls back to the built-in eleven-column layout,
 which makes every counted keypress in a driver script land somewhere else.
 
-Column 0 is selected at startup, so that needs no navigation at all, and a
-single Right lands on the last column however many times it repeats. `Return`
-is not a direction and does not repeat.
+Column 0 is selected at startup, so that needs no navigation at all.
+
+**Headless never touches the Discord helper.** With no screen the shell uses the
+stand-in friends whatever the config says, because connecting makes the helper
+sign in to a real account: a handful of test runs side by side got it refused on
+2026-12-24. `OPENXMB_FRIENDS_LIVE=1` overrides, for a run meant to test exactly that.
+
+**Set `DREAMRENDER_HEADLESS_OUTPUT_DIR`.** Without it every frame is saved to
+`output/` in the current folder, thousands of them.
 
 **Headless does not exercise everything.** `initWindow()` is skipped entirely
 when headless, so the whole `surface_provider` path is untested by any of the
@@ -101,6 +106,9 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `scripts/session-quit-safety-test.sh` | Regression test for the quit-kills-the-desktop bug. **Run this after touching `src/session.cpp`.** |
 | `scripts/m3-real-steam-test.sh` | End-to-end launch/quit against real Steam. `observe` inspects without quitting; `full` does the round trip. |
 | `scripts/m4-layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
+| `scripts/m5-overlay-test.py` | The in-game overlay, end to end, in a private headless sway with a made-up pad: opens, takes the pad, gives it back, quits a pretend game. About 35 s, never touches the live desktop. **Run this after touching `src/overlay.cpp`, `src/session.cpp` or the surface code.** Set `OPENXMB_TEST_OUT_DIR` to keep the log and pictures. |
+| `scripts/media-columns-test.py` | Photo, Music and Video on files it makes with known colours: play, end, broken file, folders, huge photo, empty folder. **Run this after touching `src/programs/` or `files_menu.cpp`.** |
+| `scripts/files-menu-shrink-test.sh` | Regression test for a crash when a folder has fewer entries than the last. |
 | `scripts/boot-latency-test.sh` | Times how long after launch the window actually covers the screen. **Run this after touching anything on the path to the first frame** — `window::init()`, the SDL init split, the initial cleared frame. |
 
 ### `boot-latency-test.sh`
@@ -168,11 +176,8 @@ screen into the evidence directory so transparency can be eyeballed.
 Options: `--output`, `--layer`, `--keyboard`, `--ingame`, `--seconds`,
 `--dry-run`. Point `OPENXMB_LAYER_TEST_OUT_DIR` somewhere to keep the evidence.
 
-**There is no keyboard in layer-shell mode yet.** With
-`keyboard_interactivity: none` the compositor sends no keys, and SDL has no
-window to receive them anyway. Nothing can drive the XMB there until the evdev
-input router lands in M5; `--ingame` and `--background-only` are how you choose
-what it renders in the meantime.
+With `keyboard_interactivity: none` the compositor sends no keys. `--overlay` asks
+for the keyboard while it is up, and reads gamepads itself (`src/overlay.cpp`).
 
 ---
 

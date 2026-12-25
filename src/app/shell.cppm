@@ -104,6 +104,13 @@ namespace app
              * config. Safe to call when there is no ambience file. `fade` eases
              * it in rather than dropping it in at volume — the boot splash
              * passes the length of its own dissolve. */
+            /* A film or a song has the speakers to itself. */
+            void set_media_playing(bool playing) {
+                if(media_playing != playing) {
+                    media_playing = playing;
+                    apply_background_music(std::chrono::milliseconds(800));
+                }
+            }
             void apply_background_music(std::chrono::milliseconds fade = std::chrono::milliseconds(0));
             void reload_fonts();
             void reload_button_icons();
@@ -526,6 +533,29 @@ namespace app
 
             dreamrender::window* get_window() const { return this->win; }
 
+            /* Overlay mode: the XMB fades over the game and away again. */
+            void fade_ingame(bool in) {
+                ingame_fade_from = ingame_fade();
+                ingame_fade_to = in ? 1.0f : 0.0f;
+                ingame_fade_start = std::chrono::steady_clock::now();
+            }
+            /* What was last asked for; the fade may still be on its way there. */
+            [[nodiscard]] bool ingame_open() const { return ingame_fade_to > 0.0f; }
+            [[nodiscard]] float ingame_fade() const {
+                const auto p = static_cast<float>(utils::progress(std::chrono::steady_clock::now(),
+                    ingame_fade_start, ingame_fade_length));
+                return ingame_fade_from + (ingame_fade_to - ingame_fade_from) * p;
+            }
+            void show_running_game() { menu.show_running_game(); }
+            /* Forgets everything held down. For when the shell stops listening
+             * with a button still pressed: the release goes to somebody else, and
+             * a press with no release repeats for ever. */
+            void release_input();
+
+            /* Overlay mode: Back with nothing left to back out of. Unset, it is
+             * the buzz it always was. */
+            std::function<void()> on_back_out;
+
             void set_ingame_mode(bool ingame_mode) { this->ingame_mode = ingame_mode; }
             bool get_ingame_mode() const { return ingame_mode; }
 
@@ -867,6 +897,11 @@ namespace app
             // state
             bool background_only = false;
             bool ingame_mode = false;
+            /* Settled at full strength, so in-game mode chosen in Settings looks as it did. */
+            static constexpr auto ingame_fade_length = std::chrono::milliseconds(200);
+            float ingame_fade_from = 1.0f;
+            float ingame_fade_to = 1.0f;
+            std::chrono::steady_clock::time_point ingame_fade_start{};
 
             bool blur_background = false;
             time_point last_blur_background_change;
@@ -895,6 +930,7 @@ namespace app
             // Slightly longer fade, PS3-like but still snappy
             constexpr static auto overlay_transition_duration = std::chrono::milliseconds(400);
 
+            bool media_playing = false;
             // Button-prompt row fade state -- see render_controller_buttons().
             // 100 ms linear is the real firmware number (§7.1); the
             // change-detection that drives it is this fork's own.

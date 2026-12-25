@@ -59,14 +59,8 @@ namespace menu {
 
     namespace {
 
-    std::string lower_extension(std::filesystem::path path)
-    {
-        auto ext = path.extension().string();
-        std::ranges::transform(ext, ext.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        return ext;
-    }
+    /* Longest side of a picture in the list; its row is far smaller, even at 4K. */
+    constexpr unsigned int thumbnail_extent = 512;
 
     std::string format_size(std::uint64_t size)
     {
@@ -110,19 +104,32 @@ namespace menu {
         return config::CONFIG.asset_directory / "icons" / (info.is_directory ? "icon_files_folder.png" : "icon_files_file.png");
     }
 
-    std::filesystem::path icon_for_file(const std::filesystem::path& file_path, const file_info& info)
+    /* The console draws a folder with the motif of the column it is in, and a
+     * file it has no picture for with the motif of what it holds. */
+    std::filesystem::path icon_for_file(const std::filesystem::path& file_path, const file_info& info,
+        const std::filesystem::path& root)
     {
-        auto extension = lower_extension(file_path);
-        if(info.content_type.starts_with("image/") ||
-            extension == ".png" || extension == ".jpg" || extension == ".jpeg" ||
-            extension == ".bmp" || extension == ".gif") {
+        if(info.content_type.starts_with("image/")) {
             return file_path;
         }
 
-        if(auto r = utils::resolve_icon_from_json(info.content_type)) {
-            return *r;
+        std::string_view motif;
+        if(info.is_directory) {
+            const auto column = root.filename();
+            motif = column == "Pictures" ? "photo_folder" : column == "Music" ? "music_folder"
+                  : column == "Videos" ? "video_folder" : "";
+        } else if(info.content_type.starts_with("audio/")) {
+            motif = "music";
+        } else if(info.content_type.starts_with("video/")) {
+            motif = "video";
         }
-
+        if(!motif.empty()) {
+            auto icon = config::CONFIG.asset_directory / "icons" / ("icon_files_" + std::string{motif} + ".png");
+            std::error_code ec;
+            if(std::filesystem::exists(icon, ec)) {
+                return icon;
+            }
+        }
         return fallback_icon_for(info);
     }
 
@@ -258,7 +265,8 @@ namespace menu {
             auto status = entry.status();
             is_directory = std::filesystem::is_directory(status);
             is_symlink = std::filesystem::is_symlink(status);
-            is_hidden = !name.empty() && name[0] == '.';
+            // lost+found is the filesystem's own, on any drive that has one.
+            is_hidden = !name.empty() && (name[0] == '.' || name == "lost+found");
             
             if (std::filesystem::is_regular_file(status)) {
                 size = std::filesystem::file_size(entry.path());
@@ -268,58 +276,7 @@ namespace menu {
             
             modification_time = entry.last_write_time();
             
-            // Determine content type based on file extension
-            std::string ext = lower_extension(entry.path());
-            if (ext.empty()) {
-                if (is_directory) {
-                    content_type = "inode/directory";
-                } else {
-                    content_type = "application/octet-stream";
-                }
-            } else {
-                // Common MIME type mappings
-                static const std::map<std::string, std::string> mime_types = {
-                    {".txt", "text/plain"},
-                    {".md", "text/markdown"},
-                    {".html", "text/html"},
-                    {".htm", "text/html"},
-                    {".css", "text/css"},
-                    {".js", "application/javascript"},
-                    {".json", "application/json"},
-                    {".xml", "application/xml"},
-                    {".pdf", "application/pdf"},
-                    {".jpg", "image/jpeg"},
-                    {".jpeg", "image/jpeg"},
-                    {".png", "image/png"},
-                    {".gif", "image/gif"},
-                    {".bmp", "image/bmp"},
-                    {".svg", "image/svg+xml"},
-                    {".ico", "image/x-icon"},
-                    {".mp3", "audio/mpeg"},
-                    {".wav", "audio/wav"},
-                    {".ogg", "audio/ogg"},
-                    {".mp4", "video/mp4"},
-                    {".avi", "video/x-msvideo"},
-                    {".mkv", "video/x-matroska"},
-                    {".mov", "video/quicktime"},
-                    {".zip", "application/zip"},
-                    {".tar", "application/x-tar"},
-                    {".gz", "application/gzip"},
-                    {".7z", "application/x-7z-compressed"},
-                    {".exe", "application/x-executable"},
-                    {".deb", "application/vnd.debian.binary-package"},
-                    {".rpm", "application/x-rpm"},
-                    {".app", "application/x-executable"},
-                    {".dmg", "application/x-apple-diskimage"}
-                };
-                
-                auto it = mime_types.find(ext);
-                if (it != mime_types.end()) {
-                    content_type = it->second;
-                } else {
-                    content_type = "application/octet-stream";
-                }
-            }
+            content_type = is_directory ? "inode/directory" : programs::mime_type_for(entry.path());
         } catch (const std::exception& e) {
             spdlog::warn("Error getting file info for {}: {}", entry.path().string(), e.what());
             content_type = "application/octet-stream";
@@ -447,7 +404,7 @@ namespace menu {
             auto file_path = path / info.name;
             extra_data_entries.push_back({file_path, info});
 
-            auto icon_path = icon_for_file(file_path, info);
+            auto icon_path = icon_for_file(file_path, info, root);
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
             auto entry = std::make_unique<action_menu_entry>(
                 info.display_name,
@@ -460,7 +417,7 @@ namespace menu {
 
             if(!icon_path.empty()) {
                 try {
-                    loader.loadTexture(&entry->get_icon(), icon_path);
+                    loader.loadTexture(&entry->get_icon(), icon_path, thumbnail_extent);
                 } catch (const std::exception& e) {
                     spdlog::debug("Failed to load icon for {}: {}", info.name, e.what());
                     auto fallback = fallback_icon_for(info);
@@ -475,6 +432,13 @@ namespace menu {
             }
 
             entries.push_back(std::move(entry));
+        }
+
+        if(entries.empty()) {
+            // The console's own words for an empty list. No picture, no action.
+            entries.push_back(std::make_unique<action_menu_entry>(
+                "There are no titles."_(),
+                dreamrender::texture(loader.getDevice(), loader.getAllocator()), std::function<result()>{}));
         }
 
         selected_submenu = 0;
@@ -724,6 +688,19 @@ namespace menu {
                     break;
             }
         });
+    }
+
+    bool files_menu::go_up() {
+        if(path == root) {
+            return false;
+        }
+        auto left = path;
+        path = path.parent_path();
+        entries.clear();
+        extra_data_entries.clear();
+        old_selected_item = std::move(left); // come back to the folder we were in
+        reload();
+        return true;
     }
 
     result files_menu::activate(action action) {

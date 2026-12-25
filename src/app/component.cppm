@@ -220,6 +220,9 @@ export class component {
          */
         [[nodiscard]] virtual float shell_visibility() const { return -1.0f; }
         [[nodiscard]] virtual bool enable_cursor() const { return false; }
+        /* True while this covers every pixel, so the background behind it is
+         * neither decoded nor drawn. */
+        [[nodiscard]] virtual bool covers_background() const { return false; }
     protected:
         void render_controller_buttons(app::shell* xmb, dreamrender::gui_renderer& renderer, std::span<const std::pair<::action, std::string_view>> buttons) const;
 };
