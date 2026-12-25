@@ -61,9 +61,8 @@ export class choice_overlay : public component, public action_receiver {
          * plate down the right-hand band, which the list draws itself; see
          * option_panel_* in main_menu.cppm and §7.3c. */
         [[nodiscard]] bool is_inline() const override { return true; }
-        /* Settling times off the console, 60 fps capture: an option list takes
-         * 250 ms to open and 100 ms to close (§7.3c). Not durations of a tween
-         * -- how long the move takes to stop moving. */
+        /* The panel follows a moment behind the row that comes forward for it, and
+         * goes at once (docs/ANIMATIONS.md, §7.3c). */
         [[nodiscard]] std::chrono::milliseconds fade_duration(bool in) const override {
             return std::chrono::milliseconds(in ? 250 : 100);
         }

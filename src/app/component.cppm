@@ -94,7 +94,8 @@ export namespace events {
         float yrel;
     };
     struct mouse_scroll {
-        float x;
+        float x;    // notches, positive away from you
+        float sideways = 0.0f;
     };
 
     enum class logical_mouse_button {
@@ -122,6 +123,27 @@ export namespace events {
         float x;
         float y;
     };
+}
+
+/*
+ * What a key on a real keyboard types, by its scancode, on a US layout; 0 for a
+ * key that types nothing. SDL's own text events do not reach the overlay, whose
+ * keys come from the compositor.
+ */
+export constexpr char typed_char(unsigned int code, bool shift) {
+    if(code >= 4 && code <= 29) {
+        return static_cast<char>((shift ? 'A' : 'a') + (code - 4));
+    }
+    if(code >= 30 && code <= 39) {
+        return shift ? "!@#$%^&*()"[code - 30] : "1234567890"[code - 30];
+    }
+    if(code == 44) {
+        return ' ';
+    }
+    if(code >= 45 && code <= 56 && code != 50) {
+        return shift ? "_+{}| :\"~<>?"[code - 45] : "-=[]\\ ;'`,./"[code - 45];
+    }
+    return 0;
 }
 
 export struct event {
@@ -198,14 +220,21 @@ export class component {
          */
         [[nodiscard]] virtual bool repeats(action /*a*/) const { return false; }
         /*
-         * How long this overlay takes to settle, coming and going. Two figures,
-         * not one: on the console opening is consistently ~2.3x slower than
-         * closing (§7.3c). The default pair is the shell's own long-standing
-         * 400 ms, unsourced but left alone for overlays nobody has filmed.
+         * How long this overlay takes, coming and going. It arrives on the
+         * shell's own easing, nearly all of it in the first 120 ms, and leaves in
+         * a straight line: 172 ms, or ten of the console's frames.
          */
         [[nodiscard]] virtual std::chrono::milliseconds fade_duration(bool in) const {
-            return std::chrono::milliseconds(400);
+            return std::chrono::milliseconds(in ? 300 : 172);
         }
+        /*
+         * A window arrives a tenth too large and settles, and leaves by growing
+         * again as it fades. Read off the console's keyboard, both ways
+         * (docs/ANIMATIONS.md).
+         */
+        [[nodiscard]] virtual bool is_window() const { return false; }
+        /* How dark the shell goes behind it, 0 to 1. */
+        [[nodiscard]] virtual float darkens() const { return 0.0f; }
         [[nodiscard]] virtual bool do_fade_in() const { return false; }
         [[nodiscard]] virtual bool do_fade_out() const { return false; }
         /*

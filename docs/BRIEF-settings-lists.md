@@ -67,6 +67,9 @@ Recorded in `docs/PS3-XMB-REFERENCE.md` §7.3c.
 
 ### 1. Dim the parent. Never blur it.
 
+> **Out of date (2026-12-24):** the rows stay sharp, but the wave does go soft.
+> `ANIMATIONS.md`.
+
 Tested explicitly, because this project has a blur layer
 (`src/app/layers/blur_layer.cpp`) and reaching for it here would be a plausible
 mistake. Edge sharpness relative to contrast does **not** collapse when a
@@ -104,6 +107,9 @@ measured. The value and subtitle figures are single short strings and are
 weaker still.
 
 ### 3. Transition timings — the shell is 4.5× too fast
+
+> **Out of date (2026-12-24):** 610 ms is a settling time and must not be used as a
+> duration. The curve is in `ANIMATIONS.md`.
 
 Measured by 60 fps capture with dead air between events:
 

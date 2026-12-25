@@ -245,14 +245,6 @@ bool is_steam_non_game(std::uint64_t appid, std::string_view name) {
         || lower.starts_with("steamworks common");
 }
 
-std::filesystem::path art_cache_dir() {
-    auto base = env_path("XDG_CACHE_HOME");
-    if(base.empty()) {
-        base = home_dir() / ".cache";
-    }
-    return base / "openxmb" / "art";
-}
-
 /*
  * Fetches cover art Steam never cached locally.
  *
@@ -402,6 +394,11 @@ void resolve_steam_art(const std::filesystem::path& root, std::uint64_t appid, g
         g.hero = pick(cache / (std::to_string(appid) + "_library_hero.jpg"));
     }
 
+    g.logo = find_nested("logo.png");
+    if(g.logo.empty()) {
+        g.logo = pick(dir / "logo.png");
+    }
+
     /* library_header.jpg is 460x215 -- the closest thing a Steam title has to a
      * PS3 ICON0, which is 320x176. library_hero is 1920x620 and far too wide to
      * read as a game tile, so it stays the last resort it always was. */
@@ -436,6 +433,14 @@ void resolve_steam_art(const std::filesystem::path& root, std::uint64_t appid, g
     }
 }
 
+}
+
+std::filesystem::path art_cache_dir() {
+    auto base = env_path("XDG_CACHE_HOME");
+    if(base.empty()) {
+        base = home_dir() / ".cache";
+    }
+    return base / "openxmb" / "art";
 }
 
 std::string_view source_name(source s) {
@@ -790,6 +795,9 @@ std::vector<game> load_cache() {
             g.cover = art("cover");
             g.banner = art("banner");
             g.hero = art("hero");
+            g.logo = art("logo");
+            g.tile = art("tile");
+            g.hero_light = entry.value("hero_light", -1.0f);
             g.last_played = entry.value("last_played", std::int64_t{0});
             g.size_on_disk = entry.value("size_on_disk", std::uint64_t{0});
             g.install_dir = entry.value("install_dir", std::string{});
@@ -823,6 +831,9 @@ bool save_cache(const std::vector<game>& games) {
             entry["cover"] = g.cover.string();
             entry["banner"] = g.banner.string();
             entry["hero"] = g.hero.string();
+            entry["logo"] = g.logo.string();
+            entry["tile"] = g.tile.string();
+            entry["hero_light"] = g.hero_light;
             entry["last_played"] = g.last_played;
             entry["size_on_disk"] = g.size_on_disk;
             entry["install_dir"] = g.install_dir;

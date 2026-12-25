@@ -69,7 +69,7 @@ struct file_info {
 class files_menu : public simple_menu {
     public:
         files_menu(std::string name, dreamrender::texture&& icon, app::shell* xmb, std::filesystem::path path, dreamrender::resource_loader& loader);
-        ~files_menu() override = default;
+        ~files_menu() override { stop_scan(); }
 
         void on_open() override;
         void on_close() override {
@@ -80,17 +80,12 @@ class files_menu : public simple_menu {
             }
             entries.clear();
             extra_data_entries.clear();
-            {
-                std::lock_guard<std::mutex> lk(cache_mutex);
-                last_scanned_path.clear();
-                cached_file_infos.clear();
-            }
+            forget_scan();
         }
 
         unsigned int get_submenus_count() const override;
         menu_entry& get_submenu(unsigned int index) const override;
         result activate(action action) override;
-        bool go_up() override;
 
         void get_button_actions(std::vector<std::pair<action, std::string>>& v) override;
 
@@ -125,6 +120,8 @@ class files_menu : public simple_menu {
         void start_scan_async();
         void ensure_built() const; // may rebuild view entries from cache lazily
         void stop_scan();
+        void forget_scan();
+        [[nodiscard]] files_menu* selected_folder() const;
         void reload();
         void resort();
         void rebuild_entries_from_cache();
@@ -135,7 +132,7 @@ class files_menu : public simple_menu {
 
         app::shell* xmb;
         std::filesystem::path path;
-        const std::filesystem::path root = path; // Back never climbs above this
+        std::filesystem::path column = path;     // the folder the whole column shows
         dreamrender::resource_loader& loader;
 
         struct extra_data {
@@ -155,14 +152,18 @@ class files_menu : public simple_menu {
         // This is extremely hacky, but it works for now.
         std::shared_ptr<bool> exists_flag = std::make_shared<bool>(true);
 
-        // Cache last directory scan to avoid I/O on resort/filter changes
-        std::filesystem::path last_scanned_path;
-        mutable std::vector<file_info> cached_file_infos;
-        // Async scan machinery
-        mutable std::mutex cache_mutex;
-        mutable std::atomic<bool> scanning{false};
-        mutable std::atomic<bool> needs_rebuild{false};
-        mutable std::atomic<uint64_t> scan_generation{0};
+        /* The last look at the folder, kept so that sorting needs no disk. The
+         * thread that looks holds on to it too: a folder's menu can be gone
+         * before a slow disk has answered. */
+        struct scan {
+            std::mutex mutex;
+            std::filesystem::path path;
+            std::vector<file_info> infos;
+            std::atomic<bool> scanning{false};
+            std::atomic<bool> needs_rebuild{false};
+            std::atomic<uint64_t> generation{0};
+        };
+        std::shared_ptr<scan> scanned = std::make_shared<scan>();
 };
 
 }

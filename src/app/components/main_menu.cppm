@@ -29,7 +29,10 @@ module;
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <array>
+#include <cmath>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -55,6 +58,10 @@ class main_menu : public action_receiver {
         result on_action(action action) override;
         /* Lands on the running game's row, wherever the cursor was left. */
         void show_running_game();
+        /* One level out. False at the column. */
+        bool back();
+        /* The background goes soft behind anything that is open. */
+        [[nodiscard]] bool wants_blur() const { return blur_wanted; }
     private:
         using time_point = std::chrono::time_point<std::chrono::system_clock>;
 
@@ -63,28 +70,41 @@ class main_menu : public action_receiver {
         void render_crossbar(dreamrender::gui_renderer& renderer, time_point now);
         /* The selected title's PIC1 backdrop; see the .cpp. */
         void render_backdrop(dreamrender::gui_renderer& renderer, time_point now);
-        const dreamrender::texture* backdrop_current = nullptr;
-        const dreamrender::texture* backdrop_previous = nullptr;
-        time_point backdrop_changed{};
-        /* Ours, not the console's — how the PS3 transitions PIC1 is unmeasured
-         * (docs/DIGITAL-GAMES.md §6). Short enough not to lag the cursor. */
-        static constexpr float backdrop_fade_seconds = 0.22f;
-        /* How far the backdrop is dimmed so the crossbar stays readable. Ours,
-         * not the console's — see render_backdrop. */
         /*
-         * **Much lighter now the labels carry their own shadow.** The console
-         * applies no scrim at all — it draws `PIC1` at full strength and stays
-         * readable through typography (docs/DIGITAL-GAMES.md §8). Ours keeps a
-         * light one because a Steam hero is not a PS3 `PIC1`: the console's art
-         * is reliably dark where the text sits (measured at 37.7 of 255 around
-         * the title in the reference capture) and some Steam heroes are
-         * near-white studio shots.
-         *
-         * So: enough to take the edge off a bright image, far less than the
-         * 0.78 that was carrying legibility on its own before the halo existed.
+         * Backdrops are loaded as the cursor nears them and dropped again: a
+         * full-screen picture for each of sixty games would be most of a
+         * gigabyte of video memory.
+         */
+        struct backdrop {
+            std::filesystem::path path;
+            std::unique_ptr<dreamrender::texture> texture;
+            float light = 0.5f;
+            float alpha = 0.0f;
+            std::chrono::steady_clock::time_point last_used;
+        };
+        /* Drawn in order, so the one arriving is last. */
+        std::vector<std::unique_ptr<backdrop>> backdrops;
+        std::filesystem::path backdrop_wanted;
+        std::chrono::steady_clock::time_point backdrop_wanted_since;
+        std::optional<std::chrono::steady_clock::time_point> backdrop_frame;
+        backdrop* load_backdrop(const std::filesystem::path& path, float light);
+        static constexpr std::size_t max_backdrops = 6;
+        /* None of the timing is measured; the captures are all stills. */
+        static constexpr float backdrop_fade_seconds = 0.30f;
+        /* The cursor has to stop on a title before its picture comes up, so that
+         * running down the list does not flash one after another. */
+        static constexpr float backdrop_settle_seconds = 0.12f;
+        /* The one before stays until the next is ready, but not longer than this. */
+        static constexpr float backdrop_linger_seconds = 0.35f;
+        /*
+         * The console draws PIC1 at full strength (docs/DIGITAL-GAMES.md §8), and
+         * so does this unless the art is bright where the type sits on it: a PS3
+         * publisher knew the menu would be there and a Steam one did not.
          */
         static constexpr float backdrop_scrim = 0.42f;
         static constexpr float backdrop_scrim_right = 0.16f;
+        static constexpr float backdrop_light_none = 0.22f;
+        static constexpr float backdrop_light_full = 0.45f;
         void render_submenu(dreamrender::gui_renderer& renderer, time_point now);
 
         /* Builds every column from layout::load(). Safe to call again at
@@ -116,7 +136,6 @@ class main_menu : public action_receiver {
         void select_submenu_item(int index);
         bool select_relative(direction dir);
         bool activate_current(action action);
-        bool back();
 
         std::vector<std::unique_ptr<menu::menu>> menus;
         int selected = 0;
@@ -187,37 +206,51 @@ class main_menu : public action_receiver {
         /* Set by activate_current when that press actually opened a submenu, so
          * handle() can play the confirm sound for it and nothing else. */
         bool entered_submenu = false;
-        /* What we last told the shell about blur, so it is only pushed on a
-         * change and the manual debug toggle keeps working in between. */
-        bool blur_follows_submenu = false;
+        bool blur_wanted = false;
         menu::menu* current_submenu = nullptr;
         std::vector<menu::menu*> submenu_stack;
-        time_point last_submenu_transition;
         /*
-         * Settling times, not animation durations. Measured off the console at
-         * 60 fps with dead air either side (§7.3c): a submenu takes 600 and
-         * 617 ms to open across two runs and 267 ms to close. An exponential
-         * chase has no finite duration, so these are how long the move takes to
-         * stop moving, and that is the honest way to read them.
+         * How the shell moves when something opens, all of it read frame by frame
+         * off the console (docs/ANIMATIONS.md).
          *
-         * Opening is ~2.3x slower than closing, and the same ratio holds for the
-         * option list (250/100), so the two directions get their own figures
-         * rather than one shared number. The 133 ms this replaces was upstream's
-         * and unsourced; at 4.5x too fast it was the largest single feel error
-         * in the shell.
+         * `depth` is how many levels in the picture is, on its way to how many
+         * levels in you are. It closes a fixed share of the gap every frame, the
+         * same share as the crossbar's own slide, so opening, closing, going a
+         * level deeper and changing your mind half way are all the one motion.
+         * It replaces a 305/133 ms tween that only knew about the first level.
          */
-        /*
-         * Halved from the console's own figures on Brett's call (2026-08-15):
-         * the measured 610/267 is faithful but reads as sluggish here. The
-         * measurement stands — it is recorded above and in §7.3c — this is a
-         * deliberate divergence, and the ~2.3x open:close asymmetry the console
-         * has is preserved through it.
-         */
-        constexpr static auto transition_submenu_open_duration = std::chrono::milliseconds(305);
-        constexpr static auto transition_submenu_close_duration = std::chrono::milliseconds(133);
-        [[nodiscard]] std::chrono::milliseconds submenu_transition_duration() const {
-            return in_submenu ? transition_submenu_open_duration : transition_submenu_close_duration;
+        float depth = 0.0f;
+        /* The open level's rows, fading in where they stand. */
+        float arrival = 0.0f;
+        time_point arrived_at;
+        /* An option list or menu being open, for what the shell does about it. */
+        float list_depth = 0.0f;
+        constexpr static float list_time_constant = 0.036f;
+        constexpr static auto arrival_delay = std::chrono::milliseconds(33);
+        /* A level that was just left: its rows fade out in a straight line, and
+         * only then is it told that it closed, because closing empties it. */
+        constexpr static auto leaving_duration = std::chrono::milliseconds(172);
+        menu::menu* leaving = nullptr;
+        time_point left_at;
+        float leaving_row = 0.0f;
+        void finish_leaving();
+        float leaving_strength = 1.0f;
+        /* Where each level that was gone through stands, for coming back to. */
+        std::vector<float> row_positions;
+
+        [[nodiscard]] std::size_t levels() const {
+            return in_submenu ? submenu_stack.size() + 1 : 0;
         }
+        /* The menu shown at a level: 0 is the column on the crossbar. */
+        [[nodiscard]] menu::menu* level(std::size_t i) const {
+            return i == 0 ? menus[selected].get()
+                : i <= submenu_stack.size() ? submenu_stack[i - 1] : current_submenu;
+        }
+        [[nodiscard]] float level_shift() const;
+        void render_level(dreamrender::gui_renderer& renderer, const menu::menu& submenu,
+            float row_at, float gone, float strength, bool message_box, bool in_message_box);
+        void draw_level_marker(dreamrender::gui_renderer& renderer, float row_x, float alpha) const;
+        static bool is_message_box(const menu::menu* m);
 
         int last_selected_submenu_item = 0;
         time_point last_selected_submenu_item_transition;
@@ -615,6 +648,7 @@ constexpr float row_gap_above = 0.1560f;     // measured: bar centre -> the row 
  * it — it draws it white with a glow where the others are grey. §5.4's 27 px /
  * 1.227x is a mis-measurement; see IMPLEMENTATION-NOTES.md for the crops.
  */
+constexpr float row_label_alpha = 0.32f;     // unselected; blended in linear light
 constexpr float row_label_size = 0.0292f;    // measured: 21 px @720p
 constexpr float row_subtitle_size = 0.0167f; // measured: 12 px @720p, selected row only
 
@@ -635,30 +669,21 @@ constexpr float row_subtitle_size = 0.0167f; // measured: 12 px @720p, selected 
  *     silver frame   391 x 264   aspect 1.4811
  *     art inside     376 x 207   aspect 1.8164  (a game tile's own aspect)
  *
- * The art is **the size a normal game tile is**, and the frame is drawn *around*
- * it — 1/0.9616 wider and proportionally taller, with the extra height going to
- * the tab above. Sizing the frame to the tile instead (and shrinking the art to
- * fit inside it) is what put an oversized translucent slab around every folder.
+ * The frame is drawn around the art, 1/0.9616 wider and proportionally taller,
+ * with the extra height going to the tab above. The whole is smaller than a game
+ * tile, which is 640x352 on the same scale: see game_folder_size_selected.
  */
-/*
- * **A folder is 0.657 the height of a selected game tile.** Measured on the
- * console: the selected tile is ~728x402 and the selected folder frame 391x264
- * (docs/DIGITAL-GAMES.md §18). Drawing the folder at tile size — which is what
- * §15 concluded from comparing the folder only against itself — made it about
- * twice too big.
- */
-constexpr float folder_scale = 0.657f;
 constexpr float folder_frame_aspect = 1.4811f;
 constexpr float folder_art_width    = 0.9616f;   // art / frame width
 constexpr float folder_art_height   = 0.7841f;   // art / frame height
 constexpr float folder_art_dy       = 0.0549f;   // art centre below frame centre
 
-constexpr float row_badge_right = 0.65078f;
-constexpr float row_badge_size = row_subtitle_size;
-constexpr float row_badge_height = 0.0162f;
-constexpr float row_badge_pad_x = 0.0075f;
-constexpr float row_badge_pad_y = 0.0030f;
-constexpr float row_badge_plate_alpha = 0.22f;
+constexpr float row_badge_right = 2515.0f/3840.0f;
+constexpr float row_badge_width = 158.0f/2160.0f;
+constexpr float row_badge_height = 37.0f/2160.0f;
+constexpr float row_badge_top = 64.0f/2160.0f;    // below the title's cap line
+constexpr float row_badge_pad = 22.0f/2160.0f;
+constexpr float row_badge_size = 0.0148f;
 constexpr float row_subtitle_gap = 0.0306f;  // measured: 22 px cap-top to cap-top
 constexpr float category_label_size = 0.0194f; // measured: 13-15 px @720p on two captures
 
@@ -693,6 +718,37 @@ constexpr float option_row_pitch = 0.0372f;
  * coordinate system, at 16:9: (0.2943 - 0.1563) * 16/9.
  */
 constexpr float submenu_column_shift = 0.2453f;
+/* The Game column goes further, its tiles being wider: 505 -> 145 px of 1920,
+ * tracked over the recording of a folder opening (docs/ANIMATIONS.md). */
+constexpr float submenu_column_shift_game = 0.3333f;
+
+/*
+ * What you came through moves left by that much and keeps its size. Everything
+ * else in the picture drops back: it shrinks to this about the middle of the
+ * screen, and slides less, which is what gives the shell its depth. As a share
+ * of the column's own shift: rows 189 px of 360, categories 139.
+ */
+constexpr float recede_scale = 0.926f;
+constexpr float recede_row_slide = 0.525f;
+constexpr float recede_category_slide = 0.386f;
+constexpr float recede_category_rise = 0.0055f;
+/* The row you came through ends at this strength, from the same recording. */
+constexpr float opened_row_alpha = 0.68f;
+
+/*
+ * With an option menu up, the row it belongs to comes forward and its title makes
+ * room; the rest drops back about that row. Measured on a console's Game column.
+ */
+constexpr float list_row_growth = 0.36f;
+constexpr float list_label_shift = 0.0542f;
+constexpr float list_recede_scale = 0.956f;
+constexpr float list_neighbour_shift = 0.018f;
+constexpr float list_category_alpha = 0.28f;
+constexpr float list_row_alpha = 0.47f;
+
+/* The console mixes colours as they are shown; this shell mixes light. A fade of
+ * light things over the wave has to be bent by this much to look the same. */
+inline float shown_alpha(float a) { return std::pow(std::clamp(a, 0.0f, 1.0f), 1.5f); }
 
 /*
  * A submenu row's label is the *same size* as a crossbar row's — 10.77 px of
@@ -773,6 +829,24 @@ constexpr float option_panel_x = option_column_x - option_panel_inset;
 constexpr glm::vec4 option_panel_colour{0.87f, 0.89f, 0.93f, 0.10f};
 constexpr glm::vec4 option_panel_edge_colour{1.0f, 1.0f, 1.0f, 0.30f};
 constexpr float option_panel_edge_w = 0.0012f;
+/* Across the panel, from its left edge: how strong the tint is. Read off a
+ * console's option menu, as light added to the background. */
+constexpr float option_panel_slide = 0.0094f;     // 12 px of 1280 to the right of its place
+struct panel_stop { float x, alpha; };
+constexpr std::array<panel_stop, 12> option_panel_falloff{{
+    {0.0000f, 0.0550f},
+    {0.0086f, 0.0700f},
+    {0.0211f, 0.0985f},
+    {0.0461f, 0.0925f},
+    {0.0711f, 0.0820f},
+    {0.0961f, 0.0610f},
+    {0.1211f, 0.0475f},
+    {0.1461f, 0.0290f},
+    {0.1586f, 0.0180f},
+    {0.1711f, 0.0106f},
+    {0.1836f, 0.0050f},
+    {0.2023f, 0.0000f},
+}};
 
 /*
  * The button-prompt row's left edge and baseline; see shell::render_controller_buttons
@@ -797,7 +871,23 @@ constexpr float text_scale(float em) { return 2.0f * 1.035f * em; }
  * explore_category_game.rco is 232x128 = 1.8125, and every digital title's
  * ICON0.PNG is 320x176 = 1.818. The same ratio, from two independent places.
  */
-constexpr float ps3_game_icon_aspect = 1.8125f;
+constexpr float ps3_game_icon_aspect = 1.8182f;
+
+/*
+ * How big, and where. ICON0 is drawn at exactly its own 320x176 on a 1080-line
+ * screen when it is selected and at 146x80 when it is not, by matching
+ * Minecraft's own ICON0 against the capture (correlation 0.948, sharp peak) and
+ * reading the edges off `ps3-two-games-flat-4k.png`. That is smaller than a
+ * settings row's icon quad, and the title sits further from it.
+ */
+constexpr float game_tile_size          = 80.0f/1080.0f;
+constexpr float game_tile_size_selected = 176.0f/1080.0f;
+constexpr float game_tile_drop          = 11.0f/2160.0f;   // selected centre, 1010 of 2160
+constexpr float game_label_gap          = 69.0f/2160.0f;   // tile's right edge to the title
+/* A folder's frame, 391x264 on a 2160-line capture; the other size is by the
+ * same proportion as a tile's. */
+constexpr float game_folder_size_selected = 264.0f/2160.0f;
+constexpr float game_folder_size          = game_folder_size_selected*80.0f/176.0f;
 /* The firmware's folder frame, `item_tex_plain_folder` cropped to its own
  * bounds: 195x133. Taller than a game tile because of the tab. */
 constexpr float ps3_folder_icon_aspect = 1.4662f;
@@ -849,21 +939,42 @@ constexpr float row_center_y(float k) {
     return above + (k + 1.0f)*row_pitch;
 }
 
-/* The selected row's label is white with a soft glow where the others are
- * grey; the console's glow is static, so this does not pulse. */
+/*
+ * The selected row's title is white in a wide, soft white glow; the console's
+ * does not pulse. On the captures (2160 lines) the light is strongest against
+ * the letters and melts away over 26 lines. The rings are for a GPU that cannot
+ * blur it.
+ */
 inline void draw_glowing_text(dreamrender::gui_renderer& renderer, std::string_view text,
     float x, float y, float scale, float strength)
 {
-    const float px = 1.3f/static_cast<float>(renderer.frame_size.width);
-    const float py = 1.3f/static_cast<float>(renderer.frame_size.height);
-    for(int ring = 1; ring <= 2; ring++) {
-        const glm::vec4 color(1.0f, 1.0f, 1.0f, (ring == 1 ? 0.09f : 0.05f)*strength);
-        const float ox = px*static_cast<float>(ring);
-        const float oy = py*static_cast<float>(ring);
-        for(auto o : {glm::vec2{ox,0}, {-ox,0}, {0,oy}, {0,-oy},
-                      {ox,oy}, {-ox,oy}, {ox,-oy}, {-ox,-oy}}) {
-            renderer.draw_text(text, x+o.x, y+o.y, scale, color);
+    if(strength <= 0.0f || renderer.draw_text_glow(text, x, y, scale, glm::vec4(1.0f, 1.0f, 1.0f, strength), 26.0f/2160.0f)) {
+        return;
+    }
+    struct ring { float radius; int copies; float alpha; };
+    constexpr std::array rings{
+        ring{3.0f, 8, 0.022f}, ring{6.0f, 10, 0.020f}, ring{10.0f, 12, 0.013f}, ring{14.0f, 14, 0.007f},
+    };
+    const float aspect = static_cast<float>(renderer.aspect_ratio);
+    for(const auto& r : rings) {
+        for(int i = 0; i < r.copies; i++) {
+            const float a = 6.2831853f*(static_cast<float>(i) + 0.5f)/static_cast<float>(r.copies);
+            renderer.draw_text(text, x + r.radius/2160.0f*std::cos(a)/aspect, y + r.radius/2160.0f*std::sin(a),
+                scale, glm::vec4(1.0f, 1.0f, 1.0f, r.alpha*strength));
         }
+    }
+}
+
+/* The dark, soft shadow under every other piece of type, down and to the right. */
+inline void draw_text_shadow(dreamrender::gui_renderer& renderer, std::string_view text,
+    float x, float y, float scale, float strength, bool centered = false)
+{
+    const float aspect = static_cast<float>(renderer.aspect_ratio);
+    for(const auto& [ox, oy, a] : std::array<std::tuple<float, float, float>, 5>{{
+        {3.0f, 4.0f, 0.26f}, {6.0f, 6.0f, 0.14f}, {1.0f, 6.0f, 0.12f}, {7.0f, 2.0f, 0.12f}, {4.0f, 9.0f, 0.08f}}})
+    {
+        renderer.draw_text(text, x + ox/2160.0f/aspect, y + oy/2160.0f, scale,
+            glm::vec4(0.0f, 0.0f, 0.0f, a*strength), centered);
     }
 }
 

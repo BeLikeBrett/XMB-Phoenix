@@ -46,6 +46,11 @@ struct status {
      * immediately and the real process is found by scanning /proc. */
     int pid = 0;
 
+    /* The game has a window up. Only niri can be asked; `windows_known` is false
+     * where nobody can, and `window` says nothing then. */
+    bool window = false;
+    bool windows_known = false;
+
     std::chrono::steady_clock::time_point started_at{};
 };
 

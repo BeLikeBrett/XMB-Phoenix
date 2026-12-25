@@ -29,6 +29,7 @@ module;
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <deque>
@@ -44,6 +45,8 @@ module;
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/frame.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixfmt.h>
@@ -390,7 +393,32 @@ export class video_background {
         if(avcodec_parameters_to_context(codec_ctx, format_ctx->streams[video_stream_index]->codecpar) < 0) {
             return false;
         }
-        codec_ctx->thread_count = 0; // let FFmpeg pick; 1440p HEVC needs more than one
+        if(use_hardware) {
+            /* Not every decoder of a format can hand it to the card: the usual
+             * one for AV1 is software only. So look for one that can. */
+            const AVCodec* able = hardware_decoder(codec->id);
+            if(able && av_hwdevice_ctx_create(&hw_device, AV_HWDEVICE_TYPE_VAAPI, nullptr, nullptr, 0) == 0) {
+                avcodec_free_context(&codec_ctx);
+                codec_ctx = avcodec_alloc_context3(able);
+                if(!codec_ctx || avcodec_parameters_to_context(codec_ctx,
+                    format_ctx->streams[video_stream_index]->codecpar) < 0) {
+                    return false;
+                }
+                codec = able;
+                codec_ctx->hw_device_ctx = av_buffer_ref(hw_device);
+                codec_ctx->get_format = [](AVCodecContext*, const AVPixelFormat* offered) {
+                    for(; *offered != AV_PIX_FMT_NONE; offered++) {
+                        if(*offered == AV_PIX_FMT_VAAPI) {
+                            return *offered;
+                        }
+                    }
+                    return AV_PIX_FMT_NONE;     // an error, which sends us back to software
+                };
+            } else {
+                use_hardware = false;
+            }
+        }
+        codec_ctx->thread_count = use_hardware ? 1 : 0; // let FFmpeg pick; 1440p HEVC needs more than one
         if(avcodec_open2(codec_ctx, codec, nullptr) < 0) {
             spdlog::error("Background video: could not open the {} decoder", codec->name);
             return false;
@@ -398,7 +426,8 @@ export class video_background {
 
         packet = av_packet_alloc();
         frame = av_frame_alloc();
-        if(!packet || !frame) {
+        hw_frame = av_frame_alloc();
+        if(!packet || !frame || !hw_frame) {
             return false;
         }
 
@@ -427,17 +456,77 @@ export class video_background {
 
         const auto& stream = *format_ctx->streams[video_stream_index];
         frame_interval = stream.avg_frame_rate.num > 0 ? 1.0 / av_q2d(stream.avg_frame_rate) : 1.0 / 60.0;
-        spdlog::info("Background video: {}x{} at {:.3f} fps from {}",
-            width, height, 1.0 / frame_interval, input);
+        spdlog::info("Background video: {}x{} at {:.3f} fps, decoded by the {}, from {}",
+            width, height, 1.0 / frame_interval, use_hardware ? "graphics card" : "processor", input);
         return true;
     }
 
     void close_input() {
         if(sws_ctx) { sws_freeContext(sws_ctx); sws_ctx = nullptr; }
+        if(split_ctx) { sws_freeContext(split_ctx); split_ctx = nullptr; }
         if(frame) { av_frame_free(&frame); }
+        if(hw_frame) { av_frame_free(&hw_frame); }
         if(packet) { av_packet_free(&packet); }
         if(codec_ctx) { avcodec_free_context(&codec_ctx); }
+        if(hw_device) { av_buffer_unref(&hw_device); }
         if(format_ctx) { avformat_close_input(&format_ctx); }
+    }
+
+    static const AVCodec* hardware_decoder(AVCodecID id) {
+        void* at = nullptr;
+        while(const AVCodec* c = av_codec_iterate(&at)) {
+            if(c->id != id || !av_codec_is_decoder(c)) {
+                continue;
+            }
+            for(int i = 0; const AVCodecHWConfig* hw = avcodec_get_hw_config(c, i); i++) {
+                if(hw->device_type == AV_HWDEVICE_TYPE_VAAPI
+                   && (hw->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) {
+                    return c;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    /* The card's two colour planes come back woven together, which swscale turns
+     * into RGBA four times slower than the three planes the file holds. Pulling
+     * them apart first is nearly free and gives the very same picture. */
+    int split_planes() {
+        if(!split_ctx) {
+            split_ctx = sws_getContext(width, height, AV_PIX_FMT_NV12, width, height, AV_PIX_FMT_YUV420P,
+                SWS_POINT, nullptr, nullptr, nullptr);
+            if(!split_ctx) {
+                return AVERROR(ENOMEM);
+            }
+        }
+        AVFrame* apart = av_frame_alloc();
+        if(!apart) {
+            return AVERROR(ENOMEM);
+        }
+        apart->format = AV_PIX_FMT_YUV420P;
+        apart->width = width;
+        apart->height = height;
+        int ret = av_frame_get_buffer(apart, 0);
+        if(ret == 0) {
+            sws_scale(split_ctx, hw_frame->data, hw_frame->linesize, 0, height, apart->data, apart->linesize);
+            ret = av_frame_copy_props(apart, hw_frame);
+        }
+        if(ret == 0) {
+            av_frame_unref(hw_frame);
+            av_frame_move_ref(hw_frame, apart);
+        }
+        av_frame_free(&apart);
+        return ret;
+    }
+
+    /* The card could not do it after all: the same file again, in software. */
+    bool give_up_hardware(int error) {
+        spdlog::warn("Background video: the graphics card cannot decode this ({}); using the processor", error);
+        use_hardware = false;
+        loop_offset += last_pts;
+        last_pts = 0.0;
+        close_input();
+        return open_input();
     }
 
     /* Pulls the next frame, feeding the decoder as needed, and converts it to
@@ -447,7 +536,20 @@ export class video_background {
      * matches a frame pulled out of the same file with ffmpeg. */
     bool decode_into(std::vector<uint8_t>& out, double& pts_out) {
         while(true) {
-            const int ret = avcodec_receive_frame(codec_ctx, frame);
+            int ret = avcodec_receive_frame(codec_ctx, frame);
+            if(ret == 0 && frame->format == AV_PIX_FMT_VAAPI) {
+                ret = av_hwframe_transfer_data(hw_frame, frame, 0);
+                if(ret == 0) {
+                    ret = av_frame_copy_props(hw_frame, frame);
+                }
+                av_frame_unref(frame);
+                if(ret == 0 && hw_frame->format == AV_PIX_FMT_NV12) {
+                    ret = split_planes();
+                }
+                if(ret == 0) {
+                    av_frame_move_ref(frame, hw_frame);
+                }
+            }
             if(ret == 0) {
                 const auto& stream = *format_ctx->streams[video_stream_index];
                 const int64_t ts = frame->best_effort_timestamp;
@@ -475,6 +577,12 @@ export class video_background {
                 continue;
             }
             if(ret != AVERROR(EAGAIN)) {
+                if(use_hardware) {
+                    if(!give_up_hardware(ret)) {
+                        return false;
+                    }
+                    continue;
+                }
                 spdlog::warn("Background video: decode error {}", ret);
                 return false;
             }
@@ -489,7 +597,13 @@ export class video_background {
                 return false;
             }
             if(packet->stream_index == video_stream_index) {
-                avcodec_send_packet(codec_ctx, packet);
+                const int sent = avcodec_send_packet(codec_ctx, packet);
+                if(sent < 0 && sent != AVERROR(EAGAIN) && use_hardware) {
+                    if(!give_up_hardware(sent)) {
+                        return false;
+                    }
+                    continue;
+                }
             }
             av_packet_unref(packet);
         }
@@ -505,7 +619,8 @@ export class video_background {
      * screen matches one pulled from the file with ffmpeg. Verified identical,
      * every pixel, in docs/RESEARCH.md §9. */
     bool open_converter() {
-        auto src_format = static_cast<AVPixelFormat>(codec_ctx->pix_fmt);
+        // The frame's own: a card's come back in another layout than the file's.
+        auto src_format = static_cast<AVPixelFormat>(frame->format);
         bool src_full_range = codec_ctx->color_range == AVCOL_RANGE_JPEG;
         switch(src_format) {
             case AV_PIX_FMT_YUVJ420P: src_format = AV_PIX_FMT_YUV420P; src_full_range = true; break;
@@ -661,7 +776,12 @@ export class video_background {
     AVCodecContext* codec_ctx = nullptr;
     AVPacket* packet = nullptr;
     AVFrame* frame = nullptr;
+    AVFrame* hw_frame = nullptr;
+    AVBufferRef* hw_device = nullptr;
+    /* Decoding on the graphics card, until it turns out that it cannot. */
+    bool use_hardware = std::getenv("OPENXMB_VIDEO_SOFTWARE") == nullptr;
     SwsContext* sws_ctx = nullptr;
+    SwsContext* split_ctx = nullptr;
     int video_stream_index = -1;
     double frame_interval = 1.0 / 60.0;
     double last_pts = 0.0;

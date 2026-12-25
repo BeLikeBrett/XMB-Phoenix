@@ -143,12 +143,14 @@ key() {  # key <scancode> <keysym>
 }
 
 RETURN="40 13"
+ESCAPE="41 27"
 
 LOG="$SANDBOX/xms.log"
 
 {
     sleep 6                       # library scan + first frames
     key $RETURN; sleep 4          # launch -> /proc scan finds the game
+    key $ESCAPE; sleep 2          # the screen is black while a game starts; bring the shell back
     key $RETURN; sleep 3          # quit
     echo quit
 } | env \

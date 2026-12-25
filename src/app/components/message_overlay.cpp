@@ -48,9 +48,11 @@ namespace app {
     }
 
     message_overlay::message_overlay(std::string title, std::string message, std::vector<std::string> choices,
-        std::function<void(unsigned int)> confirm_callback, bool cancelable, std::function<void()> cancel_callback
+        std::function<void(unsigned int)> confirm_callback, bool cancelable, std::function<void()> cancel_callback,
+        unsigned int selected
     ) : title(std::move(title)), message(std::move(message)), choices(std::move(choices)),
-        confirm_callback(std::move(confirm_callback)), cancelable(cancelable), cancel_callback(std::move(cancel_callback))
+        confirm_callback(std::move(confirm_callback)), cancelable(cancelable), cancel_callback(std::move(cancel_callback)),
+        selected(selected)
     {
     }
 

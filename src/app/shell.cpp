@@ -57,6 +57,7 @@ import vulkan_hpp;
 import vma;
 import sdl2;
 import openxmb.config;
+import openxmb.session;
 import openxmb.constants;
 import openxmb.render;
 import openxmb.debug;
@@ -471,8 +472,19 @@ namespace app
          * simply carries the time and no glyph, which is better than standing
          * an unrelated icon next to it. */
         clockTexture = std::make_unique<texture>(device, allocator);
-        if(std::filesystem::is_regular_file(config::CONFIG.asset_directory/"icons/icon_clock.png")) {
-            loader->loadTexture(clockTexture.get(), config::CONFIG.asset_directory/"icons/icon_clock.png");
+        {
+            /* tex_busy's ring, drawn: the firmware's is 36 pixels across. */
+            constexpr int n = 64;
+            clockTexture->create_image(n, n);
+            loader->loadTexture(clockTexture.get(), LoaderFunction([](uint8_t* p, size_t size) {
+                for(int i = 0; i < n*n && static_cast<size_t>(i)*4 + 3 < size; i++) {
+                    const float d = std::hypot(static_cast<float>(i % n) - (n - 1)/2.0f, static_cast<float>(i / n) - (n - 1)/2.0f);
+                    const float outer = std::clamp(n/2.0f - d, 0.0f, 1.0f);
+                    const float inner = std::clamp(d - (n/2.0f - 6.0f), 0.0f, 1.0f);
+                    p[i*4] = p[i*4 + 1] = p[i*4 + 2] = 255;
+                    p[i*4 + 3] = static_cast<uint8_t>(255.0f*std::min(outer, inner));
+                }
+            }));
         }
 
         /* Push the startup splash. Headless runs skip it, because they exist to
@@ -971,8 +983,19 @@ namespace app
 
             commandBuffer.endRenderPass();
         }
-        double blur_background_progress = utils::progress(now, last_blur_background_change, blur_background_transition_duration);
-        const bool use_blur_background = blur_background || blur_background_progress < 1.0;
+        {
+            const float dt = std::min(0.1f, std::chrono::duration<float>(now - last_eased).count());
+            last_eased = now;
+            const auto ease = [dt](float& v, float goal, float tau) {
+                v += (goal - v)*(1.0f - std::exp(-dt/tau));
+                if(std::abs(goal - v) < 0.004f) { v = goal; }
+            };
+            ease(blur_level, blur_background || menu.wants_blur() ? 1.0f : 0.0f, ease_time_constant);
+            /* Slower than the window it is behind, and gone with it. */
+            const float dark = wanted_darkness();
+            ease(darkness, dark, dark > darkness ? 0.15f : ease_time_constant);
+        }
+        const bool use_blur_background = blur_level > 0.02f;
         /* What the last frame's components asked for; see request_blur_region.
          * Taken before the GUI draws, so this frame composites last frame's
          * request and this frame's request lands on the next one. */
@@ -1052,7 +1075,7 @@ namespace app
              * riding the background fade. */
             const int targetRadius = use_blur_region
                 ? 23
-                : static_cast<int>(20 * (blur_background ? blur_background_progress : (1.0 - blur_background_progress)));
+                : std::max(1, static_cast<int>(std::lround(20.0f*blur_level)));
 
             if(targetRadius <= 4) {
                 int groupCountX = static_cast<int>(std::ceil(blurFrame.fullSrc->width/16.0));
@@ -1567,7 +1590,87 @@ namespace app
         }
         auto p = static_cast<float>(utils::progress(std::chrono::steady_clock::now(),
             overlay_fade_time, overlay_fade_length));
-        return top_inline ? p : 1.0f - p;
+        /* In: a straight line of 200 ms, starting 50 ms after the press. The
+         * console waits longer, but that is it loading the list. */
+        return top_inline ? std::clamp((p - 0.2f)/0.8f, 0.0f, 1.0f) : 1.0f - p;
+    }
+
+    /* The console writes no leading zeros: 21/8 9:09 AM. Minutes keep theirs, and
+     * so does a 24-hour clock's hour. */
+    static std::string clock_string(std::string text) {
+        const bool twelve = text.ends_with("AM") || text.ends_with("PM");
+        std::string out;
+        for(std::size_t i = 0; i < text.size(); i++) {
+            const bool starts = text[i] == '0' && i + 2 < text.size()
+                && std::isdigit(static_cast<unsigned char>(text[i + 1]))
+                && !std::isdigit(static_cast<unsigned char>(text[i + 2]))
+                && (i == 0 || text[i - 1] == '/' || text[i - 1] == ' ');
+            if(starts && (text[i + 2] != ':' || twelve)) {
+                continue;
+            }
+            out += text[i];
+        }
+        return out;
+    }
+
+    void shell::render_clock_glyph(gui_renderer& renderer, float alpha, bool busy, glm::vec2 centre) {
+        /* In 1080-line pixels, measured (docs/CLOCK-AND-REPEAT.md §3). The hands
+         * are tex_busy_l and tex_busy_s: bars 4 wide, 15 and 10 long. */
+        constexpr float unit = 1.0f/1080.0f;
+        const float aspect = static_cast<float>(renderer.aspect_ratio);
+        const bool placed = centre.x > 0.0f;
+        const float cy = placed ? centre.y : 104.0f*unit;
+        const float x = placed ? centre.x : 0.940104f - 16.0f*unit/aspect;
+
+        if(clockTexture && clockTexture->loaded) {
+            const float size = 32.0f*unit;
+            renderer.draw_image(*clockTexture, x - size/2.0f/aspect, cy - size/2.0f, size, size,
+                glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+        }
+
+        float minute = 0.0f;
+        float hour = 0.0f;
+        if(busy) {
+            const auto t = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() % std::chrono::seconds(12)).count();
+            minute = t;
+            hour = t/12.0f;
+        } else {
+            const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+            std::tm local{};
+            localtime_r(&now, &local);
+            minute = static_cast<float>(local.tm_min)/60.0f;
+            hour = (static_cast<float>(local.tm_hour % 12) + minute)/12.0f;
+        }
+        const auto hand = [&](float turn, float length) {
+            const float a = 6.2831853f*turn;
+            const glm::vec2 along{std::sin(a), -std::cos(a)};
+            const glm::vec2 across{-along.y, along.x};
+            const auto at = [&](float l, float w) {
+                const glm::vec2 p = (along*l + across*w)*unit;
+                return glm::vec2{x + p.x/aspect, cy + p.y};
+            };
+            const glm::vec4 white(1.0f, 1.0f, 1.0f, alpha);
+            renderer.draw_quad(std::array{
+                simple_renderer::vertex_data{at(-1.5f, -1.75f), white, {0.0f, 0.0f}},
+                simple_renderer::vertex_data{at(-1.5f, 1.75f), white, {1.0f, 0.0f}},
+                simple_renderer::vertex_data{at(length, -1.75f), white, {0.0f, 1.0f}},
+                simple_renderer::vertex_data{at(length, 1.75f), white, {1.0f, 1.0f}},
+            });
+        };
+        hand(minute, 13.5f);
+        hand(hour, 9.5f);
+    }
+
+    bool shell::question_over_program() const {
+        return overlays.size() > 1 && overlays[overlays.size() - 2]->covers_background()
+            && dynamic_cast<const app::message_overlay*>(overlays.back().get()) != nullptr;
+    }
+
+    float shell::wanted_darkness() const {
+        if(overlays.empty()) {
+            return 0.0f;
+        }
+        return question_over_program() ? 0.84f : overlays.back()->darkens();
     }
 
     void shell::render_gui(gui_renderer& renderer) {
@@ -1583,6 +1686,9 @@ namespace app
 
         if(has_overlay) {
             for(int i=static_cast<int>(overlays.size())-1; i >= 0; i--) {
+                if(i > 0 && i == static_cast<int>(overlays.size())-1 && question_over_program()) {
+                    continue;
+                }
                 if(overlays[i]->is_opaque()) {
                     overlay_begin = i;
                     render_menu = false;
@@ -1594,7 +1700,13 @@ namespace app
         auto now = std::chrono::steady_clock::now();
         // TODO: somehow fix this.... god this is gonna be a huge mess
         double overlay_progress = utils::progress(now, overlay_fade_time, overlay_fade_length);
-        double dir_progress = overlay_fade_direction == transition_direction::in ? overlay_progress : 1.0 - overlay_progress;
+        const auto arriving = [&] {
+            const double t = overlay_progress*std::chrono::duration<double>(overlay_fade_length).count();
+            const double end = 1.0 - std::exp(-std::chrono::duration<double>(overlay_fade_length).count()/ease_time_constant);
+            return (1.0 - std::exp(-t/ease_time_constant))/end;
+        };
+        double dir_progress = inline_overlay ? inline_overlay_progress()
+            : overlay_fade_direction == transition_direction::in ? arriving() : 1.0 - overlay_progress;
         bool overlay_transition = overlay_progress < 1.0;
         // Consider fade-out of a message overlay (stored as old_overlay) as part of the transition too
         bool fading_out_message = (!has_overlay && overlay_transition && old_overlay && (dynamic_cast<app::message_overlay*>(old_overlay.get()) != nullptr));
@@ -1608,12 +1720,13 @@ namespace app
         bool fade_menu = !inline_overlay && (overlay_transition || has_overlay || fading_out_message);
         if(allow_menu){
             if(overlay_visibility >= 0.0f) {
-                renderer.push_color(glm::vec4(overlay_visibility));
+                renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, overlay_visibility));
                 fade_menu = true;   // so the matching pop still happens below
             } else if(fade_menu) {
-                // Fade UI to transparency: scale RGB and A together by (1 - progress)
+                /* Opacity alone: the blend is straight, and taking the colour down
+                 * as well sends every fade through a dark patch. */
                 float s = 1.0f - static_cast<float>(dir_progress);
-                renderer.push_color(glm::vec4(s, s, s, s));
+                renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, s));
             }
             // Quick zoom via gui_renderer helper so viewport/scissor are applied per draw
             const bool pushed_zoom = (top_is_message || fading_out_message);
@@ -1670,8 +1783,8 @@ namespace app
              * Everything goes through srgb_colour(): the swapchain is sRGB and
              * the shaders are linear.
              */
-            const auto clock_text = std::vformat("{:"+config::CONFIG.dateTimeFormat+"}",
-                std::make_format_args(local_now));
+            const auto clock_text = clock_string(std::vformat("{:"+config::CONFIG.dateTimeFormat+"}",
+                std::make_format_args(local_now)));
             const float aspect = static_cast<float>(renderer.aspect_ratio);
             const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
             const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
@@ -1699,7 +1812,7 @@ namespace app
              */
             const float bar_y = bar_top;
             const float bar_x = bar_left;
-            const float bar_w = 1.0f - bar_left + 8.0f*px;   // deliberately overshoot
+            const float bar_w = 1.0f - bar_left;
 
             /*
              * **Two layers, nine numbers** — the console's bar decomposes into a
@@ -1741,61 +1854,53 @@ namespace app
             };
             constexpr float fill_alpha = 0.049f;
 
-            const float r_px = bar_radius*bar_h/py;
-            const auto corner_inset = [&](float from_edge_px) {
-                if(from_edge_px >= r_px) { return 0.0f; }
-                const float t = 1.0f - from_edge_px/r_px;
-                return r_px*(1.0f - std::sqrt(std::max(0.0f, 1.0f - t*t)));
+            /*
+             * Drawn as nested outlines of the bar, one per 1080-line pixel of the
+             * gradient, each a strip whose colour runs from one figure to the
+             * next. So it scales with the screen, and the corners carry the same
+             * falloff as the edges. A rectangle per row and column took 750 draws.
+             */
+            constexpr float unit = 1.0f/1080.0f;
+            constexpr int corner_steps = 4;
+            using outline = std::array<glm::vec2, 2*(corner_steps + 1) + 2>;
+            const auto outline_at = [&](float d) {
+                outline o{};
+                std::size_t n = 0;
+                const float radius = std::max(0.0f, bar_radius*bar_h - d);
+                const float left = bar_x*aspect + d;
+                const float top = bar_y + d;
+                const float bottom = bar_y + bar_h - d;
+                o[n++] = {1.0f + 8.0f*px, top};
+                for(int k = 0; k <= corner_steps; k++) {
+                    const float a = 1.5707963f*static_cast<float>(k)/corner_steps;
+                    o[n++] = {(left + radius - radius*std::sin(a))/aspect, top + radius - radius*std::cos(a)};
+                }
+                for(int k = 0; k <= corner_steps; k++) {
+                    const float a = 1.5707963f*static_cast<float>(k)/corner_steps;
+                    o[n++] = {(left + radius - radius*std::cos(a))/aspect, bottom - radius + radius*std::sin(a)};
+                }
+                o[n++] = {1.0f + 8.0f*px, bottom};
+                return o;
             };
-
-            /* Rounded, not truncated: 0.05370 H is 57.996 px at 1080p and
-             * truncation drew a 57 px bar against the console's 58. */
-            const int rows = static_cast<int>(std::lround(bar_h/py));
-            constexpr int depth = 8;
-
-            for(int row = 0; row < rows; row++) {
-                /*
-                 * Distance to the nearest edge. Vertical is the distance to the
-                 * top or bottom, whichever is closer; horizontal is the column's
-                 * own offset from the left cap. **The rim follows the smaller of
-                 * the two**, which is what makes the corners carry the same
-                 * falloff as the edges instead of the two gradients stacking and
-                 * doubling up where they meet.
-                 */
-                const int v = std::min(row, rows - 1 - row);
-                const float in = corner_inset(static_cast<float>(v))*px;
-                const float y  = bar_y + static_cast<float>(row)*py;
-                const float x0 = bar_x + in;
-                const float w  = bar_w - in;   // the right end runs off frame
-
-                /* The fill, everywhere but the outermost ring. */
-                if(v > 0) {
-                    renderer.draw_rect(glm::vec2{x0 + px, y}, glm::vec2{w - px, py},
-                        glm::vec4(0.0f, 0.0f, 0.0f, fill_alpha));
+            const auto strip = [&](const outline& a, const outline& b, glm::vec4 ca, glm::vec4 cb) {
+                for(std::size_t k = 0; k + 1 < a.size(); k++) {
+                    renderer.draw_quad(std::array{
+                        simple_renderer::vertex_data{a[k], ca, {0.0f, 0.0f}},
+                        simple_renderer::vertex_data{a[k + 1], ca, {1.0f, 0.0f}},
+                        simple_renderer::vertex_data{b[k], cb, {0.0f, 1.0f}},
+                        simple_renderer::vertex_data{b[k + 1], cb, {1.0f, 1.0f}},
+                    });
                 }
-
-                /* The glow this row carries away from the left cap. */
-                const float base = v < depth ? glow[static_cast<std::size_t>(v)] : 0.0f;
-                if(base > 0.0f) {
-                    renderer.draw_rect(glm::vec2{x0, y}, glm::vec2{w, py},
-                        glm::vec4(1.0f, 1.0f, 1.0f, base));
-                }
-
-                /*
-                 * The left cap's own gradient, for the columns nearer the cap
-                 * than they are to the top or bottom. Composited *over* the row
-                 * glow already laid down, so the extra alpha is solved rather
-                 * than assumed: source-over of a over b gives 1-(1-a)(1-b), so
-                 * reaching a target t from a base b needs (t-b)/(1-b).
-                 */
-                for(int c = 0; c < depth; c++) {
-                    if(c >= v) { break; }          // the row glow already covers it
-                    const float target = glow[static_cast<std::size_t>(c)];
-                    const float extra = (target - base)/(1.0f - base);
-                    if(extra <= 0.0f) { continue; }
-                    renderer.draw_rect(glm::vec2{x0 + static_cast<float>(c)*px, y},
-                        glm::vec2{px, py}, glm::vec4(1.0f, 1.0f, 1.0f, extra));
-                }
+            };
+            renderer.draw_rect(glm::vec2{bar_x + unit/aspect, bar_y + unit}, glm::vec2{bar_w, bar_h - 2.0f*unit},
+                glm::vec4(0.0f, 0.0f, 0.0f, fill_alpha));
+            auto outer = outline_at(0.0f);
+            const auto white = [](float a) { return glm::vec4(1.0f, 1.0f, 1.0f, a); };
+            for(std::size_t k = 0; k < glow.size(); k++) {
+                /* A figure is a whole pixel's, so it belongs to the pixel's middle. */
+                const auto inner = outline_at((static_cast<float>(k) + 0.5f)*unit);
+                strip(outer, inner, white(glow[k == 0 ? 0 : k - 1]), white(glow[k]));
+                outer = inner;
             }
 
             /*
@@ -1823,7 +1928,6 @@ namespace app
 
             const float text_w = renderer.measure_text(clock_text, clock_em).x;
             const float glyph_x = glyph_right - glyph_size/aspect;
-            const float glyph_y = bar_y + (bar_h - glyph_size)/2.0f;
             const float text_x  = glyph_x - text_gap - text_w
                 + static_cast<float>(config::CONFIG.dateTimeOffset);
             /*
@@ -1867,10 +1971,7 @@ namespace app
                 }
             }
 
-            if(clockTexture && clockTexture->loaded) {
-                renderer.draw_image(*clockTexture, glyph_x, glyph_y,
-                    glyph_size, glyph_size);
-            }
+            render_clock_glyph(renderer);
             renderer.draw_text(clock_text, text_x, text_y, clock_em,
                 glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
             }
@@ -1886,20 +1987,41 @@ namespace app
 
         }
 
+        /* Right under the window that wants it: over any screen that is open below. */
+        const auto darken = [&] {
+            if(darkness > 0.0f) {
+                renderer.draw_rect({0.0f, 0.0f}, {1.0f, 1.0f}, glm::vec4(0.0f, 0.0f, 0.0f, darkness));
+            }
+        };
+        const bool window_open = wanted_darkness() > 0.0f;
+        /* See component::is_window. */
+        const auto window_scale = [&](const component& c) {
+            return c.is_window() ? 1.0f + 0.10f*static_cast<float>(1.0 - dir_progress) : 1.0f;
+        };
         bool enable_cursor = false;
         for(unsigned int i=overlay_begin; i < overlays.size(); i++) {
+            if(window_open && i == overlays.size()-1) {
+                darken();
+            }
             if(i == overlays.size()-1 && overlay_transition) {
-                renderer.push_color(glm::mix(glm::vec4(0.0), glm::vec4(1.0), dir_progress));
+                renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, static_cast<float>(dir_progress)));
+                renderer.push_zoom(window_scale(*overlays[i]));
                 overlays[i]->render(renderer, this);
+                renderer.pop_zoom();
                 renderer.pop_color();
             } else {
                 overlays[i]->render(renderer, this);
             }
             enable_cursor = overlays[i]->enable_cursor();
         }
+        if(!window_open) {
+            darken();
+        }
         if(overlay_transition && overlay_fade_direction == transition_direction::out && old_overlay) {
-            renderer.push_color(glm::mix(glm::vec4(0.0), glm::vec4(1.0), dir_progress));
+            renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, static_cast<float>(dir_progress)));
+            renderer.push_zoom(window_scale(*old_overlay));
             old_overlay->render(renderer, this);
+            renderer.pop_zoom();
             renderer.pop_color();
         } else if(old_overlay) {
             // Fade-out finished; if it was a message overlay, drop background blur now
@@ -2174,6 +2296,23 @@ namespace app
     void shell::reload_button_icons() {
         auto controller_type = get_controller_type();
 
+        if(!promptDisc) {
+            promptDisc = std::make_unique<texture>(device, allocator);
+            constexpr int n = 96;
+            promptDisc->create_image(n, n);
+            loader->loadTexture(promptDisc.get(), LoaderFunction([](uint8_t* p, size_t size) {
+                for(int y = 0; y < n; y++) {
+                    for(int x = 0; x < n; x++) {
+                        const auto i = static_cast<size_t>(y*n + x)*4;
+                        if(i + 3 >= size) { return; }
+                        const float d = std::hypot(static_cast<float>(x) - (n - 1)/2.0f, static_cast<float>(y) - (n - 1)/2.0f);
+                        p[i] = p[i + 1] = p[i + 2] = 255;
+                        p[i + 3] = static_cast<uint8_t>(255.0f*std::clamp((n/2.0f - 1.0f - d)/5.0f, 0.0f, 1.0f));
+                    }
+                }
+            }));
+        }
+
         for(std::underlying_type_t<action> i = std::to_underlying(action::none)+1; i < std::to_underlying(action::_length); i++) {
             auto a = static_cast<action>(i);
             if(controller_type == "none") {
@@ -2232,28 +2371,10 @@ namespace app
             return;
         }
 
+        /* Whatever is on screen: the menu is not drawn while a game is starting. */
+        session::poll();
         poll_notifications();
         tick_hold();
-
-        for(unsigned int i=0; i<2; i++) {
-            if(last_controller_axis_input[i]) {
-                auto time_since_input = std::chrono::duration<double>(std::chrono::steady_clock::now() - last_controller_axis_input_time[i]);
-                if(time_since_input > controller_axis_input_duration) {
-                    auto [controller, dir] = *last_controller_axis_input[i];
-                    dispatch<events::joystick_axis>(dir, i,
-                        controller_axis_position[i].x,
-                        controller_axis_position[i].y);
-                    last_controller_axis_input_time[i] = std::chrono::steady_clock::now();
-                }
-            }
-        }
-        if(last_controller_button_input) {
-            auto time_since_input = std::chrono::duration<double>(std::chrono::steady_clock::now() - last_controller_button_input_time);
-            if(time_since_input > controller_button_input_duration) {
-                auto [controller, button] = *last_controller_button_input;
-                button_down(controller, button);
-            }
-        }
 
         for(unsigned int i=0; i<overlays.size(); i++) {
             auto res = overlays[i]->tick(this);
@@ -2484,6 +2605,11 @@ namespace app
         }
     }
 
+    void shell::mouse_wheel(float x, float y)
+    {
+        dispatch(event{action::none, events::mouse_scroll{y, x}});
+    }
+
     void shell::key_up(sdl::Keysym key)
     {
         spdlog::trace("Key up: {}", key.sym);
@@ -2608,9 +2734,8 @@ namespace app
     {
         held_direction.reset();
         held_event.reset();
-        last_controller_button_input.reset();
         for(unsigned int i = 0; i < 2; i++) {
-            last_controller_axis_input[i].reset();
+            stick_direction[i].reset();
             controller_axis_position[i] = {};
             trigger_held[i] = false;
         }
@@ -2644,6 +2769,11 @@ namespace app
         if(next_repeat_time < now) {
             next_repeat_time = now + interval;
         }
+        /* A stick has moved on since it was first pushed over. */
+        if(auto* stick = held_event->get<events::joystick_axis>()) {
+            stick->x = controller_axis_position[0].x;
+            stick->y = controller_axis_position[0].y;
+        }
         dispatch(*held_event);
     }
 
@@ -2662,9 +2792,6 @@ namespace app
     void shell::button_down(sdl::GameController* controller, sdl::GameControllerButton button)
     {
         spdlog::trace("Button down: {}", fmt::underlying(button));
-        last_controller_button_input = std::make_tuple(controller, button);
-        last_controller_button_input_time = std::chrono::steady_clock::now();
-
         if(auto dir = direction_for_button(button)) {
             begin_hold(*dir, event{*dir, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::A) {
@@ -2683,9 +2810,13 @@ namespace app
             if(action_repeats(action::extra)) { begin_hold(action::extra, e, false); }
             else { dispatch(e); }
         } else if(button == sdl::GameControllerButtonValues::LEFTSHOULDER) {
-            dispatch(event{action::page_left, events::controller_button_down{to_logical_button(button)}});
+            const event e{action::page_left, events::controller_button_down{to_logical_button(button)}};
+            if(action_repeats(action::page_left)) { begin_hold(action::page_left, e, false); }
+            else { dispatch(e); }
         } else if(button == sdl::GameControllerButtonValues::RIGHTSHOULDER) {
-            dispatch(event{action::page_right, events::controller_button_down{to_logical_button(button)}});
+            const event e{action::page_right, events::controller_button_down{to_logical_button(button)}};
+            if(action_repeats(action::page_right)) { begin_hold(action::page_right, e, false); }
+            else { dispatch(e); }
         } else if(button == sdl::GameControllerButtonValues::START) {
             dispatch(event{action::start_button, events::controller_button_down{to_logical_button(button)}});
         } else if(button == sdl::GameControllerButtonValues::BACK) {
@@ -2697,13 +2828,14 @@ namespace app
     void shell::button_up(sdl::GameController* controller, sdl::GameControllerButton button)
     {
         spdlog::trace("Button up: {}", fmt::underlying(button));
-        last_controller_button_input = std::nullopt;
         if(auto dir = direction_for_button(button)) {
             end_hold(*dir);
         }
         /* Release the OSK's typing/Backspace repeats too. */
         if(button == sdl::GameControllerButtonValues::A) { end_hold(action::ok); }
         if(button == sdl::GameControllerButtonValues::X) { end_hold(action::extra); }
+        if(button == sdl::GameControllerButtonValues::LEFTSHOULDER) { end_hold(action::page_left); }
+        if(button == sdl::GameControllerButtonValues::RIGHTSHOULDER) { end_hold(action::page_right); }
         dispatch(event{action::none, events::controller_button_up{to_logical_button(button)}});
     }
     void shell::axis_motion(sdl::GameController* controller, sdl::GameControllerAxis axis, int16_t value)
@@ -2774,23 +2906,28 @@ namespace app
 
         if(axis == sdl::GameControllerAxisValues::LEFTX || axis == sdl::GameControllerAxisValues::LEFTY) {
             unsigned int index = axis == sdl::GameControllerAxisValues::LEFTX ? 0 : 1;
+            const auto release = [&] {
+                if(stick_direction[index]) {
+                    end_hold(*stick_direction[index]);
+                    stick_direction[index].reset();
+                }
+            };
             if(std::abs(value) < controller_axis_input_threshold) {
-                last_controller_axis_input[index] = std::nullopt;
-                last_controller_axis_input_time[index] = std::chrono::steady_clock::now();
+                release();
                 default_dispatch();
                 return;
             }
-            action dir = axis == sdl::GameControllerAxisValues::LEFTX  ? (value > 0 ? action::right : action::left)
+            const action dir = axis == sdl::GameControllerAxisValues::LEFTX  ? (value > 0 ? action::right : action::left)
                 : (value > 0 ? action::down : action::up);
-            if(last_controller_axis_input[index] && std::get<1>(*last_controller_axis_input[index]) == dir) {
+            if(stick_direction[index] == dir) {
                 default_dispatch();
                 return;
             }
-            dispatch<events::joystick_axis>(dir, index,
-                controller_axis_position[index].x,
-                controller_axis_position[index].y);
-            last_controller_axis_input[index] = std::make_tuple(controller, dir);
-            last_controller_axis_input_time[index] = std::chrono::steady_clock::now();
+            /* Held over, it repeats just as the d-pad does. */
+            release();
+            stick_direction[index] = dir;
+            begin_hold(dir, event{dir, events::joystick_axis{0u,
+                controller_axis_position[0].x, controller_axis_position[0].y}});
         } else {
             default_dispatch();
         }

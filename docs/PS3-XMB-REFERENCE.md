@@ -1669,7 +1669,11 @@ reads better at 1440p than the console's flat wash. `shell::request_blur_region`
 is the mechanism and `option_panel_*` in `main_menu.cppm` carries the note; this
 is a look-first decision, not a fidelity claim.
 
-#### There is no blur. It dims.
+#### There is no blur. It dims. — *half wrong, see `ANIMATIONS.md`*
+
+> **Corrected 2026-12-24.** The rows dim and stay sharp, as this says. The **wave
+> does go soft** behind a submenu and behind a △ menu: the figures below are from
+> a scaled-up 720p picture that could not show it.
 
 **T1/M.** Tested rather than assumed, because the shell owns a blur layer
 (`src/app/layers/blur_layer.cpp`) and using it here would be wrong. Laplacian
@@ -1747,6 +1751,10 @@ animation.
 quiescence should take roughly 4τ ≈ 242 ms, and the three measured moves are
 233–300 ms. Two unrelated methods — Fourier phase tracking of the lattice
 (§7.6) and frame-difference bursts here — agree.
+
+> **Corrected 2026-12-24.** Both findings below *are* artefacts of the method.
+> Opening and closing are one curve, 23.8 % of what is left per 60 Hz frame. See
+> `ANIMATIONS.md`.
 
 **Two findings that are not threshold artefacts:**
 
@@ -3571,6 +3579,13 @@ measures 39 px against the 41.3 that 62 texture px come to, and the difference i
 the art's own transparent margin. The bar itself begins where the candidate window
 ends (console: window 271..423, bar 424..445) and is a flat 76/255 plate with no
 rim.
+
+**2026-12-24: and it was still there in 600 other files.** Those end in a block of
+file information after the picture, so measuring from the end of the *file* found
+84 to 108 bytes of slack instead of 16 and left the shift in. The decoder now
+measures to the end of the image's own chunk, where it is 16 in all 2155. It had
+put every button glyph 4 px of 30 too far right, cut the tip off the right arrow,
+and given the browser's and photo viewer's icons a stray pixel in the corner.
 
 ### 7.5p  The keyboard's other modes, captured
 

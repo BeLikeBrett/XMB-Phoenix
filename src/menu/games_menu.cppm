@@ -19,10 +19,13 @@
 module;
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 export module openxmb.app:games_menu;
@@ -60,9 +63,35 @@ export namespace menu {
  * child entries, and returns `result::submenu` when it is activated while
  * closed. Only the two things that make it *look* like a folder are ours.
  */
+/* A title's row, which knows whose it is: rows and `games` do not line up once
+ * there are folders or a Quit row. */
+class game_row : public wide_action_menu_entry {
+    public:
+        using wide_action_menu_entry::wide_action_menu_entry;
+        std::string id;
+};
+
 class game_folder : public simple_menu {
     public:
         using simple_menu::simple_menu;
+
+        std::string key;        // what its titles have in common
+        /* The title of the row the cursor is on. */
+        [[nodiscard]] const game_row* selected_row() const {
+            return selected_submenu < entries.size()
+                ? dynamic_cast<const game_row*>(entries[selected_submenu].get()) : nullptr;
+        }
+        /* Takes over what `fresh` holds, so that a folder being looked at can
+         * change without being replaced. Gives back the rows it had. */
+        std::vector<std::unique_ptr<menu_entry>> become(game_folder&& fresh) {
+            auto gone = std::exchange(entries, std::move(fresh.entries));
+            folder_art = std::move(fresh.folder_art);
+            description = std::move(fresh.description);
+            if(selected_submenu >= entries.size()) {
+                selected_submenu = entries.empty() ? 0 : static_cast<unsigned int>(entries.size() - 1);
+            }
+            return gone;
+        }
 
         /* The frame's own aspect, so the chrome is not stretched. Defined in
          * the .cpp: `app::ps3_folder_icon_aspect` lives in the :main_menu
@@ -71,11 +100,13 @@ class game_folder : public simple_menu {
         const dreamrender::texture* get_folder_art() const override {
             return folder_art && folder_art->loaded ? folder_art.get() : nullptr;
         }
-        void set_folder_art(std::unique_ptr<dreamrender::texture>&& tex) {
+        /* Lets the menu know it is showing. */
+        [[nodiscard]] bool showing() const { return is_open; }
+        void set_folder_art(std::shared_ptr<dreamrender::texture> tex) {
             folder_art = std::move(tex);
         }
     private:
-        std::unique_ptr<dreamrender::texture> folder_art;
+        std::shared_ptr<dreamrender::texture> folder_art;
 };
 
 class games_menu : public simple_menu {
@@ -129,9 +160,28 @@ class games_menu : public simple_menu {
     private:
         void start_scan();
         void rebuild_entries();
+        void fill_entries();
+        /* The title the cursor is on, here or in the open folder, or null. */
+        [[nodiscard]] const library::game* selected_game() const;
         void sort_games();
         result launch(const library::game& game);
-        std::unique_ptr<action_menu_entry> make_entry(const library::game& game);
+        std::unique_ptr<menu_entry> make_entry(const library::game& game);
+        /* The tile a title's row draws, shared by every row that shows it: the
+         * list is rebuilt whenever a game starts or stops, and loading sixty
+         * pictures again each time left the column blank for a moment. */
+        std::shared_ptr<dreamrender::texture> tile(const library::game& game);
+        std::unordered_map<std::string, std::shared_ptr<dreamrender::texture>> tiles;
+        /* Rows just replaced. The last frame may still be drawing them. */
+        struct retired_rows {
+            std::chrono::steady_clock::time_point since;
+            std::vector<std::unique_ptr<menu_entry>> rows;
+            std::vector<std::shared_ptr<dreamrender::texture>> art;
+        };
+        std::vector<retired_rows> retired;
+        /* True while one of the folders is open: its rows are on screen, and the
+         * menu is holding on to them. */
+        [[nodiscard]] bool folder_open() const;
+        bool rebuild_wanted = false;
         std::unique_ptr<action_menu_entry> make_quit_entry(const session::status& status);
 
         app::shell* xmb;
@@ -178,6 +228,7 @@ class games_menu : public simple_menu {
         std::vector<library::game> scanned;
         std::atomic<bool> scan_ready{false};
         std::atomic<bool> scanning{false};
+        std::atomic<bool> stopping{false};
 };
 
 }

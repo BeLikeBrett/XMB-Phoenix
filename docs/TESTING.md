@@ -108,8 +108,17 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `scripts/m4-layer-shell-test.sh` | Brings the shell up as a wlr-layer-shell surface on the live session and proves it with `niri msg layers` + `grim`. **Run this after touching the Wayland surface provider.** |
 | `scripts/m5-overlay-test.py` | The in-game overlay, end to end, in a private headless sway with a made-up pad: opens, takes the pad, gives it back, quits a pretend game. About 35 s, never touches the live desktop. **Run this after touching `src/overlay.cpp`, `src/session.cpp` or the surface code.** Set `OPENXMB_TEST_OUT_DIR` to keep the log and pictures. |
 | `scripts/media-columns-test.py` | Photo, Music and Video on files it makes with known colours: play, end, broken file, folders, huge photo, empty folder. **Run this after touching `src/programs/` or `files_menu.cpp`.** |
+| `scripts/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
+| `scripts/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
+| `scripts/game-boot-test.py` | Starting a game: black, the game, and back. |
+| `scripts/browser-test.py` | The Internet Browser against a web server of its own. |
+| `scripts/osk-layout-test.py` | The on-screen keyboard's layout and typing. |
 | `scripts/files-menu-shrink-test.sh` | Regression test for a crash when a folder has fewer entries than the last. |
 | `scripts/boot-latency-test.sh` | Times how long after launch the window actually covers the screen. **Run this after touching anything on the path to the first frame** — `window::init()`, the SDL init split, the initial cleared frame. |
+
+**With memory checks.** `cmake --preset asan && cmake --build build/asan`, then
+`OPENXMB_BUILD_DIR=$PWD/build/asan scripts/<test>`: any fault in memory stops the
+shell and the test fails, with the place in its log.
 
 ### `boot-latency-test.sh`
 

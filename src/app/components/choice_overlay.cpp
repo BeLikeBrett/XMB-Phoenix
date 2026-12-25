@@ -164,15 +164,35 @@ void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xm
     }
 
     /*
-     * The panel the list sits on: the right-hand band of the screen, full
-     * height, with a hairline down its left edge. Drawn first so every label
-     * lands on top of it. See option_panel_* in main_menu.cppm for the source.
+     * The panel the list sits on, the full height of the screen: brightest at its
+     * left edge and gone well before the right one. It comes in from a little to
+     * the right, and the rows with it. See option_panel_* in main_menu.cppm.
      */
-    renderer.draw_rect({option_panel_x, 0.0f}, {1.0f - option_panel_x, 1.0f},
-        option_panel_colour);
-    renderer.draw_rect({option_panel_x, 0.0f}, {option_panel_edge_w, 1.0f},
-        option_panel_edge_colour);
+    const float in = xmb != nullptr ? xmb->inline_overlay_progress() : 1.0f;
+    const float slide = option_panel_slide*(1.0f - in)*(1.0f - in);
+    const float panel_x = option_panel_x + slide;
+    {
+        using vertex = dreamrender::simple_renderer::vertex_data;
+        const auto tint = [](float a) {
+            return glm::vec4{option_panel_colour.r, option_panel_colour.g, option_panel_colour.b, a};
+        };
+        for(std::size_t i = 0; i + 1 < option_panel_falloff.size(); i++) {
+            const auto [x0, a0] = option_panel_falloff[i];
+            const auto [x1, a1] = option_panel_falloff[i + 1];
+            /* One stretch of texture over all the strips: the renderer softens the
+             * edges of each, and inner ones would show as lines. */
+            const float u0 = x0/option_panel_falloff.back().x, u1 = x1/option_panel_falloff.back().x;
+            renderer.draw_quad(std::array{
+                vertex{{panel_x + x0, 0.0f}, tint(a0), {u0, 0.0f}},
+                vertex{{panel_x + x1, 0.0f}, tint(a1), {u1, 0.0f}},
+                vertex{{panel_x + x0, 1.0f}, tint(a0), {u0, 1.0f}},
+                vertex{{panel_x + x1, 1.0f}, tint(a1), {u1, 1.0f}},
+            });
+        }
+    }
+    renderer.draw_rect({panel_x, 0.0f}, {option_panel_edge_w, 1.0f}, option_panel_edge_colour);
 
+    const float column = option_column_x + slide;
     const float top = list_top();
     const float scale = text_scale(option_label_size);
     /* draw_text's y is the cap top, so a row's text sits half a cap height
@@ -190,7 +210,7 @@ void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xm
         // Optional colour swatch square, to the left of the option's label.
         if(i < swatches.size()) {
             const float sq = option_label_size*cap_height;
-            const glm::vec2 pos{option_column_x - (sq + option_label_size*0.4f)/static_cast<float>(renderer.aspect_ratio),
+            const glm::vec2 pos{column - (sq + option_label_size*0.4f)/static_cast<float>(renderer.aspect_ratio),
                                 y - sq/2.0f};
             const glm::vec2 size{sq/static_cast<float>(renderer.aspect_ratio), sq};
             renderer.draw_rect(pos - glm::vec2{0.0015f, 0.0015f}, size + glm::vec2{0.003f, 0.003f},
@@ -200,10 +220,10 @@ void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xm
 
         const std::string& entry = choices[i];
         if(focus > 0.02) {
-            draw_glowing_text(renderer, entry, option_column_x, y - cap_offset, scale,
+            draw_glowing_text(renderer, entry, column, y - cap_offset, scale,
                 static_cast<float>(focus));
         }
-        renderer.draw_text(entry, option_column_x, y - cap_offset, scale, glm::vec4(1, 1, 1, alpha));
+        renderer.draw_text(entry, column, y - cap_offset, scale, glm::vec4(1, 1, 1, alpha));
     }
 }
 

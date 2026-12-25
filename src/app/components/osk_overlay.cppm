@@ -82,7 +82,7 @@ class osk_overlay : public component, public action_receiver, public event_recei
         osk_overlay(std::string title, std::string text,
             std::function<void(std::string)> accept = [](std::string){},
             std::function<void()> cancel = [](){},
-            std::size_t max_length = 512,
+            std::size_t max_length = 2000,
             std::function<void(const std::string&)> live = {});
         ~osk_overlay() override = default;
 
@@ -104,12 +104,22 @@ class osk_overlay : public component, public action_receiver, public event_recei
          * repeats: ○ closes once, and Enter accepts once.
          */
         [[nodiscard]] bool repeats(::action a) const override {
-            return a == ::action::ok || a == ::action::extra;
+            return a == ::action::ok || a == ::action::extra
+                || a == ::action::page_left || a == ::action::page_right;   // the caret
         }
 
         [[nodiscard]] bool is_opaque() const override { return false; }
         [[nodiscard]] bool do_fade_in() const override { return true; }
         [[nodiscard]] bool do_fade_out() const override { return true; }
+        [[nodiscard]] bool is_window() const override { return true; }
+        /* Measured: the wave goes from 255 to 110 behind the console's. */
+        [[nodiscard]] float darkens() const override { return 0.84f; }
+
+        /* Opens on the console's URL keys (Input Mode: `URL`), for an address. */
+        void use_url_keys() { url = true; }
+        /* What is there already is marked, and typing replaces it, as in any
+         * browser's address box. Moving the caret keeps it. */
+        void select_all() { marked = !text.empty(); }
 
         /* The text as it stands, for a caller that wants to watch it. */
         [[nodiscard]] const std::string& get_text() const { return text; }
@@ -134,6 +144,21 @@ class osk_overlay : public component, public action_receiver, public event_recei
             "QWERTYUIOP",
             "ASDFGHJKL\"",
             "ZXCVBNM-_/",
+        };
+        /* URL mode, read off the console (docs/ref-osk/mode-url.png): only the ends
+         * of the two lower rows differ. Its capitals were not captured, so those
+         * are the same marks beside capital letters. */
+        static constexpr std::array<std::string_view, rows> url_keys{
+            "1234567890",
+            "qwertyuiop",
+            "asdfghjkl-",
+            "zxcvbnm/._",
+        };
+        static constexpr std::array<std::string_view, rows> url_capitals{
+            "1234567890",
+            "QWERTYUIOP",
+            "ASDFGHJKL-",
+            "ZXCVBNM/._",
         };
         /*
          * The **ABCÀ table**, read off the console (§7.5p, `docs/ref-osk/
@@ -223,6 +248,14 @@ class osk_overlay : public component, public action_receiver, public event_recei
         void insert(std::string_view s);
         void backspace();
         void delete_all();
+        void caret_step(int by);        // whole characters, not bytes
+        void caret_line(int by);
+        void complete(const std::string& word);
+        void copy();
+        void paste();
+        bool on_key(unsigned int scancode, bool down, result& out);
+        /* Breaks the text into the lines the field shows. */
+        void wrap(dreamrender::gui_renderer& renderer, float scale, float width);
         [[nodiscard]] std::string_view row_text(unsigned int row) const;
         /* The character under the cursor, or empty when the cursor is on a
          * function key. */
@@ -273,11 +306,46 @@ class osk_overlay : public component, public action_receiver, public event_recei
         /* Where the caret sits *in the text*, in bytes. Separate from the key
          * cursor: L1/R1 move this, the d-pad moves the other (§7.5c). */
         std::size_t caret = 0;
+        bool marked = false;        // all of it, see select_all
 
         /* The key cursor. `row == rows` means the cursor is down on the
          * function band, and `col` indexes function_row() there. */
         unsigned int cursor_row = 1;
         unsigned int cursor_col = 0;
+
+        /* The column right of the keys: the word list, then Copy and Paste. The
+         * console reaches it by going right from the last key. */
+        enum class side { none, list, copy, paste };
+        side beside = side::none;
+        unsigned int list_row = 0;
+        mutable std::size_t list_size = 0;
+
+        /* Input Mode: `a 0`, or `URL`. */
+        bool url = false;
+
+        /* The field's lines, as byte ranges of the text. It is one line high until
+         * there is more to show, then grows to `most_lines`, then scrolls. */
+        static constexpr std::size_t most_lines = 5;
+        struct line { std::size_t from, to; };
+        std::vector<line> lines{{0, 0}};
+        std::string wrapped;            // what `lines` was worked out for
+        float lines_shown = 1.0f;       // on its way to the number wanted
+        std::size_t first_line = 0;
+        std::chrono::steady_clock::time_point drawn_at{std::chrono::steady_clock::now()};
+        std::chrono::steady_clock::time_point clip_asked{};
+        bool clip_full = false;
+
+        /* A real keyboard is being typed on: Enter accepts, and the arrows move
+         * the caret, until the pad or an up/down arrow takes over again. */
+        bool hardware = false;
+        bool key_shift = false, key_ctrl = false;
+
+        /* Where the keys were drawn, for a mouse. */
+        struct hit { float x, y, w, h; side beside; unsigned int row, col; };
+        std::vector<hit> hits;
+        [[nodiscard]] const hit* hit_at(float x, float y) const;
+        void focus(const hit& h);
+        float mouse_x = -1.0f, mouse_y = -1.0f;
 
         bool shift = false;
         /* `a/à` — the ABCÀ table is up. Independent of `shift`: the console lets

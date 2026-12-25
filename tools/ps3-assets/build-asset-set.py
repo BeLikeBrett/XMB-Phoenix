@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 ICONS = {
     # Crossbar columns. These are the in-game XMB's own category icons.
     "icon_category_users": "tex_user",
+    "icon_game_default": "game_tex_default_ps3",
     "icon_category_settings": "tex_sysconf",
     "icon_category_photo": "tex_photo",
     "icon_category_music": "tex_music",
@@ -93,6 +94,16 @@ BUTTON_GLYPHS = {
     "up": "tex_arrow_up",
     "down": "tex_arrow_down",
 }
+# The browser's own art, kept apart because its names are as plain as "back".
+BROWSER_ICONS = {
+    **{k: f"tex_{k}" for k in ("view", "tool", "tab", "search", "file", "back", "forward",
+                               "reload", "stop", "home", "bookmark", "history", "quit", "newtab",
+                               "closetab", "closeothertabs", "ssl", "topbar")},
+    "www": "tex_topbaricon",
+    "pointer_hand": "tex_pointer_hand",
+    "pointer_finger": "tex_pointer_finger",
+    "pointer_pen": "tex_pointer_pen",
+}
 BUTTON_TYPES = ["default", "keyboard", "playstation", "xbox", "steam", "ouya"]
 
 # OpenXMB sound name -> firmware sound name.
@@ -121,6 +132,19 @@ def _supersampled(size, draw_fn, supersample=8):
     canvas = Image.new("RGBA", (size * supersample, size * supersample), (255, 255, 255, 0))
     draw_fn(ImageDraw.Draw(canvas), size * supersample, supersample)
     return canvas.resize((size, size), Image.LANCZOS)
+
+
+def make_square_glyph(circle, dst):
+    """The one face button the firmware's icon set has no clean copy of. Drawn to
+    the circle's own canvas, ink box and stroke, so the four sit alike."""
+    canvas = Image.open(circle).size[0]
+    scale = canvas / 30
+
+    def draw(d, full, ss):
+        k = full / 30
+        d.rounded_rectangle([6 * k, 6 * k, 24 * k, 24 * k], radius=1.6 * k,
+                            outline=(255, 255, 255, 255), width=round(3 * k))
+    _supersampled(round(30 * scale), draw).save(dst)
 
 
 def make_button_glyphs(out_dir, size=256):
@@ -228,6 +252,16 @@ def main():
             placed += 1
         else:
             print(f"  no firmware texture for {target} ({source})")
+            missing += 1
+
+    (out / "icons" / "browser").mkdir(exist_ok=True)
+    for target, source in BROWSER_ICONS.items():
+        found = [p for p in (icons_src / "webbrowser" / f"{source}.png", icons_src / f"{source}.png") if p.exists()]
+        if found:
+            shutil.copyfile(found[0], out / "icons" / "browser" / f"{target}.png")
+            placed += 1
+        else:
+            print(f"  no firmware texture for the browser's {target} ({source})")
             missing += 1
 
     for action, source in BUTTON_GLYPHS.items():

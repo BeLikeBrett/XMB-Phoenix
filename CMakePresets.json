@@ -17,7 +17,7 @@
         "CMAKE_C_COMPILER": "/usr/lib/llvm22/bin/clang",
         "CMAKE_CXX_COMPILER": "/usr/lib/llvm22/bin/clang++",
         "DREAMRENDER_LOCAL": "$env{HOME}/Projects/AuroreEngine",
-        "ENABLE_BROWSER": "OFF",
+        "ENABLE_BROWSER": "ON",
         "ENABLE_VIDEO_PLAYER": "ON",
         "ENABLE_DISC_MEDIA": "OFF",
         "ENABLE_LIBRETRO": "OFF",
@@ -47,6 +47,20 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
+    },
+    {
+      "name": "asan",
+      "displayName": "Memory checks",
+      "description": "Finds memory faults and undefined behaviour while the regression scripts run: OPENXMB_BUILD_DIR=build/asan scripts/<test>.",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_BROWSER": "OFF",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
     }
   ],
   "buildPresets": [
@@ -61,6 +75,10 @@
     {
       "name": "ci",
       "configurePreset": "ci"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
     }
   ]
 }

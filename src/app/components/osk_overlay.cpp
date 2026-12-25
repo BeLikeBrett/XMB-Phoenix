@@ -32,6 +32,9 @@ module;
 #include <utility>
 #include <vector>
 
+#include <SDL2/SDL_clipboard.h>
+#include <SDL2/SDL_stdinc.h>
+
 module openxmb.app;
 import :osk_overlay;
 import :main_menu; // cap_height and text_scale, shared with the rest of the shell
@@ -448,6 +451,9 @@ const std::vector<osk_overlay::fn_key>& osk_overlay::function_row(unsigned int b
 static_assert(osk_overlay::band_rows == 2);
 
 std::string_view osk_overlay::row_text(unsigned int row) const {
+    if(url) {
+        return shift ? url_capitals.at(row) : url_keys.at(row);
+    }
     return shift ? shifted.at(row) : unshifted.at(row);
 }
 
@@ -532,7 +538,7 @@ std::string osk_overlay::key_at(unsigned int row, unsigned int col) const {
     }
     /* The ABCÀ table is UTF-8 and replaces the grid outright, so it cannot go
      * through `row_text`, which hands back ten bytes. */
-    if(accent) {
+    if(accent && !url) {
         return std::string(accented[row][col]);
     }
     return std::string(1, row_text(row)[col]);
@@ -545,6 +551,7 @@ std::string osk_overlay::key_at(unsigned int row, unsigned int col) const {
  * type. Firing on each keystroke rather than on accept is what makes that true.
  */
 void osk_overlay::edited() {
+    marked = false;
     last_edit = std::chrono::steady_clock::now();
     if(live) {
         live(text);
@@ -552,6 +559,9 @@ void osk_overlay::edited() {
 }
 
 void osk_overlay::insert(std::string_view s) {
+    if(marked) {
+        delete_all();
+    }
     if(text.size() + s.size() > max_length) {
         return;
     }
@@ -561,6 +571,10 @@ void osk_overlay::insert(std::string_view s) {
 }
 
 void osk_overlay::backspace() {
+    if(marked) {
+        delete_all();
+        return;
+    }
     if(caret == 0) {
         return;
     }
@@ -574,6 +588,204 @@ void osk_overlay::backspace() {
     text.erase(caret - n, n);
     caret -= n;
     edited();
+}
+
+void osk_overlay::caret_step(int by) {
+    marked = false;
+    const auto inside = [this](std::size_t i) {
+        return i < text.size() && (static_cast<unsigned char>(text[i]) & 0xC0) == 0x80;
+    };
+    if(by < 0 && caret > 0) {
+        do { caret--; } while(caret > 0 && inside(caret));
+    } else if(by > 0 && caret < text.size()) {
+        do { caret++; } while(inside(caret));
+    }
+    last_edit = std::chrono::steady_clock::now();
+}
+
+/* Up or down a line of the field, or to the very end when there is none. */
+void osk_overlay::caret_line(int by) {
+    marked = false;
+    std::size_t at = 0;
+    for(std::size_t i = 0; i < lines.size(); i++) {
+        if(caret >= lines[i].from) { at = i; }
+    }
+    last_edit = std::chrono::steady_clock::now();
+    if((by < 0 && at == 0) || (by > 0 && at + 1 >= lines.size())) {
+        caret = by < 0 ? 0 : text.size();
+        return;
+    }
+    const auto& to = lines[at + static_cast<std::size_t>(static_cast<std::ptrdiff_t>(by))];
+    caret = std::min(to.from + (caret - lines[at].from), to.to);
+    while(caret > to.from && caret < text.size() && (static_cast<unsigned char>(text[caret]) & 0xC0) == 0x80) {
+        caret--;
+    }
+}
+
+/* Puts a word from the list in place of the one being typed. */
+void osk_overlay::complete(const std::string& word) {
+    std::size_t start = caret;
+    while(start > 0 && std::isalnum(static_cast<unsigned char>(text[start - 1])) && static_cast<unsigned char>(text[start - 1]) < 0x80) {
+        start--;
+    }
+    if(text.size() - (caret - start) + word.size() + 1 > max_length) {
+        return;
+    }
+    text.replace(start, caret - start, word);
+    caret = start + word.size();
+    if(caret == text.size()) {
+        text += ' ';
+    }
+    caret++;
+    edited();
+}
+
+void osk_overlay::copy() {
+    SDL_SetClipboardText(text.c_str());
+}
+
+void osk_overlay::paste() {
+    if(char* clip = SDL_GetClipboardText()) {
+        std::string s = clip;
+        SDL_free(clip);
+        std::erase(s, '\r');
+        if(url) {
+            std::erase(s, '\n');
+        }
+        /* As much as there is room for, and never half a character. */
+        if(marked) {
+            delete_all();
+        }
+        std::size_t room = std::min(s.size(), max_length - std::min(max_length, text.size()));
+        while(room > 0 && room < s.size() && (static_cast<unsigned char>(s[room]) & 0xC0) == 0x80) {
+            room--;
+        }
+        insert(std::string_view{s}.substr(0, room));
+    }
+}
+
+void osk_overlay::wrap(dreamrender::gui_renderer& renderer, float scale, float width) {
+    if(text == wrapped && !lines.empty()) {
+        return;
+    }
+    wrapped = text;
+    lines.clear();
+    std::size_t from = 0;
+    while(true) {
+        const std::size_t end = std::min(text.find('\n', from), text.size());
+        std::size_t to = end;
+        const std::string_view rest = std::string_view{text}.substr(from, end - from);
+        if(renderer.measure_text(rest, scale).x > width) {
+            /* The most characters that fit, then back to the last space. */
+            std::size_t low = 1, high = rest.size();
+            while(low < high) {
+                const std::size_t mid = (low + high + 1)/2;
+                if(renderer.measure_text(rest.substr(0, mid), scale).x <= width) { low = mid; }
+                else { high = mid - 1; }
+            }
+            while(low > 1 && (static_cast<unsigned char>(rest[low]) & 0xC0) == 0x80) { low--; }
+            const auto space = rest.substr(0, low + 1).rfind(' ');
+            to = from + (space != std::string_view::npos && space > 0 ? space + 1 : low);
+        }
+        lines.push_back({from, to});
+        if(to >= text.size()) {
+            /* Text that ends in a line break has an empty line after it. */
+            break;
+        }
+        from = text[to] == '\n' && to == end ? to + 1 : to;
+        if(from >= text.size()) {
+            lines.push_back({text.size(), text.size()});
+            break;
+        }
+    }
+}
+
+const osk_overlay::hit* osk_overlay::hit_at(float x, float y) const {
+    for(const auto& h : hits) {
+        if(x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) {
+            return &h;
+        }
+    }
+    return nullptr;
+}
+
+void osk_overlay::focus(const hit& h) {
+    beside = h.beside;
+    if(beside == side::list) {
+        list_row = h.row;
+    } else if(beside == side::none) {
+        cursor_row = h.row;
+        cursor_col = h.col;
+    }
+}
+
+/* A real keyboard. Returns whether the key is dealt with here. */
+bool osk_overlay::on_key(unsigned int code, bool down, result& out) {
+    if(code == 225 || code == 229) { key_shift = down; return true; }
+    if(code == 224 || code == 228) { key_ctrl = down; return true; }
+    if(!down) {
+        return true;
+    }
+    out = result::success;
+    if(key_ctrl) {
+        switch(code) {
+            case 6: copy(); return true;            // C
+            case 25: paste(); return true;          // V
+            case 42:                                // a whole word back
+                while(caret > 0 && text[caret - 1] == ' ') { backspace(); }
+                while(caret > 0 && text[caret - 1] != ' ' && text[caret - 1] != '\n') { backspace(); }
+                return true;
+            default: return true;
+        }
+    }
+    if(const char c = typed_char(code, key_shift)) {
+        hardware = true;
+        beside = side::none;
+        insert(std::string_view{&c, 1});
+        return true;
+    }
+    if(code == 42) {
+        hardware = true;
+        backspace();
+        return true;
+    }
+    if(code == 76 && caret < text.size()) {
+        caret_step(1);
+        backspace();
+        return true;
+    }
+    if(code == 74 || code == 77) {
+        marked = false;
+        caret = code == 74 ? 0 : text.size();
+        return true;
+    }
+    if(!hardware) {
+        return false;
+    }
+    switch(code) {
+        case 40: case 88:                           // Enter
+            if(key_shift && !url) {
+                insert("\n");
+                return true;
+            }
+            accept(text);
+            out = result::close | result::osk_enter_sound;
+            return true;
+        case 43: {                                  // Tab takes the first suggestion
+            const auto list = candidates();
+            if(list.size() > 1) {
+                complete(list[1]);
+            }
+            return true;
+        }
+        case 80: caret_step(-1); return true;
+        case 79: caret_step(1); return true;
+        case 81: case 82:
+            hardware = false;                       // back to walking the keys
+            return false;
+        default:
+            return false;
+    }
 }
 
 void osk_overlay::delete_all() {
@@ -590,6 +802,53 @@ void osk_overlay::delete_all() {
  * cursor keeps its horizontal place on screen rather than jumping to index 0.
  */
 bool osk_overlay::move(action dir) {
+    if(beside == side::list) {
+        switch(dir) {
+            case action::up:
+                if(list_row == 0) return false;
+                list_row--;
+                return true;
+            case action::down:
+                if(list_row + 1 < list_size) { list_row++; } else { beside = side::copy; }
+                return true;
+            case action::left:
+                beside = side::none;
+                cursor_row = std::min(list_row/2, rows - 1);
+                cursor_col = columns - 1;
+                return true;
+            default:
+                return false;
+        }
+    }
+    if(beside != side::none) {
+        switch(dir) {
+            case action::left:
+                if(beside == side::paste) {
+                    beside = side::copy;
+                } else {
+                    beside = side::none;
+                    cursor_row = rows + 1;
+                    cursor_col = static_cast<unsigned int>(function_row(1).size()) - 1;
+                }
+                return true;
+            case action::right:
+                if(beside == side::paste) return false;
+                beside = side::paste;
+                return true;
+            case action::up:
+                if(list_size > 1) {
+                    beside = side::list;
+                    list_row = static_cast<unsigned int>(list_size) - 1;
+                } else {
+                    beside = side::none;
+                    cursor_row = rows;
+                    cursor_col = static_cast<unsigned int>(function_row(0).size()) - 1;
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
     /* Which band row the cursor is on, and the keys there. `cursor_row == rows`
      * is the upper band row, `rows + 1` the lower. */
     const unsigned int band = cursor_row >= rows ? cursor_row - rows : 0;
@@ -623,7 +882,12 @@ bool osk_overlay::move(action dir) {
                 cursor_col--;
                 return true;
             case action::right:
-                if(cursor_col + 1 >= columns) return false;
+                if(cursor_col + 1 >= columns) {
+                    if(list_size < 2) return false;
+                    beside = side::list;
+                    list_row = std::min(cursor_row*2 + (cursor_row == 0 ? 1 : 0), static_cast<unsigned int>(list_size) - 1);
+                    return true;
+                }
                 cursor_col++;
                 return true;
             case action::up:
@@ -652,7 +916,10 @@ bool osk_overlay::move(action dir) {
             cursor_col--;
             return true;
         case action::right:
-            if(cursor_col + 1 >= fns.size()) return false;
+            if(cursor_col + 1 >= fns.size()) {
+                beside = side::copy;
+                return true;
+            }
             cursor_col++;
             return true;
         case action::down: {
@@ -737,6 +1004,38 @@ result osk_overlay::on_event(const event& e) {
      */
     const auto* axis = e.get<events::joystick_axis>();
     if(axis == nullptr || axis->index != events::logical_joystick_index::right) {
+        if(auto* d = e.get<events::mouse_move>()) {
+            if(std::abs(d->xrel) + std::abs(d->yrel) > 0.0f) {
+                mouse_x = d->x;
+                mouse_y = d->y;
+                if(const auto* h = symbol_open ? nullptr : hit_at(d->x, d->y)) {
+                    focus(*h);
+                }
+            }
+            return result::success;
+        }
+        if(auto* d = e.get<events::mouse_button_down>()) {
+            if(d->button == events::logical_mouse_button::left && !symbol_open) {
+                if(const auto* h = hit_at(mouse_x, mouse_y)) {
+                    focus(*h);
+                    return on_action(action::ok);
+                }
+            }
+            return result::success;
+        }
+        if(auto* d = e.get<events::key_down>(); d && !symbol_open) {
+            if(result out = result::success; on_key(d->keycode, true, out)) {
+                return out;
+            }
+        }
+        if(auto* d = e.get<events::key_up>()) {
+            result out = result::success;
+            on_key(d->keycode, false, out);
+            return result::success;
+        }
+        if(e.get<events::controller_button_down>()) {
+            hardware = false;
+        }
         if(e.action != action::none) {
             return on_action(e.action);
         }
@@ -854,6 +1153,22 @@ result osk_overlay::on_action(action a) {
                            : result::unsupported | result::error_rumble;
 
         case action::ok: {
+            if(beside == side::list) {
+                const auto list = candidates();
+                if(list_row < list.size()) {
+                    complete(list[list_row]);
+                }
+                beside = side::none;
+                return result::success | result::confirm_sound;
+            }
+            if(beside == side::copy) {
+                copy();
+                return result::success | result::confirm_sound;
+            }
+            if(beside == side::paste) {
+                paste();
+                return result::success | result::confirm_sound;
+            }
             if(cursor_row < rows) {
                 insert(key_at(cursor_row, cursor_col));
                 return result::success | result::confirm_sound;
@@ -865,38 +1180,37 @@ result osk_overlay::on_action(action a) {
             switch(fns[cursor_col].action) {
                 case fn::space:         insert(" "); break;
                 case fn::backspace:     backspace(); break;
-                case fn::line_break:    insert("\n"); break;
-                case fn::caret_left:    if(caret > 0) caret--; break;
-                case fn::caret_right:   if(caret < text.size()) caret++; break;
+                case fn::line_break:
+                    if(url) return result::unsupported | result::error_rumble;
+                    insert("\n");
+                    break;
+                case fn::caret_left:    caret_step(-1); break;
+                case fn::caret_right:   caret_step(1); break;
                 case fn::case_toggle:   shift = !shift; break;
                 /* Toggles the ABCÀ table over the whole grid (§7.5p). */
-                case fn::accent_set:    accent = !accent; break;
+                case fn::accent_set:
+                    if(url) return result::unsupported | result::error_rumble;
+                    accent = !accent;
+                    break;
                 case fn::symbol:
                     symbol_open = true;
                     symbol_row = symbol_col = 0;
                     break;
-                /* ▲/▼ move the caret a whole line on the console. With a
-                 * single-line field there is nowhere to go, so they run the caret
-                 * to the ends — the nearest honest reading of "up" and "down"
-                 * here, and better than swallowing the press. */
-                case fn::cursor_up:     caret = 0; break;
-                case fn::cursor_down:   caret = text.size(); break;
+                case fn::cursor_up:     caret_line(-1); break;
+                case fn::cursor_down:   caret_line(1); break;
                 /* `snd_oskenter` — accepting the whole entry, which is the
                  * keyboard's own sound and not the shell's generic confirm. */
                 case fn::enter:         accept(text); return result::close | result::osk_enter_sound;
 
+                case fn::input_mode:    url = !url; break;
+
                 /*
-                 * Still on screen without being backed by anything: the mini
-                 * keyboard is a second *window*, not a mode of this one
-                 * (`oskpanel_plugin`'s multi-tap keypad, captured in
-                 * `docs/ref-osk/mini-keyboard.png`), and Input Mode cycles
-                 * `a 0` / `URL` on the console, which is a property of the field
-                 * this build's callers do not declare. They answer "unsupported"
-                 * rather than pretending — as do the two empty cells, which do
+                 * The mini keyboard is a second *window*, not a mode of this one
+                 * (`oskpanel_plugin`'s multi-tap keypad, `docs/ref-osk/
+                 * mini-keyboard.png`), and is not built. The two empty cells do
                  * nothing on the console either.
                  */
                 case fn::mini_keyboard:
-                case fn::input_mode:
                 case fn::blank_gold:
                 case fn::blank_mint:
                     return result::unsupported | result::error_rumble;
@@ -928,14 +1242,17 @@ result osk_overlay::on_action(action a) {
          * SELECT is Input Mode and stays unsupported on purpose — see below.
          */
         case action::page_left:
-            if(caret > 0) { caret--; }
+            caret_step(-1);
             return result::success | result::ok_sound;
 
         case action::page_right:
-            if(caret < text.size()) { caret++; }
+            caret_step(1);
             return result::success | result::ok_sound;
 
         case action::l2:
+            if(url) {
+                return result::unsupported | result::error_rumble;
+            }
             accent = !accent;
             return result::success | result::confirm_sound;
 
@@ -947,16 +1264,11 @@ result osk_overlay::on_action(action a) {
             accept(text);
             return result::close | result::osk_enter_sound;
 
-        /*
-         * **Input Mode has nothing to cycle to.** On the console it walks the
-         * input *script* — `GRAPHIC_input_mode_en/_jp/_ru` and the character-set
-         * labels ABC, ABCÀ, АБВГ, 123 and the full-width pair (§7.5). This build
-         * ships one English layout, so there is no second mode to reach: the key
-         * is drawn because the console draws it, and it answers "unsupported"
-         * rather than pretending to do something.
-         */
+        /* Input Mode walks `a 0` and `URL`, the two the console offers in English
+         * (§7.5p). */
         case action::select_button:
-            return result::unsupported | result::error_rumble;
+            url = !url;
+            return result::success | result::confirm_sound;
 
         /* ○ — cancel text entry. `snd_oskcancel`, waveform B. */
         case action::cancel:
@@ -980,16 +1292,35 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
      * and the window move together, as one dialog, which is what the console does.
      */
     const float window_x = ::app::window_x + pan_x;
-    const float window_y = ::app::window_y + pan_y;
-
     /*
-     * Dim what is behind — but **only lightly**, because the whole point of a
-     * movable keyboard is that you are watching the field underneath fill in as
-     * you type. Dimming it to 0.45 hid the thing the keyboard exists to edit.
-     * `cellOskDialog` has a `dimmer_enabled` flag and a `base_color` for exactly
-     * this, and the dim is the dialog's, not a blackout.
+     * The field grows with what is typed: a line at a time, upwards, so that no
+     * key ever moves from under the thumb. The console has the one-line box and a
+     * three-line one for messages; longer ones are ours.
      */
-    renderer.draw_rect({0.0f, 0.0f}, {1.0f, 1.0f}, glm::vec4(0.0f, 0.0f, 0.0f, 0.22f));
+    const float field_scale = text_scale(field_em);
+    const float field_left = px_w(18.0f);           // measured: the text's own inset
+    const float marker_room = px_w(4.0f + 13.0f + 4.0f);
+    wrap(renderer, field_scale, window_w - 2.0f*field_left - marker_room);
+    {
+        const float want = static_cast<float>(std::clamp<std::size_t>(lines.size(), 1, most_lines));
+        const float dt = std::chrono::duration<float>(std::chrono::steady_clock::now() - drawn_at).count();
+        drawn_at = std::chrono::steady_clock::now();
+        lines_shown += (want - lines_shown)*(1.0f - std::exp(-std::min(dt, 0.1f)*26.0f));
+        if(std::abs(want - lines_shown) < 0.004f) { lines_shown = want; }
+    }
+    /* Asking the display for the clipboard is a round trip, so not every frame. */
+    if(drawn_at - clip_asked > std::chrono::milliseconds(500)) {
+        clip_asked = drawn_at;
+        clip_full = SDL_HasClipboardText() == SDL_TRUE;
+    }
+    const float line_pitch = px_h(31.0f);
+    const float grown = line_pitch*(lines_shown - 1.0f);
+    const float row1_h = ::app::row1_h + grown;
+    hits.clear();
+
+    const float window_y = ::app::window_y + pan_y - grown;
+
+    // What is behind is darkened by the shell, as it is behind every window.
 
     const float row0_y = window_y;
     const float row1_y = row0_y + row0_h;
@@ -1165,32 +1496,36 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
         /* No fill here either — `tbase1x*_3L` is the field, and it is far darker
          * than the flat bar this used to paint. */
         const float scale = text_scale(field_em);
-        const float baseline = row1_y + px_h(14.0f);
+        const float first_top = row1_y + px_h(17.0f);
 
-        /*
-         * **The field scrolls, and it is clipped.** It used to draw the whole
-         * string from a fixed origin, so a long entry ran out of the window and
-         * straight across the desktop (Brett, 2026-08-21). A text field shows the
-         * *end* of what you are typing, so the origin slides left once the text
-         * outstrips the row, keeping the caret marker at the right-hand edge —
-         * and a scissor stops anything from escaping the field either way.
-         *
-         * The room available is the row's width less the caps at both ends and
-         * the space the end-of-text marker needs.
-         */
-        const float field_x0 = window_x + cap_left;
-        const float field_x1 = window_x + window_w - cap_left;
-        const float marker_room = px_w(4.0f + 13.0f + 4.0f);
-        const float avail = (field_x1 - field_x0) - marker_room;
+        /* The lines on show: all of them, or the ones around the caret. */
+        std::size_t caret_row = 0;
+        for(std::size_t i = 0; i < lines.size(); i++) {
+            if(caret >= lines[i].from) { caret_row = i; }
+        }
+        const std::size_t shown = std::min(lines.size(), most_lines);
+        first_line = std::min(first_line, lines.size() - shown);
+        if(caret_row < first_line) { first_line = caret_row; }
+        if(caret_row >= first_line + shown) { first_line = caret_row - shown + 1; }
 
-        const float full_w = renderer.measure_text(text, scale).x;
-        const float shift = std::max(0.0f, full_w - avail);
-        const float tx = field_x0 - shift;
-
+        const float tx = window_x + field_left;
+        const auto part = [&](std::size_t from, std::size_t to) {
+            return std::string_view{text}.substr(from, to - from);
+        };
         renderer.set_clip(window_x, row1_y, window_w, row1_h);
-        renderer.draw_text(text, tx, baseline, scale, text_colour);
-
-        const float typed_w = full_w;
+        for(std::size_t i = first_line; i < first_line + shown; i++) {
+            if(marked) {
+                renderer.draw_rect({tx - px_w(2.0f), first_top + line_pitch*static_cast<float>(i - first_line) - px_h(4.0f)},
+                    {renderer.measure_text(part(lines[i].from, lines[i].to), scale).x + px_w(4.0f), cap_height*field_em + px_h(10.0f)},
+                    glm::vec4(0.05f, 0.17f, 0.42f, 1.0f));
+            }
+            renderer.draw_text(part(lines[i].from, lines[i].to), tx,
+                first_top + line_pitch*static_cast<float>(i - first_line), scale, text_colour);
+        }
+        const auto& last = lines.back();
+        const bool last_shown = first_line + shown == lines.size();
+        const float typed_w = renderer.measure_text(part(last.from, last.to), scale).x;
+        float baseline = first_top + line_pitch*static_cast<float>(shown - 1);
         const float cap_h = cap_height*field_em;
 
         /*
@@ -1203,7 +1538,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
          * Drawn as three thin quads rather than a glyph because the bundled font
          * has no U+25C1 — the same reason the band's arrows are primitives.
          */
-        {
+        if(last_shown) {
             constexpr glm::vec4 mark_ink{0.532f, 0.532f, 0.532f, 1.0f};   // 188 sRGB
             const float mx = tx + typed_w + px_w(4.0f);
             const float my = baseline - px_h(1.0f);
@@ -1251,7 +1586,8 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
         const auto phase = std::chrono::duration<double>(now - opened_at).count();
         if(since_edit < 0.5 || std::fmod(phase, 1.0) < 0.5) {
             constexpr glm::vec4 caret_ink{0.182f, 0.507f, 0.032f, 1.0f};   // (115,184,49)
-            const std::string_view before{std::string_view{text}.substr(0, caret)};
+            const std::string_view before = part(lines[caret_row].from, std::max(caret, lines[caret_row].from));
+            baseline = first_top + line_pitch*static_cast<float>(caret_row - first_line);
             const float w = renderer.measure_text(before, scale).x;
             /* The glyph to the caret's left, so the underline sits under it. One
              * UTF-8 character back, not one byte. */
@@ -1409,8 +1745,9 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
         for(unsigned int c = 0; c < columns; c++) {
             const float x = grid_x + key_w*static_cast<float>(c);
             const float y = grid_y + key_h*static_cast<float>(r);
-            const bool focused = (cursor_row == r && cursor_col == c);
+            const bool focused = (beside == side::none && cursor_row == r && cursor_col == c);
             if(pass == 0) {
+                hits.push_back({x, y, key_w, key_h, side::none, r, c});
                 /* A one-pixel gutter so neighbouring keys read as separate caps
                  * rather than one sheet. */
                 /*
@@ -1612,8 +1949,18 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                  * list is a fixed-width column and its contents belong inside it
                  * (Brett, 2026-08-21).
                  */
+                list_size = shown;
+                if(beside == side::list && list_row >= shown) {
+                    if(shown == 0) { beside = side::none; } else { list_row = shown - 1; }
+                }
                 renderer.set_clip(cand_x, grid_y, cand_w, ch);
                 for(unsigned int i2 = 0; i2 < shown; i2++) {
+                    const float ly = grid_y + px_h(14.5f) + row_h*static_cast<float>(i2);
+                    hits.push_back({cand_x, ly - px_h(6.0f), cand_w - px_w(20.0f), row_h, side::list, i2, 0});
+                    if(beside == side::list && list_row == i2) {
+                        renderer.draw_rect({cand_x + px_w(4.0f), ly - px_h(6.0f)}, {cand_w - px_w(27.0f), row_h},
+                            glm::vec4(1.0f, 1.0f, 1.0f, 0.30f));
+                    }
                     renderer.draw_text(list[i2], cand_x + px_w(10.5f),
                         grid_y + px_h(14.5f) + row_h*static_cast<float>(i2),
                         scale, cand_ink);
@@ -1794,7 +2141,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
             float x = grid_x;
             for(unsigned int i = 0; i < fns.size(); i++) {
                 const float w = key_w*static_cast<float>(fns[i].span);
-                const bool focused = (cursor_row == rows + b && cursor_col == i);
+                const bool focused = (beside == side::none && cursor_row == rows + b && cursor_col == i);
                 const auto [top, bottom] = tint_of(fns[i].tint);
 
                 /* The firmware keeps a separate base for single and double width
@@ -1824,6 +2171,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                     skin_key(base, x + px, y + px, w - 2.0f*px, key_h - 2.0f*px,
                         focused ? focus_top : top, focused ? focus_bottom : bottom,
                         focused, band_alpha);
+                    hits.push_back({x, y, w, key_h, side::none, rows + b, i});
                     x += w;
                     continue;      // faces are pass 1, after every base is down
                 }
@@ -1882,6 +2230,10 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                     const float hh = vertical ? key_h*0.099f : key_h*0.185f;
                     triangle(x + w*0.68f, y + key_h*0.60f, hw, hh, dir, arrow_ink);
                 };
+                if(url && (fns[i].action == fn::accent_set || fns[i].action == fn::line_break)) {
+                    x += w;         // blank and dead, as on the console
+                    continue;
+                }
                 switch(fns[i].action) {
                     case fn::cursor_up:    arrow_key(0); break;
                     case fn::cursor_down:  arrow_key(1); break;
@@ -2114,7 +2466,12 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
                 : (shift ? "MODE_GUIDE_ALPHABET_CAP"        : "MODE_GUIDE_ALPHABET");
             const auto* alpha_guide = xmb->osk_texture(guide_name);
             const auto* digit_guide = xmb->osk_texture("MODE_GUIDE_NM_H");
-            if(plate != nullptr && alpha_guide != nullptr && digit_guide != nullptr) {
+            const auto* url_guide = xmb->osk_texture("MODE_GUIDE_URL");
+            if(url && plate != nullptr && url_guide != nullptr) {
+                renderer.draw_image_uv(*plate, mx, my, mw, mh, glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+                renderer.draw_image_uv(*url_guide, mx + px_w(1.0f), my, px_w(29.0f)*static_cast<float>(url_guide->width)/29.0f, mh,
+                    glm::vec4(0.0f, 0.0f, 1.0f, 1.0f), glm::vec4{0.880f, 0.880f, 0.880f, 1.0f});
+            } else if(plate != nullptr && alpha_guide != nullptr && digit_guide != nullptr) {
                 constexpr glm::vec4 guide_ink{0.880f, 0.880f, 0.880f, 1.0f};   // 241 sRGB
                 const float gw = px_w(29.0f);
                 renderer.draw_image_uv(*plate, mx, my, mw, mh,
@@ -2152,11 +2509,13 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
             const float px1 = px_w(1.0f);
             struct { const char* icon; float x; float ink; } keys[] = {
                 {"KEYTOP_COPY",  cand_x,                     1.00f},
-                {"KEYTOP_PASTE", cand_x + cw + px_w(6.0f),   0.22f},
+                {"KEYTOP_PASTE", cand_x + cw + px_w(6.0f),   clip_full ? 1.00f : 0.22f},
             };
             for(const auto& k : keys) {
+                const auto which = &k == &keys[0] ? side::copy : side::paste;
+                hits.push_back({k.x, cy, cw, key_h, which, 0, 0});
                 skin_key("BUTTON_BASE_B_S", k.x + px1, cy + px1, cw - 2.0f*px1,
-                    key_h - 2.0f*px1, fn_top, fn_bottom, false, 0.47f);
+                    key_h - 2.0f*px1, fn_top, fn_bottom, beside == which, 0.47f);
             }
             for(const auto& k : keys) {
                 if(const auto* t = xmb->osk_texture(k.icon)) {

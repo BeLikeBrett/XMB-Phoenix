@@ -830,3 +830,18 @@ is unaffected.
 **Not captured:** the console's own audio. RPCS3's Cubeb backend opens no device
 in the headless sway session — there is no sink-input at all — so the recording
 was silent and the sound choice is reasoned from the asset set, not measured.
+
+## 20. Tiles, backdrops and starting a game — 2026-12-24
+
+* The selected tile is **644x354** on the 4K captures, not the ~728x402 §18 worked
+  out from the label's gap. Folder and tile are both drawn to the measured size.
+* No launcher ships an `ICON0`, so a tile is put together once from the game's hero
+  art and its logo, and kept. The backdrop is downloaded once from Steam's store
+  (`src/library_art.cpp`).
+* Starting a game goes to black, then the game (`src/app/components/game_boot.*`).
+  How long the console's fade takes has not been measured.
+* The timings in §19 are when the movement was *visible*. The curve is in
+  `ANIMATIONS.md`.
+
+**Still different:** the clock bar's rim is fainter over bright art, and the plate
+with the launcher's name is lighter and has no round corners.

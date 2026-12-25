@@ -45,6 +45,7 @@ import openxmb.config;
 import openxmb.layout;
 import openxmb.session;
 import openxmb.utils;
+import :browser_view;
 import :menu_base;
 import :menu_utils;
 import :applications_menu;
@@ -600,6 +601,33 @@ void draw_comment_balloon(dreamrender::gui_renderer& renderer, const menu::frien
 }
 
 /*
+ * The plate behind a title's format. Its shading is five stops read down the
+ * capture's column of plate on black: a bright line along the top, dark by a
+ * third of the way, then climbing to the brightest line at the bottom. Behind
+ * art it lets a little under half through.
+ */
+void draw_format_plate(dreamrender::gui_renderer& renderer, float x, float y, float w, float alpha) {
+    constexpr float cover = 0.56f;
+    struct stop { float at; float level; };
+    constexpr std::array stops{
+        stop{0.00f, 99.0f}, stop{0.06f, 115.0f}, stop{0.18f, 92.0f}, stop{0.36f, 71.0f},
+        stop{0.62f, 88.0f}, stop{0.95f, 140.0f}, stop{1.00f, 119.0f},
+    };
+    const auto colour = [&](float level) {
+        const float v = std::pow(std::min(1.0f, level/255.0f), 2.2f)/cover;
+        return glm::vec4(v, v, v*1.06f, cover*alpha);
+    };
+    constexpr float radius = 3.0f/2160.0f/row_badge_height;
+    for(std::size_t i = 0; i + 1 < stops.size(); i++) {
+        const float h = (stops[i + 1].at - stops[i].at)*row_badge_height;
+        const float scaled = std::min(0.5f, radius*row_badge_height/h);
+        draw_rounded_gradient(renderer, x, y + stops[i].at*row_badge_height, w, h,
+            colour(stops[i].level), colour(stops[i + 1].level),
+            i == 0 ? scaled : 0.0f, i + 2 == stops.size() ? scaled : 0.0f);
+    }
+}
+
+/*
  * Horizontal offset of the column `u` columns from the rendered selection, in
  * screen-height units.
  *
@@ -630,7 +658,7 @@ float crossbar_offset(float u) {
  * replaces the siblings rather than overlaying them.
  */
 void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry,
-    float icon_cx, float label_x, float y, float t, float list, bool text, float icon_size,
+    float icon_cx, float label_x, float y, float t, float list, float text, float icon_size,
     float idle)
 {
     const float icon_aspect = entry.get_icon_aspect();
@@ -656,6 +684,17 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
      */
     const auto* friend_entry = dynamic_cast<const menu::friend_row*>(&entry);
     float art_size = icon_size;
+    const auto* folder_art = entry.get_folder_art();
+    const bool game_row = icon_aspect > 0.0f;
+    if(game_row) {
+        const bool folder = icon_aspect != ps3_game_icon_aspect;
+        art_size = glm::mix(folder ? game_folder_size : game_tile_size,
+            folder ? game_folder_size_selected : game_tile_size_selected, t);
+        /* Coming forward for a menu or dropping back behind an open one: tiles
+         * have sizes of their own, and take only that part of the row's. */
+        art_size *= icon_size/glm::mix(row_icon_size, row_icon_size_selected, t);
+        y += game_tile_drop*t;
+    }
     /* The framed block, which is what everything else on a Friend row is placed
      * from: the card is sized to it, the outline is drawn on it, and the picture
      * is fitted inside it. */
@@ -682,14 +721,8 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
      * inside it — is what left an oversized translucent slab around every
      * folder, which is what this replaced.
      */
-    if(const auto* art = entry.get_folder_art(); art != nullptr) {
-        /*
-         * **A folder is drawn smaller than a game tile** — 0.657 of its height,
-         * measured on the console (docs/DIGITAL-GAMES.md §18). The earlier
-         * reading that a folder holds a *full-size* tile was wrong: it compared
-         * the folder against itself, never against a game row.
-         */
-        const float frame_h = art_size*folder_scale;
+    if(const auto* art = folder_art; art != nullptr) {
+        const float frame_h = art_size;
         /*
          * **The chrome is drawn flat, without the glass refraction.** That
          * shader samples around the quad, and on a texture that is mostly
@@ -798,28 +831,28 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         renderer.draw_text(n, (ecx)/aspect - tw/2.0f, ey + eh + block*0.04f, scale,
             glm::vec4(1.0f, 1.0f, 1.0f, 0.95f));
     }
-    if(friend_entry != nullptr && text) {
+    if(friend_entry != nullptr && text > 0.0f) {
         draw_badge(renderer, friend_entry->get_badge(),
             badge_left_x(renderer, *friend_entry, label_x), y);
     }
-    if(!text) {
+    if(text <= 0.0f) {
         return;
     }
+    renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, text));
+    const struct restore {
+        dreamrender::gui_renderer& renderer;
+        ~restore() { renderer.pop_color(); }
+    } restore{renderer};
 
     /*
-     * A wide tile needs its label pushed clear of it. row_label_x is measured
-     * from the icon's *centre* and assumes a square quad, so a 1.81 game tile
-     * drawn at the selected row's size runs straight under its own title.
-     *
-     * The clearance reused here is the column's own: row_label_x (0.1090 H) less
-     * the half-width of a selected square icon (0.1764/2), i.e. 0.0208 H between
-     * an icon's edge and its label. Same gap, measured from the edge that
-     * actually exists.
+     * A selected tile is wider than the column's label line allows for, so its
+     * title moves right to stay clear of it. An unselected one is not, and its
+     * title stays on the same line as every other row's.
      */
-    if(icon_aspect > 0.0f) {
-        constexpr float icon_label_gap = row_label_x - row_icon_size_selected/2.0f;
-        label_x = (icon_cx + icon_size*icon_aspect/2.0f + icon_label_gap)
-            / static_cast<float>(renderer.aspect_ratio);
+    if(game_row) {
+        const float width = art_size*(icon_aspect != ps3_game_icon_aspect ? folder_frame_aspect : icon_aspect);
+        label_x = std::max(label_x, (icon_cx + width/2.0f + game_label_gap)
+            / static_cast<float>(renderer.aspect_ratio));
     }
 
     /*
@@ -859,70 +892,19 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
     const float scale = text_scale(row_label_size);
     /* Selected and unselected labels are the same size on the console — the
      * selected one is white and glowing, the rest are grey. */
-    const glm::vec4 tint = glm::mix(glm::vec4(0.7f, 0.7f, 0.7f, 1.0f), glm::vec4(1.0f), t);
+    /* Unselected is white at under half strength, not solid grey, so it takes some
+     * of its colour from what is behind it: 115 of 255 over black on every
+     * capture, 92 against the selected row's 186 in Settings (§7.3c). A Friend's
+     * name stays brighter, being there to be read at a glance. */
+    const glm::vec4 tint = friend_entry != nullptr
+        ? glm::mix(glm::vec4(0.7f, 0.7f, 0.7f, 1.0f), glm::vec4(1.0f), t)
+        : glm::vec4(1.0f, 1.0f, 1.0f, glm::mix(row_label_alpha, 1.0f, t));
 
     if(label_alpha > 0.0f) {
-        /*
-         * **A soft dark halo under every label.** The console has one, and it is
-         * what lets white type sit on a title's own `PIC1` backdrop without the
-         * shell dimming the art — zoom the reference capture
-         * (`~/Pictures/ps3-reference/ps3-digital-game-selected-4k.png`, §8 of
-         * docs/DIGITAL-GAMES.md) and each glyph carries a diffuse dark edge
-         * against the bright art behind it.
-         *
-         * Diffuse, not an offset copy: passes at increasing radius rather than
-         * one displaced draw, the same shape as the clock's (§4 of
-         * CLOCK-AND-REPEAT.md) and for the same reason — the console's is a blur
-         * and this renderer has none.
-         *
-         * Black, never grey: over the XMB's own dark wave a grey halo *lightens*
-         * the background and reads as a smudge. This cost a visible grey ghost
-         * under the clock before it was understood.
-         */
-        /*
-         * **On the selected row only, and that is a budget decision.** The
-         * console halos every label; this font renderer draws at most **128
-         * texts a frame** (`font_renderer::default_max_texts`), and a ring of
-         * four passes on every visible row overruns it — a column of files threw
-         * "Too many texts" and aborted.
-         *
-         * The selected row is the one that matters: it is drawn white at full
-         * alpha over the title's own backdrop, while the unselected rows are
-         * grey and sit under the scrim. Four passes, one radius.
-         */
-        {
-            const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
-            const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
-
-            /*
-             * **One offset pass on every row**, down and to the right. Cheap
-             * enough to give to all of them — the unselected labels are the ones
-             * that vanish first against bright art, and they were the reason the
-             * backdrop needed a heavy scrim before.
-             */
-            renderer.draw_text(entry.get_name(), label_x + 2.0f*px, label_y + 2.0f*py,
-                scale, glm::vec4(0.0f, 0.0f, 0.0f, 0.45f*label_alpha));
-
-            /*
-             * **A ring on the selected row only, and that is a budget decision.**
-             * The console halos every label; this font renderer draws at most
-             * **128 texts a frame** (`font_renderer::default_max_texts`) and a
-             * ring on every visible row overruns it — a column of files threw
-             * "Too many texts" and aborted. The selected row is the one drawn
-             * white at full alpha over the title's own backdrop, so it gets the
-             * diffuse halo the console's zoom shows and the rest get the offset.
-             */
-            if(t > 0.0f) {
-                constexpr float d = 2.0f;
-                for(const auto& [ox, oy] : std::array<std::pair<float,float>,4>{{
-                    {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}}})
-                {
-                    renderer.draw_text(entry.get_name(),
-                        label_x + d*ox*px, label_y + d*oy*py, scale,
-                        glm::vec4(0.0f, 0.0f, 0.0f, 0.30f*t*label_alpha));
-                }
-            }
-        }
+        /* White type has to hold up over a title's own backdrop. The console does
+         * that with a shadow under the type and, on the selected row, light. */
+        draw_text_shadow(renderer, entry.get_name(), label_x, label_y, scale,
+            label_alpha*glm::mix(0.7f, 0.35f, t));
         if(t > 0.0f) {
             draw_glowing_text(renderer, entry.get_name(), label_x, label_y, scale, t*label_alpha);
         }
@@ -944,34 +926,30 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         const float subtitle_alpha = friend_entry != nullptr ? label_alpha : t*label_alpha;
         if(subtitle_alpha > 0.0f && !entry.get_description().empty()) {
             const float subtitle_y = label_y + row_subtitle_gap;
+            draw_text_shadow(renderer, entry.get_description(), label_x, subtitle_y,
+                text_scale(row_subtitle_size), subtitle_alpha);
             renderer.draw_text(entry.get_description(), label_x, subtitle_y,
                 text_scale(row_subtitle_size), tint*glm::vec4(1.0f, 1.0f, 1.0f, subtitle_alpha));
 
             /*
-             * **The format, on a plate at the right of the same line.** The
-             * console sets `PS3` there on a digital title, in a translucent
-             * rounded slab (docs/DIGITAL-GAMES.md §8, and the zoom in §11).
-             *
-             * Theirs is a wordmark bitmap with an emboss; ours is type, because
-             * what goes here for us is a launcher's name — Steam, Lutris — and
-             * there is no wordmark for that. The plate carries over, the
-             * lettering cannot.
+             * The format, on its plate at the right of the same line: `PS3` on
+             * the console, the launcher here. The plate's place, size and shading
+             * are read off `ps3-two-games-flat-4k.png`, where it lies on black.
+             * Sony's lettering is a picture and there is none for "Steam".
              */
             if(const auto badge = entry.get_format_badge(); !badge.empty()) {
+                const float aspect = static_cast<float>(renderer.aspect_ratio);
                 const float bs = text_scale(row_badge_size);
                 const float bw = renderer.measure_text(badge, bs).x;
-                /* `draw_text` and `draw_rect` share one screen-normalised x
-                 * here, so neither is scaled by the aspect ratio — doing it to
-                 * the plate alone put the two in different places. */
-                const float bx = row_badge_right - bw;
-                const float pad_x = row_badge_pad_x;
-                const float pad_y = row_badge_pad_y;
-                renderer.draw_rect(
-                    glm::vec2(bx - pad_x, subtitle_y - pad_y),
-                    glm::vec2(bw + 2.0f*pad_x, row_badge_height),
-                    glm::vec4(1.0f, 1.0f, 1.0f, row_badge_plate_alpha*subtitle_alpha));
-                renderer.draw_text(badge, bx, subtitle_y, bs,
-                    glm::vec4(1.0f, 1.0f, 1.0f, subtitle_alpha));
+                const float w = std::max(row_badge_width/aspect, bw + 2.0f*row_badge_pad/aspect);
+                const float x = row_badge_right - w;
+                const float top = label_y + row_badge_top;
+                draw_format_plate(renderer, x, top, w, subtitle_alpha);
+                const float ty = top + (row_badge_height - cap_height*row_badge_size)/2.0f;
+                renderer.draw_text(badge, x + (w - bw)/2.0f + 2.0f/static_cast<float>(renderer.frame_size.width), ty + 2.0f/static_cast<float>(renderer.frame_size.height),
+                    bs, glm::vec4(0.0f, 0.0f, 0.0f, 0.6f*subtitle_alpha));
+                renderer.draw_text(badge, x + (w - bw)/2.0f, ty, bs,
+                    glm::vec4(0.72f, 0.72f, 0.72f, subtitle_alpha));
             }
             /*
              * The controller goes in the badge's own column, one line down —
@@ -1070,14 +1048,26 @@ std::unique_ptr<menu::menu> main_menu::make_column(
             std::array rows{
                 make_simple<menu::action_menu_entry>("Internet Browser"_(),
                     assets/"icons/icon_network_browser.png", loader,
-                    []{ return menu::open_browser("") ? result::success : result::failure; }),
+                    [this, &loader]{
+                        if(app::browser_view::available()) {
+                            xmb->emplace_overlay<app::browser_view>(std::string{}, loader);
+                            return result::success;
+                        }
+                        return menu::open_browser("") ? result::success : result::failure;
+                    }),
                 make_simple<menu::action_menu_entry>("Internet Search"_(),
                     assets/"icons/icon_network_search.png", loader,
-                    [this]{
+                    [this, &loader]{
                         xmb->emplace_overlay<app::osk_overlay>("Internet Search"_(), std::string{},
-                            [](std::string words) {
-                                if(!words.empty()) {
-                                    menu::open_browser("https://duckduckgo.com/?q=" + menu::url_encode(words));
+                            [this, &loader](std::string words) {
+                                if(words.empty()) {
+                                    return;
+                                }
+                                const auto url = "https://duckduckgo.com/?q=" + menu::url_encode(words);
+                                if(app::browser_view::available()) {
+                                    xmb->emplace_overlay<app::browser_view>(url, loader);
+                                } else {
+                                    menu::open_browser(url);
                                 }
                             });
                         return result::success;
@@ -1101,9 +1091,11 @@ void main_menu::build_menus(dreamrender::resource_loader& loader) {
     if(current_submenu) {
         current_submenu->on_close();
     }
+    finish_leaving();
     submenu_stack.clear();
     current_submenu = nullptr;
     in_submenu = false;
+    depth = 0.0f;
 
     /* Keep the highlighted column across a reload where we can — matching by id
      * rather than index, so inserting a column to the left doesn't move you. */
@@ -1194,10 +1186,6 @@ result main_menu::on_action(action action) {
             return entered_submenu ? (result::success | result::ok_sound)
                                    : result::success;
         case action::cancel:
-            if(in_submenu ? current_submenu->go_up()
-                          : (selected < menus.size() && menus[selected]->go_up())) {
-                return result::success | result::back_sound;
-            }
             return back() ? (result::success | result::back_sound) : result::unsupported | result::error_rumble;
         default:
             return result::unsupported;
@@ -1251,6 +1239,7 @@ bool main_menu::select_relative(direction dir) {
 }
 bool main_menu::activate_current(action action) {
     entered_submenu = false;
+    finish_leaving();
     auto& menu = *menus[selected];
     auto res = menu.activate(action);
     if(res == result::submenu) {
@@ -1270,6 +1259,7 @@ bool main_menu::activate_current(action action) {
              * for a count of zero, and Back leaves it. */
             if(current_submenu) {
                 submenu_stack.push_back(current_submenu);
+                row_positions.push_back(real_submenu_item);
             }
 
             current_submenu = submenu;
@@ -1278,10 +1268,9 @@ bool main_menu::activate_current(action action) {
             real_submenu_item = -1.0f;   // snap to the new submenu's row
             xmb->note_prompt_reset();
 
-            if(!in_submenu) {
-                in_submenu = true;
-                last_submenu_transition = std::chrono::system_clock::now();
-            }
+            in_submenu = true;
+            arrival = 0.0f;
+            arrived_at = std::chrono::system_clock::now();
             return true;
         }
         return false;
@@ -1301,18 +1290,49 @@ void main_menu::show_running_game() {
     }
 }
 
+/* Whether `m` is still a row of `parent`. A menu can be rebuilt while one of its
+ * rows is fading out, and then there is nothing left to draw. */
+static bool is_row_of(const menu::menu& parent, const menu::menu* m) {
+    for(unsigned int i = 0; i < parent.get_submenus_count(); i++) {
+        if(dynamic_cast<const menu::menu*>(&parent.get_submenu(i)) == m) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void main_menu::finish_leaving() {
+    if(leaving == nullptr) {
+        return;
+    }
+    if(selected >= 0 && selected < static_cast<int>(menus.size()) && is_row_of(*level(levels()), leaving)) {
+        leaving->on_close();
+    }
+    leaving = nullptr;
+}
+
+float main_menu::level_shift() const {
+    return dynamic_cast<const menu::games_menu*>(menus[selected].get()) != nullptr
+        ? submenu_column_shift_game : submenu_column_shift;
+}
+
 bool main_menu::back() {
     if(in_submenu) {
         xmb->note_prompt_reset();
-        current_submenu->on_close();
+        finish_leaving();
+        leaving = current_submenu;
+        left_at = std::chrono::system_clock::now();
+        leaving_row = std::max(real_submenu_item, 0.0f);
+        leaving_strength = arrival;
         if(submenu_stack.empty()) {
             current_submenu = nullptr;
             in_submenu = false;
-            last_submenu_transition = std::chrono::system_clock::now();
         } else {
             current_submenu = submenu_stack.back();
             submenu_stack.pop_back();
-            real_submenu_item = -1.0f;   // snap to the row we came back to
+            real_submenu_item = row_positions.empty() ? -1.0f : row_positions.back();
+            if(!row_positions.empty()) { row_positions.pop_back(); }
+            arrival = 1.0f;             // it never went away, only aside
         }
         return true;
     }
@@ -1328,6 +1348,7 @@ void main_menu::select(int index) {
     }
 
     /* New row, so the button prompts start their cycle again. */
+    finish_leaving();
     xmb->note_prompt_reset();
     last_selected = selected;
     selected = index;
@@ -1377,10 +1398,6 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
 
     check_layout_reload();
 
-    /* Global, not per-column: the supervisor must keep tracking a running game
-     * while the user browses other columns. */
-    session::poll();
-
     if(menus.empty()) {
         return;
     }
@@ -1389,47 +1406,26 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     auto now = std::chrono::system_clock::now();
     advance_crossbar(now);
 
-    auto time_since_transition = std::chrono::duration<double>(now - last_submenu_transition);
-    double partial = std::clamp(time_since_transition / submenu_transition_duration(), 0.0, 1.0);
-    partial = in_submenu ? partial : 1.0 - partial;
-    bool in_submenu_now = in_submenu || partial > 0.0;
+    const bool in_submenu_now = in_submenu || depth > 0.0f;
 
     /*
      * Blur the background while a submenu is open, and only then (Brett,
      * 2026-08-15).
      *
-     * This is a deliberate divergence: §7.3c tested for exactly this and found
-     * the console does *not* blur — edge sharpness relative to contrast holds
-     * when a submenu opens, which it would not under a real blur. The console
-     * dims and stays sharp. Brett wants the blur anyway, and it is his shell.
-     * The dimming and the category cull below are unchanged, so this is the
-     * blur *on top of* the measured behaviour rather than in place of it.
+     * The console does this, and an earlier reading here that it does not was
+     * wrong: its wave goes from sharp to soft over the same frames the column
+     * slides, in both the recording of a folder and one of an option menu
+     * (docs/ANIMATIONS.md).
      *
      * The Background Blur setting is ORed in rather than consulted: it turns
      * the blur on everywhere, but turning it *off* only takes away the ambient
      * blur on the crossbar and can never remove the submenu's (Brett,
      * 2026-08-15). That is why this is `||` and not a plain assignment.
      *
-     * Applied on the transition rather than every frame, so the shell is not
-     * handed the same value sixty times a second.
      */
-    const bool want_blur = in_submenu_now || config::CONFIG.backgroundBlur;
-    if(want_blur != blur_follows_submenu) {
-        blur_follows_submenu = want_blur;
-        xmb->set_blur_background(want_blur);
-    }
+    blur_wanted = in_submenu || xmb->has_inline_overlay() || config::CONFIG.backgroundBlur;
 
-    /*
-     * **The selected title's backdrop**, drawn under everything — the console's
-     * `PIC1.PNG` (docs/DIGITAL-GAMES.md §1a). Only the highlighted row of the
-     * open column is asked, and only a game ever answers, so this costs one
-     * pointer read a frame for every other column in the shell.
-     *
-     * It **cross-fades** rather than cutting: the row under the cursor changes
-     * on every press and a hard swap of a full-screen image reads as a flash.
-     * How the console transitions this is **not measured** — §6 lists it — so
-     * the duration is ours and is deliberately short.
-     */
+    /* Under everything else. */
     render_backdrop(renderer, now);
 
     /* No blanket dim here any more. Opening a submenu does not fade the
@@ -1441,8 +1437,10 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     std::vector<std::pair<action, std::string>> buttons{};
     buttons.reserve(5);
     menus[selected]->get_button_actions(buttons);
-    if(in_submenu_now && current_submenu) {
+    if(in_submenu_now) {
         render_submenu(renderer, now);
+    }
+    if(current_submenu) {
         current_submenu->get_button_actions(buttons);
     }
     /*
@@ -1488,6 +1486,19 @@ void main_menu::advance_crossbar(time_point now) {
      * column; a sentinel snaps the first placement instead of sliding up from
      * row zero. */
     const float step = 1.0f - std::exp(-std::min(dt, 0.1f) / scroll_time_constant);
+    const auto settle = [](float& pos, float goal, float by) {
+        pos += (goal - pos)*by;
+        if(std::abs(goal - pos) < 0.0008f) { pos = goal; }
+    };
+    settle(depth, static_cast<float>(levels()), step);
+    if(in_submenu && now - arrived_at >= arrival_delay) {
+        settle(arrival, 1.0f, step);
+    }
+    settle(list_depth, xmb->has_inline_overlay() ? 1.0f : 0.0f,
+        1.0f - std::exp(-std::min(dt, 0.1f) / list_time_constant));
+    if(leaving != nullptr && (now - left_at >= leaving_duration || !is_row_of(*level(levels()), leaving))) {
+        finish_leaving();
+    }
     const auto chase = [step](float& pos, float goal) {
         if(pos < 0.0f) { pos = goal; return; }
         pos += (goal - pos) * step;
@@ -1517,123 +1528,166 @@ void main_menu::advance_crossbar(time_point now) {
  * it and why hero art is composed with its subject central
  * (docs/DIGITAL-GAMES.md §5).
  */
-void main_menu::render_backdrop(dreamrender::gui_renderer& renderer, time_point now) {
-    /*
-     * The highlighted row of the **open column**, whatever that column is. Not
-     * gated on `in_submenu`: that flag means a *nested* menu is open, and the
-     * crossbar's own rows are selectable without it — gating on it meant the
-     * backdrop never appeared at all. Every other column's rows return null, so
-     * asking costs one virtual call a frame.
-     */
-    const dreamrender::texture* want = nullptr;
-    if(!menus.empty()) {
-        const auto& m = menus[selected];
-        if(m->get_submenus_count() > 0) {
-            want = m->get_submenu(m->get_selected_submenu()).get_backdrop();
+main_menu::backdrop* main_menu::load_backdrop(const std::filesystem::path& path, float light) {
+    const auto now = std::chrono::steady_clock::now();
+    for(auto& b : backdrops) {
+        if(b->path == path) {
+            b->last_used = now;
+            return b.get();
         }
     }
-
-    if(want != backdrop_current) {
-        backdrop_previous = backdrop_current;
-        backdrop_current = want;
-        backdrop_changed = now;
-    }
-
-    const auto age = std::chrono::duration<float>(now - backdrop_changed).count();
-    const float t = std::clamp(age/backdrop_fade_seconds, 0.0f, 1.0f);
-
-    const auto draw = [&](const dreamrender::texture* tex, float alpha) {
-        if(tex == nullptr || !tex->loaded || alpha <= 0.0f) {
-            return;
+    /* Make room, oldest first, but never with one that is still loading or that
+     * the last frame may still be drawing. */
+    while(backdrops.size() >= max_backdrops) {
+        auto oldest = backdrops.end();
+        for(auto it = backdrops.begin(); it != backdrops.end(); ++it) {
+            if((*it)->alpha <= 0.0f && (*it)->texture->loaded
+                && now - (*it)->last_used > std::chrono::milliseconds(500)
+                && (oldest == backdrops.end() || (*it)->last_used < (*oldest)->last_used))
+            {
+                oldest = it;
+            }
         }
-        const float screen = static_cast<float>(renderer.aspect_ratio);
-        const float art = static_cast<float>(tex->width)/static_cast<float>(tex->height);
-        /* Cover: overshoot on whichever axis is short, and centre the overflow. */
-        float w = 1.0f, h = 1.0f;
-        if(art > screen) { w = art/screen; }        // wider than the screen
-        else             { h = screen/art; }        // taller than the screen
-        renderer.draw_image(*tex, (1.0f - w)/2.0f, (1.0f - h)/2.0f,
-            w*screen, h, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+        if(oldest == backdrops.end()) {
+            return nullptr;
+        }
+        backdrops.erase(oldest);
+    }
+    auto b = std::make_unique<backdrop>();
+    b->path = path;
+    b->light = light < 0.0f ? 0.5f : light;
+    b->texture = std::make_unique<dreamrender::texture>(loader->getDevice(), loader->getAllocator());
+    b->last_used = now;
+    loader->loadTexture(b->texture.get(), path);
+    backdrops.push_back(std::move(b));
+    return backdrops.back().get();
+}
+
+void main_menu::render_backdrop(dreamrender::gui_renderer& renderer, time_point) {
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = backdrop_frame
+        ? std::clamp(std::chrono::duration<float>(now - *backdrop_frame).count(), 0.0f, 0.1f) : 0.0f;
+    backdrop_frame = now;
+
+    /* The row under the cursor: of the open folder if there is one, else of the
+     * column. Every other kind of row answers with no path. */
+    menu::menu* m = in_submenu && current_submenu ? current_submenu
+        : menus.empty() ? nullptr : menus[selected].get();
+    const int count = m ? static_cast<int>(m->get_submenus_count()) : 0;
+    const int at = m ? static_cast<int>(m->get_selected_submenu()) : 0;
+    const auto path_at = [&](int i) -> std::filesystem::path {
+        return i >= 0 && i < count ? m->get_submenu(static_cast<unsigned int>(i)).get_backdrop()
+                                   : std::filesystem::path{};
     };
+    if(auto want = path_at(at); want != backdrop_wanted) {
+        backdrop_wanted = std::move(want);
+        backdrop_wanted_since = now;
+    }
 
-    draw(backdrop_previous, 1.0f - t);
-    draw(backdrop_current, t);
+    const float waited = std::chrono::duration<float>(now - backdrop_wanted_since).count();
+    backdrop* wanted = nullptr;
+    if(!backdrop_wanted.empty() && waited >= backdrop_settle_seconds) {
+        const auto light = [&](int i) { return m->get_submenu(static_cast<unsigned int>(i)).get_backdrop_light(); };
+        wanted = load_backdrop(backdrop_wanted, light(at));
+        /* The rows either side, ready for the next press. */
+        if(wanted && wanted->texture->loaded) {
+            for(const int i : {at + 1, at - 1}) {
+                if(const auto next = path_at(i); !next.empty()) {
+                    load_backdrop(next, light(i));
+                }
+            }
+        }
+    }
+    const bool ready = wanted && wanted->texture->loaded;
+    if(ready && backdrops.back().get() != wanted) {
+        const auto it = std::ranges::find_if(backdrops, [&](const auto& b) { return b.get() == wanted; });
+        std::rotate(it, it + 1, backdrops.end());
+    }
 
-    /*
-     * **A scrim over it, and this part is ours.** How the console composites
-     * `PIC1` is not measured (docs/DIGITAL-GAMES.md §6).
-     *
-     * Drawn at full strength the art wins: a PS3 `PIC1` is reliably a dark
-     * cinematic frame, but a Steam hero is whatever the publisher shipped and
-     * some are near-white studio shots that leave white type invisible.
-     *
-     * **A gradient, not a flat wash**, weighted to where the type actually is.
-     * The crossbar and its labels live in the left two thirds of the screen and
-     * the right third is empty, so the scrim is heaviest at the left edge and
-     * fades out across the frame — the column stays readable and the art still
-     * carries the screen where nothing is written over it. Drawn as vertical
-     * bands because this renderer has no gradient primitive.
-     */
-    if(backdrop_current != nullptr || backdrop_previous != nullptr) {
-        const float present = std::clamp(
-            (backdrop_current != nullptr ? t : 0.0f)
-            + (backdrop_previous != nullptr ? 1.0f - t : 0.0f), 0.0f, 1.0f);
-        /*
-         * **Two quads with per-vertex alpha**, not a stack of bands: stepping the
-         * alpha across two dozen strips leaves visible vertical banding, which is
-         * worse than the problem it solves. The renderer interpolates vertex
-         * colour, so the hardware draws the ramp.
-         */
-        /*
-         * **One quad, corner to corner.** A flat region butted against a ramp
-         * leaves a seam exactly where they meet, and a stack of bands leaves
-         * banding; a single quad with per-vertex alpha has neither, and the
-         * hardware interpolates it for free.
-         *
-         * It never reaches zero on the right: the art is behind the whole screen
-         * and a scrim that vanishes entirely makes the right-hand side jump out
-         * against the dimmed left.
-         */
+    const float step = dt/backdrop_fade_seconds;
+    const bool covered = ready && wanted->alpha + step >= 1.0f;
+    float bright = 0.0f;
+    const float screen = static_cast<float>(renderer.aspect_ratio);
+    for(auto& b : backdrops) {
+        if(b.get() == wanted && ready) {
+            b->alpha = std::min(1.0f, b->alpha + step);
+        } else if(ready) {
+            /* Underneath the one coming in, which covers it: fading this one out
+             * as well would let the wave through half way. */
+            b->alpha = covered ? 0.0f : b->alpha;
+        } else if(backdrop_wanted.empty() || waited > backdrop_linger_seconds) {
+            b->alpha = std::max(0.0f, b->alpha - step);
+        }
+        if(b->alpha <= 0.0f || !b->texture->loaded) {
+            continue;
+        }
+        b->last_used = now;
+        const float alpha = smoothstep01(b->alpha);
+        const float art = static_cast<float>(b->texture->width)/static_cast<float>(b->texture->height);
+        /* Fill the screen and centre whatever hangs over. */
+        const float w = std::max(1.0f, art/screen);
+        const float h = std::max(1.0f, screen/art);
+        renderer.draw_image(*b->texture, (1.0f - w)/2.0f, (1.0f - h)/2.0f,
+            w*screen, h, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+        bright = glm::mix(bright, smoothstep01(std::clamp(
+            (b->light - backdrop_light_none)/(backdrop_light_full - backdrop_light_none), 0.0f, 1.0f)), alpha);
+    }
+
+    /* Darkens bright art from the left, where the type is, to the right, where
+     * there is none. One quad with a colour per corner: strips show their edges. */
+    if(bright > 0.0f) {
         using vertex = dreamrender::simple_renderer::vertex_data;
-        const auto black = [](float a) { return glm::vec4(0.0f, 0.0f, 0.0f, a); };
-        const float left  = backdrop_scrim*present;
-        const float right = backdrop_scrim_right*present;
+        const auto black = [&](float a) { return glm::vec4(0.0f, 0.0f, 0.0f, a*bright); };
         const std::array ramp{
-            vertex{{0.0f, 0.0f}, black(left),  {0.0f, 0.0f}},
-            vertex{{1.0f, 0.0f}, black(right), {1.0f, 0.0f}},
-            vertex{{0.0f, 1.0f}, black(left),  {0.0f, 1.0f}},
-            vertex{{1.0f, 1.0f}, black(right), {1.0f, 1.0f}},
+            vertex{{0.0f, 0.0f}, black(backdrop_scrim),       {0.0f, 0.0f}},
+            vertex{{1.0f, 0.0f}, black(backdrop_scrim_right), {1.0f, 0.0f}},
+            vertex{{0.0f, 1.0f}, black(backdrop_scrim),       {0.0f, 1.0f}},
+            vertex{{1.0f, 1.0f}, black(backdrop_scrim_right), {1.0f, 1.0f}},
         };
         renderer.draw_quad(ramp);
     }
 }
+/* The small arrow between the row you came through and the rows it holds. Placed
+ * and shaped as on the console's folder (360 px of 1920 with the row at 205). */
+void main_menu::draw_level_marker(dreamrender::gui_renderer& renderer, float row_x, float alpha) const {
+    if(alpha <= 0.004f) {
+        return;
+    }
+    const float aspect = static_cast<float>(renderer.aspect_ratio);
+    const float gap = level_shift() == submenu_column_shift_game ? 0.1435f : 0.108f;
+    const float x = row_x + gap, y = row_center_y(0.0f);
+    constexpr float half_w = 0.0088f, half_h = 0.0079f;
+    using vertex = dreamrender::simple_renderer::vertex_data;
+    const glm::vec4 tip{1.0f, 1.0f, 1.0f, 0.95f*alpha}, tail{1.0f, 1.0f, 1.0f, 0.30f*alpha};
+    renderer.draw_quad(std::array{
+        vertex{{(x - half_w)/aspect, y}, tip, {0.0f, 0.5f}},
+        vertex{{(x + half_w)/aspect, y - half_h}, tail, {1.0f, 0.0f}},
+        vertex{{(x - half_w)/aspect, y}, tip, {0.0f, 0.5f}},
+        vertex{{(x + half_w)/aspect, y + half_h}, tail, {1.0f, 1.0f}},
+    });
+}
 
 void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point now) {
-    double submenu_transition = ease_out_quad(static_cast<float>(std::clamp(
-        std::chrono::duration<double>(now - last_submenu_transition) / submenu_transition_duration(), 0.0, 1.0)));
-    submenu_transition = in_submenu ? submenu_transition : 1.0 - submenu_transition;
-    bool in_submenu_now = in_submenu || submenu_transition > 0.0;
-
     /*
-     * Opening a submenu slides the whole bar left; the distance is measured,
-     * see submenu_column_shift.
-     *
-     * What does *not* happen is a blanket dim. The console keeps the category
-     * you came from at full brightness and takes every *other* category off the
-     * screen entirely, along with the category label — the crossbar is not
-     * dimmed so much as reduced to the one icon that still means something.
-     * Verified against the console two ways: its Theme Settings page shows the
-     * Settings toolbox alone with no other category drawn and no "Settings"
-     * caption, and in `31-optionlist-open.png` the toolbox measures +171 above
-     * its local background where the parent column's own ghosted rows measure
-     * +37. This used to wrap the whole function in a 0.25 grey, which dimmed
-     * the toolbox with everything else and left the other categories visible —
-     * backwards on both counts.
+     * Opening something leaves two things standing: the category you are in and
+     * the row you came through, which slide left together. Every other category
+     * and row drops back and fades — categories to nothing, rows to a ghost.
      */
     const float aspect = static_cast<float>(renderer.aspect_ratio);
-    const float open = static_cast<float>(submenu_transition);
-    const float bar_x = column_x - open*submenu_column_shift;
+    const float open = std::min(depth, 1.0f);
+    const float shift = level_shift();
+    const float bar_x = column_x - open*shift;
     const float selected_f = static_cast<float>(selected);
+
+    /* Where something that drops back ends up, by the depth and by an open menu. */
+    const float back = glm::mix(1.0f, recede_scale, open);
+    const float list_back = glm::mix(1.0f, list_recede_scale, list_depth);
+    const auto dropped = [&](float x, float y, float slide, float rise) {
+        x = (x - open*shift*slide - aspect/2.0f)*back + aspect/2.0f;
+        y = (y - open*rise - 0.5f)*back + 0.5f;
+        return glm::vec2{(x - column_x)*list_back + column_x,
+            (y - row_center_y(0.0f))*list_back + row_center_y(0.0f)};
+    };
 
     for (int i = 0; i < menus.size(); i++) {
         /* The selected category is drawn 1.44x the others. Interpolating on
@@ -1643,13 +1697,21 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         const float u = static_cast<float>(i) - real_selection;
         const float t = std::clamp(1.0f - std::abs(u), 0.0f, 1.0f);
         const float size = glm::mix(category_icon_size, category_icon_size_selected, t);
-        const float cx = bar_x + crossbar_offset(u);
-        const float cy = crossbar_y - t*category_selected_rise;
+        float cx = bar_x + crossbar_offset(u);
+        float cy = crossbar_y - t*category_selected_rise;
+        float drawn = size;
 
         /* Every category but the one we are inside fades out as the submenu
          * opens; that one keeps the brightness it had. */
-        const float stays = (i == selected) ? 1.0f : 1.0f - open;
-        if(stays <= 0.0f) {
+        float stays = 1.0f;
+        if(i != selected) {
+            stays = shown_alpha((1.0f - open)*glm::mix(1.0f, list_category_alpha, list_depth));
+            const auto at = dropped(column_x + crossbar_offset(u), cy, recede_category_slide, recede_category_rise);
+            cx = at.x;
+            cy = at.y;
+            drawn *= back*list_back;
+        }
+        if(stays <= 0.002f) {
             continue;
         }
 
@@ -1660,14 +1722,17 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         const float alpha = psn ? 1.0f
             : glm::mix(category_icon_alpha, category_icon_alpha_selected, t);
         renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, alpha*stays));
-        draw_icon(renderer, menu->get_icon(), cx, cy, size, 0.0f, true);
+        draw_icon(renderer, menu->get_icon(), cx, cy, drawn, 0.0f, true);
         renderer.pop_color();
 
         /* The label goes with them: inside a submenu the console shows no
          * category caption at all. */
-        if(i == selected && open < 1.0f) {
+        const float caption = shown_alpha((1.0f - open)*(1.0f - list_depth));
+        if(i == selected && caption > 0.0f) {
+            draw_text_shadow(renderer, menu->get_name(), cx/aspect, crossbar_y + category_label_gap,
+                text_scale(category_label_size), caption, true);
             renderer.draw_text(menu->get_name(), cx/aspect, crossbar_y + category_label_gap,
-                text_scale(category_label_size), glm::vec4(1, 1, 1, 1 - open), true);
+                text_scale(category_label_size), glm::vec4(1, 1, 1, caption), true);
         }
     }
 
@@ -1689,12 +1754,17 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
     const float row_pos = std::clamp(real_menu_item, 0.0f,
         static_cast<float>(std::max(0, submenu_count - 1)));
 
-    const float label_x = (row_x + row_label_x)/aspect;
     /* A list opened from this column belongs to its selected row; while it is
-     * open that row dims and the rest lose their text. In a submenu the column
-     * has no text at all, so the question does not arise. */
-    const float list = in_submenu_now ? 0.0f : xmb->inline_overlay_progress();
+     * open that row dims and the rest lose their text. */
+    const float list = depth > 0.0f ? 0.0f : xmb->inline_overlay_progress();
     const float idle = xmb->idle_text_alpha();
+    /* Two levels in, this column gives its place to the next one's row. */
+    const float parked = 1.0f - std::clamp(depth - 1.0f, 0.0f, 1.0f);
+    if(parked <= 0.0f) {
+        return;
+    }
+    const float further = (1.0f - parked)*shift;
+    renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, shown_alpha(parked)));
     for(int i = 0; i < submenu_count; i++) {
         const float k = static_cast<float>(i) - row_pos;
         const float y = row_center_y(k);
@@ -1705,19 +1775,29 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
         /* Same interpolation as the crossbar: the selected row's icon is 2.13x
          * its neighbours', and grows into it rather than switching. */
         const float t = std::clamp(1.0f - std::abs(k), 0.0f, 1.0f);
+        const auto& entry = menu->get_submenu(i);
 
-        /*
-         * Inside a submenu the row you opened keeps its brightness — it is
-         * still the thing you are in — and every other row of the parent column
-         * drops to a ghost. Both are visible in the console's Theme Settings
-         * page: the wrench-and-bar of the open row is full silver while the
-         * clock, power-save and printer rows around it are flat shapes.
-         */
-        renderer.push_color(glm::mix(glm::vec4(1.0f), row_ghost_colour, open*(1.0f - t)));
-        draw_row(renderer, menu->get_submenu(i), row_x, label_x, y, t, list, !in_submenu_now,
-            glm::mix(row_icon_size, row_icon_size_selected, t), idle);
+        /* A row on its way between the two is placed between the two. */
+        const float slot = crossbar_offset(selected_f - real_selection);
+        const auto aside = dropped(column_x + slot, y, recede_row_slide, 0.0f);
+        const float list_y = y + (k > 0.0f ? 1.0f : -1.0f)*list_neighbour_shift*list_depth*std::min(1.0f, std::abs(k));
+        const float cx = glm::mix(open > 0.0f ? aside.x : row_x, row_x, t) - further;
+        const float cy = open > 0.0f ? glm::mix(aside.y, y, t) : list_y;
+        /* A Friend's row is a card as wide as the list's own band: it stays put. */
+        const float forward = dynamic_cast<const menu::friend_row*>(&entry) != nullptr ? 0.0f : t*list_depth*(1.0f - open);
+        const float size = glm::mix(row_icon_size*back, row_icon_size_selected, t)*(1.0f + list_row_growth*forward);
+
+        renderer.push_color(glm::mix(
+            glm::mix(glm::vec4(1.0f), row_ghost_colour, shown_alpha(open))
+                *glm::vec4(1.0f, 1.0f, 1.0f, shown_alpha(glm::mix(1.0f, list_row_alpha, list_depth))),
+            glm::vec4(1.0f, 1.0f, 1.0f, shown_alpha(glm::mix(1.0f, opened_row_alpha, open))), t));
+        draw_row(renderer, entry, cx, (row_x - further + row_label_x + list_label_shift*forward)/aspect, cy, t, list,
+            shown_alpha(1.0f - open), size, idle);
         renderer.pop_color();
     }
+    renderer.pop_color();
+
+    draw_level_marker(renderer, bar_x - further, shown_alpha(open*parked));
 }
 
 /*
@@ -1735,13 +1815,44 @@ void main_menu::render_crossbar(dreamrender::gui_renderer& renderer, time_point 
  * was upstream's and matched nothing measured.
  */
 void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point now) {
-    if(!in_submenu || !current_submenu) {
+    /* Whatever was just left, on its way out where it stood. */
+    if(leaving != nullptr) {
+        const float gone = std::chrono::duration<float>(now - left_at)/leaving_duration;
+        render_level(renderer, *leaving, leaving_row, 0.0f, leaving_strength*(1.0f - std::clamp(gone, 0.0f, 1.0f)),
+            is_message_box(leaving), is_message_box(level(levels())));
+    }
+    /* The levels you came through and the one you are in. */
+    for(std::size_t i = 1; i <= levels(); i++) {
+        const float gone = std::max(0.0f, depth - static_cast<float>(i));
+        if(gone >= 2.0f) {
+            continue;
+        }
+        const bool here = i == levels();
+        render_level(renderer, *level(i), here ? real_submenu_item : row_positions[i - 1], gone,
+            here ? arrival : 1.0f, is_message_box(level(i)), i > 1 && is_message_box(level(i - 1)));
+    }
+}
+
+bool main_menu::is_message_box(const menu::menu* m) {
+    return dynamic_cast<const menu::message_box_menu*>(m) != nullptr;
+}
+
+/*
+ * One level's rows. `gone` is how far it has been left behind by a deeper one: at
+ * 0 it is the level you are in, at 1 its selected row is parked at the left and
+ * the rest are ghosts, and past that it is on its way off.
+ */
+void main_menu::render_level(dreamrender::gui_renderer& renderer, const menu::menu& submenu,
+    float row_at, float gone, float strength, bool message_box, bool in_message_box)
+{
+    const float parked = 1.0f - std::clamp(gone - 1.0f, 0.0f, 1.0f);
+    strength = shown_alpha(strength)*shown_alpha(parked);
+    if(strength <= 0.002f) {
         return;
     }
-    double submenu_transition = ease_out_quad(static_cast<float>(std::clamp(
-        std::chrono::duration<double>(now - last_submenu_transition) / submenu_transition_duration(), 0.0, 1.0)));
-
-    const auto& submenu = *current_submenu;
+    const float open = std::min(gone, 1.0f);
+    const float shift = level_shift();
+    const float back = glm::mix(1.0f, recede_scale, open);
     const float aspect = static_cast<float>(renderer.aspect_ratio);
 
     /*
@@ -1769,34 +1880,27 @@ void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point n
          * 2026-08-16). Detected by its parent being the Message Box. Any other
          * empty submenu stays blank as before.
          */
-        const bool is_msg_box_child = !submenu_stack.empty()
-            && dynamic_cast<const menu::message_box_menu*>(submenu_stack.back()) != nullptr;
-        if(is_msg_box_child) {
-            renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, static_cast<float>(submenu_transition)));
+        if(in_message_box) {
+            renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, strength));
             renderer.draw_text("There are no messages.", 0.5f, 0.5f,
                 text_scale(0.0176f/cap_height), glm::vec4(1.0f, 1.0f, 1.0f, 0.62f), true, true);
             renderer.pop_color();
         }
         return;
     }
-    /* Same stale-index guard as render_crossbar: a menu can shrink under the
-     * selection while a rebuild is in flight. */
-    const int selected_row = std::min(static_cast<int>(submenu.get_selected_submenu()),
-        std::max(0, count - 1));
-
     /* Continuous position, chased by advance_crossbar the same way the column's
      * is (see real_submenu_item) — smooth under a held key, and identical at any
      * refresh rate. Clamped to the live count against a mid-frame rebuild. */
-    const float row_pos = std::clamp(real_submenu_item, 0.0f,
+    const float row_pos = std::clamp(row_at, 0.0f,
         static_cast<float>(std::max(0, count - 1)));
 
     const float list = xmb->inline_overlay_progress();
     /* The Message Box keeps its rows lit — Received / Sent / Create Message never
      * fade out after a few idle seconds, the way the Friends rows don't (Brett,
      * 2026-08-16). Every other submenu still dims on idle. */
-    const bool no_idle_fade = dynamic_cast<const menu::message_box_menu*>(&submenu) != nullptr;
+    const bool no_idle_fade = message_box;
     const float idle = no_idle_fade ? 1.0f : xmb->idle_text_alpha();
-    renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, static_cast<float>(submenu_transition)));
+    renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, strength));
     for(int i = 0; i < count; i++) {
         const float k = static_cast<float>(i) - row_pos;
         const float y = row_center_y(k);
@@ -1828,9 +1932,26 @@ void main_menu::render_submenu(dreamrender::gui_renderer& renderer, time_point n
             this_icon = glm::mix(0.098f, 0.128f, t);
             this_label = label_x + 0.052f;
         }
-        draw_row(renderer, submenu.get_submenu(i), icon_cx, this_label, y, t, list, true, this_icon, idle);
+        const auto& entry = submenu.get_submenu(i);
+        float cx = icon_cx, cy = y;
+        if(gone > 0.0f) {
+            const float aside_x = (icon_cx - open*shift*recede_row_slide - aspect/2.0f)*back + aspect/2.0f;
+            cx = glm::mix(aside_x, icon_cx - open*shift, t) - (1.0f - parked)*shift;
+            cy = glm::mix((y - 0.5f)*back + 0.5f, y, t);
+            this_label += (cx - icon_cx)/aspect;
+            this_icon *= glm::mix(back, 1.0f, t);
+        }
+        if(entry.get_icon_aspect() > 0.0f) {
+            this_icon *= glm::mix(1.0f, row_icon_size_selected/row_icon_size, t)*(1.0f + (1.0f - open)*list_row_growth*list_depth*t);
+            this_label += list_label_shift*list_depth*t/aspect;
+        }
+        renderer.push_color(glm::mix(glm::mix(glm::vec4(1.0f), row_ghost_colour, shown_alpha(open)),
+            glm::vec4(1.0f, 1.0f, 1.0f, shown_alpha(glm::mix(1.0f, opened_row_alpha, open))), t));
+        draw_row(renderer, entry, cx, this_label, cy, t, list, shown_alpha(1.0f - open), this_icon, idle);
+        renderer.pop_color();
     }
     renderer.pop_color();
+    draw_level_marker(renderer, icon_cx - open*shift - (1.0f - parked)*shift, shown_alpha(open*parked));
 }
 
 }

@@ -29,6 +29,9 @@ RCOS="system_plugin.rco xmb_ingame.rco xmb_plugin_normal.rco
       explore_category_friend.rco explore_category_sysconf.rco explore_category_user.rco
       impose_plugin.rco
       osk_plugin.rco oskpanel_plugin.rco oskfullkeypanel_plugin.rco"
+# Two of the console's programs. Kept apart from the above, whose textures are
+# all decoded into one folder by name: these have names in common with them.
+PROGRAM_RCOS="photoviewer_plugin.rco webbrowser_plugin.rco"
 # Rodin regular is the XMB's UI face.
 FONTS="SCE-PS3-RD-R-LATIN2.TTF SCE-PS3-RD-B-LATIN2.TTF SCE-PS3-RD-L-LATIN2.TTF"
 # The stock user avatars are loose PNGs rather than RCO resources. 000 is the
@@ -48,12 +51,17 @@ for tool in curl git make python3 ffmpeg; do
 done
 python3 -c "import PIL" 2>/dev/null || { echo "Missing python3 Pillow (pacman -S python-pillow)" >&2; exit 1; }
 
-mkdir -p "$WORK_DIR/rco" "$WORK_DIR/font" "$WORK_DIR/dump"
+mkdir -p "$WORK_DIR/rco" "$WORK_DIR/font" "$WORK_DIR/dump" "$WORK_DIR/programs/rco" "$WORK_DIR/programs/dump"
 
 echo "==> Downloading firmware resources into $WORK_DIR"
 for f in $RCOS; do
     [ -s "$WORK_DIR/rco/$f" ] && continue
     curl -sfL -o "$WORK_DIR/rco/$f" "$FW_BASE/vsh/resource/$f" \
+        || echo "  skipped $f (not in this firmware)"
+done
+for f in $PROGRAM_RCOS; do
+    [ -s "$WORK_DIR/programs/rco/$f" ] && continue
+    curl -sfL -o "$WORK_DIR/programs/rco/$f" "$FW_BASE/vsh/resource/$f" \
         || echo "  skipped $f (not in this firmware)"
 done
 for f in $FONTS; do
@@ -98,10 +106,20 @@ for rco in "$WORK_DIR"/rco/*.rco; do
     "$RCOMAGE" dump "$rco" - --ini-dir "$INI_DIR" \
         --resdir "$WORK_DIR/dump/$name" --text - >/dev/null 2>&1 || true
 done
+for rco in "$WORK_DIR"/programs/rco/*.rco; do
+    [ -s "$rco" ] || continue
+    name=$(basename "$rco" .rco)
+    mkdir -p "$WORK_DIR/programs/dump/$name"
+    "$RCOMAGE" dump "$rco" - --ini-dir "$INI_DIR" \
+        --resdir "$WORK_DIR/programs/dump/$name" --text - >/dev/null 2>&1 || true
+done
 
 echo "==> Decoding textures and sounds"
 python3 "$ROOT_DIR/tools/ps3-assets/gim2png.py" \
     "$WORK_DIR/dump" "$WORK_DIR/icons" | tail -n 1
+[ -d "$WORK_DIR/programs/dump/webbrowser_plugin" ] && \
+    python3 "$ROOT_DIR/tools/ps3-assets/gim2png.py" \
+        "$WORK_DIR/programs/dump/webbrowser_plugin" "$WORK_DIR/icons/webbrowser" | tail -n 1
 python3 "$ROOT_DIR/tools/ps3-assets/vag2wav.py" \
     "$WORK_DIR/dump/system_plugin" "$WORK_DIR/sounds" >/dev/null
 # The keyboard's own two sounds live in osk_plugin, not system_plugin: accepting
@@ -114,7 +132,13 @@ if [ -d "$WORK_DIR/dump/osk_plugin" ]; then
 fi
 
 echo "==> Building the asset set"
-rm -rf "$OUT_DIR"
+# Never thrown away: much of the set in use was improved by hand afterwards, is
+# not in git, and does not come back from a fresh fetch.
+if [ -d "$OUT_DIR" ]; then
+    KEPT="$OUT_DIR.before-$(date +%Y%m%d-%H%M%S)"
+    mv "$OUT_DIR" "$KEPT"
+    echo "    the set that was here is kept in $KEPT"
+fi
 python3 "$ROOT_DIR/tools/ps3-assets/build-asset-set.py" \
     "$WORK_DIR/icons" "$WORK_DIR/sounds" "$WORK_DIR/font" "$OUT_DIR"
 
@@ -264,6 +288,12 @@ if [ -d "$_friend_dump" ]; then
     echo "    icons/icon_message_*.png <- explore_category_friend" \
          "($_msg_count message icon(s))"
 fi
+
+# The photo viewer's own art, and then the four Messages icons drawn again sharp
+# over the firmware's small ones.
+python3 "$ROOT_DIR/tools/ps3-assets/plugin-icons.py" "$WORK_DIR/programs/dump" "$OUT_DIR/icons"
+[ -f "$OUT_DIR/icons/icon_message_received.png" ] && \
+    python3 "$ROOT_DIR/tools/ps3-assets/draw-message-icons.py" || true
 
 # The coldboot chime, decoded whole. **Do not trim the silence.** The file is a
 # 10.016 s slot with the chime audible from 0.50 s to 8.61 s; the 0.5 s of lead

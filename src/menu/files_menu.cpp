@@ -304,9 +304,9 @@ namespace menu {
 
     void files_menu::start_scan_async() {
         // Cancel any in-flight scan by bumping generation
-        uint64_t gen = ++scan_generation;
-        scanning = true;
-        needs_rebuild = false;
+        uint64_t gen = ++scanned->generation;
+        scanned->scanning = true;
+        scanned->needs_rebuild = false;
 
         // Show a placeholder while scanning. The selection has to come back to
         // it: every other path that replaces `entries` resets this, and leaving
@@ -324,14 +324,14 @@ namespace menu {
         }
 
         // Launch background scan
-        std::thread([this, gen, p = path]() {
+        std::thread([scanned = scanned, gen, p = path]() {
             std::vector<file_info> file_infos;
             try {
                 std::filesystem::directory_iterator it{p};
                 for (auto iter = it; iter != std::filesystem::end(it); ++iter) {
                     const auto& entry = *iter;
                     try {
-                        if (scan_generation.load() != gen) return; // superseded
+                        if (scanned->generation.load() != gen) return; // superseded
                         file_info info(entry);
                         file_infos.push_back(std::move(info));
                     } catch (const std::exception& e) {
@@ -342,28 +342,39 @@ namespace menu {
                 spdlog::error("Error scanning directory {}: {}", p.string(), e.what());
             }
 
-            if (scan_generation.load() == gen) {
+            if (scanned->generation.load() == gen) {
                 {
-                    std::lock_guard<std::mutex> lk(cache_mutex);
-                    last_scanned_path = p;
-                    cached_file_infos.swap(file_infos);
+                    std::lock_guard<std::mutex> lk(scanned->mutex);
+                    scanned->path = p;
+                    scanned->infos.swap(file_infos);
                 }
-                needs_rebuild = true;
-                scanning = false;
+                scanned->needs_rebuild = true;
+                scanned->scanning = false;
             }
         }).detach();
     }
 
     void files_menu::ensure_built() const {
-        if (needs_rebuild.load() && !scanning.load()) {
-            needs_rebuild = false;
+        if (scanned->needs_rebuild.load() && !scanned->scanning.load()) {
+            scanned->needs_rebuild = false;
             const_cast<files_menu*>(this)->rebuild_entries_from_cache();
         }
     }
 
     void files_menu::stop_scan() {
-        ++scan_generation; // supersede any worker
-        scanning = false;
+        ++scanned->generation; // supersede any worker
+        scanned->scanning = false;
+    }
+
+    void files_menu::forget_scan() {
+        std::lock_guard<std::mutex> lk(scanned->mutex);
+        scanned->path.clear();
+        scanned->infos.clear();
+    }
+
+    files_menu* files_menu::selected_folder() const {
+        return selected_submenu < entries.size()
+            ? dynamic_cast<files_menu*>(entries[selected_submenu].get()) : nullptr;
     }
 
     void files_menu::rebuild_entries_from_cache() {
@@ -376,8 +387,8 @@ namespace menu {
 
         std::vector<file_info> infos;
         {
-            std::lock_guard<std::mutex> lk(cache_mutex);
-            infos = cached_file_infos;
+            std::lock_guard<std::mutex> lk(scanned->mutex);
+            infos = scanned->infos;
         }
 
         std::vector<file_info> view;
@@ -404,26 +415,44 @@ namespace menu {
             auto file_path = path / info.name;
             extra_data_entries.push_back({file_path, info});
 
-            auto icon_path = icon_for_file(file_path, info, root);
+            auto icon_path = icon_for_file(file_path, info, column);
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
-            auto entry = std::make_unique<action_menu_entry>(
-                info.display_name,
-                std::move(icon_texture),
-                std::function<result()>{},
-                [this, info](action a) {
-                    return activate_file(info, a);
-                }
-            );
+            std::unique_ptr<menu_entry> entry;
+            dreamrender::texture* icon = nullptr;
+            if(info.is_directory) {
+                /* A folder is a level of its own, so it opens and closes the way
+                 * everything else in the shell does. */
+                auto folder = std::make_unique<files_menu>(info.display_name, std::move(icon_texture), xmb, file_path, loader);
+                folder->column = column;
+                folder->filter = filter;
+                folder->sort = sort;
+                folder->selected_filter = selected_filter;
+                folder->selected_sort = selected_sort;
+                folder->sort_descending = sort_descending;
+                icon = &folder->get_icon();
+                entry = std::move(folder);
+            } else {
+                auto file = std::make_unique<action_menu_entry>(
+                    info.display_name,
+                    std::move(icon_texture),
+                    std::function<result()>{},
+                    [this, info](action a) {
+                        return activate_file(info, a);
+                    }
+                );
+                icon = &file->get_icon();
+                entry = std::move(file);
+            }
 
             if(!icon_path.empty()) {
                 try {
-                    loader.loadTexture(&entry->get_icon(), icon_path, thumbnail_extent);
+                    loader.loadTexture(icon, icon_path, thumbnail_extent);
                 } catch (const std::exception& e) {
                     spdlog::debug("Failed to load icon for {}: {}", info.name, e.what());
                     auto fallback = fallback_icon_for(info);
                     if(fallback != icon_path) {
                         try {
-                            loader.loadTexture(&entry->get_icon(), fallback);
+                            loader.loadTexture(icon, fallback);
                         } catch (const std::exception& fallback_error) {
                             spdlog::debug("Failed to load fallback icon for {}: {}", info.name, fallback_error.what());
                         }
@@ -485,8 +514,8 @@ namespace menu {
 
             std::filesystem::path scanned_path;
             {
-                std::lock_guard<std::mutex> lk(cache_mutex);
-                scanned_path = last_scanned_path;
+                std::lock_guard<std::mutex> lk(scanned->mutex);
+                scanned_path = scanned->path;
             }
 
             // Asynchronous rescan if path changed; otherwise rebuild from cached data
@@ -504,8 +533,7 @@ namespace menu {
         std::filesystem::path file_path = path / info.name;
 
         if (info.is_directory) {
-            path = file_path;
-            reload();
+            xmb->open_selected();
             return result::success;
         }
 
@@ -599,10 +627,7 @@ namespace menu {
 
             options.push_back("Refresh"_());
             actions.push_back([this]() {
-                {
-                    std::lock_guard<std::mutex> lk(cache_mutex);
-                    last_scanned_path.clear();
-                }
+                forget_scan();
                 reload();
             });
 
@@ -613,10 +638,7 @@ namespace menu {
                         if(const auto& clipboard = xmb->get_clipboard()) {
                             if(auto f = std::get_if<std::function<bool(std::filesystem::path)>>(&clipboard.value())) {
                                 if((*f)(path)) {
-                                    {
-                                        std::lock_guard<std::mutex> lk(cache_mutex);
-                                        last_scanned_path.clear();
-                                    }
+                                    forget_scan();
                                     reload();
                                 }
                             }
@@ -629,10 +651,7 @@ namespace menu {
                             if(const auto& clipboard = xmb->get_clipboard()) {
                                 if(auto f = std::get_if<std::function<bool(std::filesystem::path)>>(&clipboard.value())) {
                                     if((*f)(file_path)) {
-                                        {
-                                            std::lock_guard<std::mutex> lk(cache_mutex);
-                                            last_scanned_path.clear();
-                                        }
+                                        forget_scan();
                                         reload();
                                     }
                                 }
@@ -678,10 +697,7 @@ namespace menu {
                     resort();
                     break;
                 case 3:
-                    {
-                        std::lock_guard<std::mutex> lk(cache_mutex);
-                        last_scanned_path.clear();
-                    }
+                    forget_scan();
                     reload();
                     break;
                 default:
@@ -690,20 +706,18 @@ namespace menu {
         });
     }
 
-    bool files_menu::go_up() {
-        if(path == root) {
-            return false;
-        }
-        auto left = path;
-        path = path.parent_path();
-        entries.clear();
-        extra_data_entries.clear();
-        old_selected_item = std::move(left); // come back to the folder we were in
-        reload();
-        return true;
-    }
-
     result files_menu::activate(action action) {
+        if(!is_open) {
+            return result::submenu;
+        }
+        if(auto* folder = selected_folder()) {
+            if(folder->is_open || action == action::ok) {
+                return folder->activate(action);
+            }
+            if(action == action::options && selected_submenu < extra_data_entries.size()) {
+                return activate_file(extra_data_entries[selected_submenu].info, action);
+            }
+        }
         if(action == action::extra) {
             show_sort_filter_options();
             return result::success;

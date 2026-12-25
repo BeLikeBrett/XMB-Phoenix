@@ -20,6 +20,8 @@
 
 module;
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 
 export module openxmb.app:base_viewer;
@@ -39,7 +41,11 @@ export class base_viewer {
             limit *= zoom;
             limit /= 2.0f;
 
-            offset = glm::clamp(offset + move_delta_pos, -limit, limit);
+            // The stick's speed was tuned at 60 frames a second and has to hold at any.
+            const auto now = std::chrono::steady_clock::now();
+            const float frames = std::min(6.0f, std::chrono::duration<float>(now - ticked).count()*60.0f);
+            ticked = now;
+            offset = glm::clamp(offset + move_delta_pos*frames, -limit, limit);
         }
 
         void render(vk::ImageView view, float size, dreamrender::gui_renderer& renderer) {
@@ -106,6 +112,7 @@ export class base_viewer {
         glm::vec2 move_delta_pos = {0.0f, 0.0f};
 
         float zoom = 1.0f;
+        std::chrono::steady_clock::time_point ticked = std::chrono::steady_clock::now();
         glm::vec2 offset = {0.0f, 0.0f};
 };
 

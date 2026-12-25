@@ -18,6 +18,7 @@
 
 module;
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cerrno>
@@ -28,6 +29,7 @@ module;
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -36,8 +38,13 @@ module;
 
 #include <signal.h>
 #include <spawn.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <nlohmann/json.hpp>
 
 module openxmb.session;
 
@@ -222,6 +229,57 @@ std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool fir
     return found;
 }
 
+/*
+ * Whether the game has a window up, asked of niri over its own socket: one line
+ * of JSON each way. Steam's games are named after their app id there, which
+ * matters because under Proton the window belongs to Xwayland's helper and not
+ * to any process of the game's.
+ */
+std::optional<bool> has_window(const std::string& game_id, const std::filesystem::path& dir) {
+    const char* path = std::getenv("NIRI_SOCKET");
+    sockaddr_un address{};
+    if(!path || std::strlen(path) >= sizeof(address.sun_path)) {
+        return std::nullopt;
+    }
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if(fd < 0) {
+        return std::nullopt;
+    }
+    const timeval patience{.tv_sec = 0, .tv_usec = 50'000};
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
+    address.sun_family = AF_UNIX;
+    std::strcpy(address.sun_path, path);
+    std::string reply;
+    constexpr std::string_view question = "\"Windows\"\n";
+    if(::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0
+        && ::send(fd, question.data(), question.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(question.size()))
+    {
+        char part[16384];
+        for(ssize_t n = 0; !reply.ends_with('\n') && (n = ::recv(fd, part, sizeof(part), 0)) > 0;) {
+            reply.append(part, static_cast<std::size_t>(n));
+        }
+    }
+    ::close(fd);
+
+    const auto json = nlohmann::json::parse(reply, nullptr, false);
+    if(json.is_discarded() || !json.contains("Ok") || !json["Ok"].contains("Windows")) {
+        return std::nullopt;
+    }
+    const auto colon = game_id.find(':');
+    const auto steam_name = game_id.starts_with("steam:") ? "steam_app_" + game_id.substr(colon + 1) : std::string{};
+    const auto pids = collect_processes_in(dir, false);
+    for(const auto& w : json["Ok"]["Windows"]) {
+        const auto app = w.value("app_id", nlohmann::json{});
+        const auto pid = w.value("pid", nlohmann::json{});
+        if((!steam_name.empty() && app.is_string() && app.get<std::string>() == steam_name)
+            || (pid.is_number_integer() && std::ranges::find(pids, pid.get<int>()) != pids.end()))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 int find_process_in(const std::filesystem::path& dir) {
     auto found = collect_processes_in(dir, true);
     return found.empty() ? 0 : found.front();
@@ -352,6 +410,12 @@ void poll() {
         return;
     }
     last_scan = now;
+
+    if(!current_status.window) {
+        const auto seen = has_window(current_status.game_id, watch_dir);
+        current_status.windows_known = seen.has_value();
+        current_status.window = seen.value_or(false);
+    }
 
     if(current_status.state == state::starting) {
         if(watch_dir.empty()) {

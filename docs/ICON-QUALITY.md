@@ -114,3 +114,15 @@ nothing else.
   unselected row-icon quad bounded rather than pinned (51–58 px @720p at only
   0.46–0.59 correlation). If those sizes move, the magnification figures move
   with them — but not the conclusion, which holds across the whole plausible range.
+
+## Done 2026-12-24
+
+* **Mipmaps** in the engine, so a large icon shown small no longer shimmers.
+* **The four Messages icons** are drawn again as sharp 768 px shapes to the outlines
+  of Sony's own small ones: `tools/ps3-assets/draw-message-icons.py`. The old ones
+  are in `assets/ps3/icons/before-redraw`; `--restore` puts them back. They had also
+  been darkened to about 190 where every other icon shows 238.
+* **The glow round a selected label** is a real blur of the letters now, within a few
+  levels of the console's from 2 to 20 px out (`ps3-format-folder-4k.png`).
+* The shell blends in linear light and the console did not, so any alpha copied off
+  the console has to be converted first.

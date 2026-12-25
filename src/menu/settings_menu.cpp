@@ -676,11 +676,12 @@ namespace menu {
                     std::pair{"hi", "Hindi"_()},
                 }));
         system_rows.push_back(entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "re.jcm.xmbos.shell", "date-time-format", std::array{
-                    std::pair{"%d/%m %I:%M %p", "%d/%m %I:%M %p"},
-                    std::pair{"%a %d %b %H:%M", "%a %d %b %H:%M"},
-                    std::pair{"%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M"},
-                    std::pair{"%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M %p"},
-                    std::pair{"%H:%M", "%H:%M"},
+                    std::pair{"%m/%d %I:%M %p", "12/24 8:05 PM"},
+                    std::pair{"%d/%m %I:%M %p", "24/12 8:05 PM"},
+                    std::pair{"%a %d %b %H:%M", "Thu 24 Dec 20:05"},
+                    std::pair{"%d/%m/%Y %H:%M", "24/12/2026 20:05"},
+                    std::pair{"%m/%d/%Y %I:%M %p", "12/24/2026 8:05 PM"},
+                    std::pair{"%H:%M", "20:05"},
                 }));
         /*
          * **Notification Messages** — the console's own row name

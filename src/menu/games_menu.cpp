@@ -42,6 +42,7 @@ import openxmb.session;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
+import :game_boot;
 import :games_menu;
 
 using namespace mfk::i18n::literals;
@@ -63,6 +64,7 @@ games_menu::games_menu(std::string name, dreamrender::texture&& icon,
 }
 
 games_menu::~games_menu() {
+    stopping = true;
     if(scan_thread.joinable()) {
         scan_thread.join();
     }
@@ -83,19 +85,27 @@ void games_menu::start_scan() {
     }
 
     scan_thread = std::thread([this]{
-        auto found = library::scan();
-        library::save_cache(found);
-        {
+        const auto publish = [this](const std::vector<library::game>& found) {
+            library::save_cache(found);
             std::lock_guard lock(scan_mutex);
-            scanned = std::move(found);
+            scanned = found;
+            scan_ready = true;
+        };
+        const auto previous = library::load_cache();
+        auto found = library::scan();
+        library::prepare_art(found, previous);
+        publish(found);
+        if(library::fetch_backdrops(found, stopping)) {
+            /* Again, now the double-size ones are there. */
+            library::prepare_art(found, previous);
+            publish(found);
         }
-        scan_ready = true;
         scanning = false;
     });
 }
 
 void games_menu::tick() {
-    /* Note: session::poll() is driven from main_menu::render, not here. tick()
+    /* Note: session::poll() is driven from shell::tick, not here. tick()
      * only runs for the selected column, and the supervisor has to keep
      * tracking the game while you are off browsing Music. */
 
@@ -107,8 +117,17 @@ void games_menu::tick() {
         running_game_id = running;
     }
 
+    std::erase_if(retired, [](const retired_rows& r) {
+        return std::chrono::steady_clock::now() - r.since > std::chrono::seconds(1);
+    });
+
+    /* Not out from under an open folder: what it shows would be gone. */
+    rebuild_wanted = rebuild_wanted || running_changed;
+    if(folder_open()) {
+        return;
+    }
     if(!scan_ready.exchange(false)) {
-        if(running_changed) {
+        if(rebuild_wanted) {
             rebuild_entries();
         }
         return;
@@ -220,7 +239,9 @@ std::string games_menu::installed_when(const library::game& game) {
     if(ec) {
         return {};
     }
-    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(when);
+    /* Local time, as a person reads a clock. */
+    const auto sys = std::chrono::current_zone()->to_local(
+        std::chrono::floor<std::chrono::seconds>(std::chrono::clock_cast<std::chrono::system_clock>(when)));
     const auto days = std::chrono::floor<std::chrono::days>(sys);
     const std::chrono::year_month_day date{days};
     const std::chrono::hh_mm_ss time{std::chrono::floor<std::chrono::minutes>(sys - days)};
@@ -230,20 +251,56 @@ std::string games_menu::installed_when(const library::game& game) {
      * the reference frame reads `21/8/2026  3:35 AM`, with a single-digit month
      * and a single-digit hour. `%d/%m/%Y %I:%M` would pad all three and print
      * `21/08/2026 03:35 AM`, which is close enough to look right and wrong
-     * everywhere it matters. Day/month order likewise follows the console.
+     * everywhere it matters.
+     *
+     * The console writes every date in the order its Date Format setting says,
+     * so this follows the clock's.
      */
+    const bool month_first = config::CONFIG.dateTimeFormat.starts_with("%m");
+    const auto day = static_cast<unsigned>(date.day());
+    const auto month = static_cast<unsigned>(date.month());
     const auto h24 = time.hours().count();
     const auto h12 = h24 % 12 == 0 ? 12 : h24 % 12;
     return std::format("{}/{}/{}  {}:{:02} {}",
-        static_cast<unsigned>(date.day()), static_cast<unsigned>(date.month()),
+        month_first ? month : day, month_first ? day : month,
         static_cast<int>(date.year()),
         h12, time.minutes().count(), h24 < 12 ? "AM" : "PM");
 }
 
-std::unique_ptr<action_menu_entry> games_menu::make_entry(const library::game& game) {
-    dreamrender::texture texture(loader.getDevice(), loader.getAllocator());
+bool games_menu::folder_open() const {
+    return std::ranges::any_of(entries, [](const auto& e) {
+        const auto* folder = dynamic_cast<const game_folder*>(e.get());
+        return folder != nullptr && folder->showing();
+    });
+}
 
-    auto entry = std::make_unique<wide_action_menu_entry>(game.title, std::move(texture),
+/*
+ * The tile is the title's ICON0 (library::prepare_art). One not made yet shows
+ * its flat art for now, and a title with no art at all gets the firmware's own
+ * blank game tile, which is what the console does.
+ */
+std::shared_ptr<dreamrender::texture> games_menu::tile(const library::game& game) {
+    auto art = !game.tile.empty() ? game.tile : !game.banner.empty() ? game.banner : game.cover;
+    if(art.empty()) {
+        art = config::CONFIG.asset_directory / "icons/icon_game_default.png";
+        std::error_code ec;
+        if(!std::filesystem::exists(art, ec)) {
+            art = config::CONFIG.asset_directory / "icons/icon_category_game.png";
+        }
+    }
+    auto& slot = tiles[art.string()];
+    if(!slot) {
+        slot = std::make_shared<dreamrender::texture>(loader.getDevice(), loader.getAllocator());
+        /* Drawn at under half its size on most rows, and growing on the way to
+         * being selected. */
+        loader.loadTexture(slot.get(), art, 0, true);
+    }
+    return slot;
+}
+
+std::unique_ptr<menu_entry> games_menu::make_entry(const library::game& game) {
+
+    auto entry = std::make_unique<game_row>(game.title, tile(game),
         app::ps3_game_icon_aspect,
         std::function<result()>{},
         [this, game](action a) {
@@ -253,6 +310,7 @@ std::unique_ptr<action_menu_entry> games_menu::make_entry(const library::game& g
             return result::unsupported;
         },
         installed_when(game));
+    entry->id = game.id;
     /* Capitalised for the plate: `source_name` is a lowercase key ("steam"),
      * and the console's badge is a proper name. */
     {
@@ -263,44 +321,10 @@ std::unique_ptr<action_menu_entry> games_menu::make_entry(const library::game& g
         entry->set_format_badge(std::move(badge));
     }
 
-    /*
-     * The *wide* art, not the portrait box art.
-     *
-     * A PS3 digital title is a landscape tile: its ICON0.PNG is 320x176 and the
-     * firmware's own fallback (`game_tex_default_ps3`, decoded from
-     * explore_category_game) is 232x128 -- both 1.81. Steam's library_600x900 is
-     * portrait, so using it made the Game column a row of tall spines, which is
-     * a storefront's idiom and not the console's.
-     *
-     * `banner` is Steam's header.jpg or library_hero, which is the closest thing
-     * a Steam title has to an ICON0. Falling back to the portrait cover is still
-     * better than a blank row; it just gets letterboxed into the same wide quad.
-     */
-    std::filesystem::path art = game.banner;
-    if(art.empty()) {
-        art = game.cover;
-    }
-    if(art.empty()) {
-        art = config::CONFIG.asset_directory / "icons/icon_category_game.png";
-    }
-    loader.loadTexture(&entry->get_icon(), art);
-
-    /*
-     * **The backdrop — the console's `PIC1.PNG`.** A PS3 digital title puts a
-     * full-screen image behind the whole shell while it is highlighted, and that
-     * is the most recognisable thing about browsing a PS3 game list
-     * (docs/DIGITAL-GAMES.md §1a). Steam's `library_hero.jpg` is the same asset.
-     *
-     * Loaded per row rather than on demand because the loader is asynchronous
-     * and a backdrop that arrives a beat after the cursor does is worse than one
-     * that is simply there. A title with no hero art gets none, and the wave
-     * shows through exactly as it does for every other column.
-     */
+    /* The full-screen picture behind the shell while this title is selected,
+     * the console's PIC1. A title with none lets the wave show through. */
     if(!game.hero.empty()) {
-        auto backdrop = std::make_unique<dreamrender::texture>(
-            loader.getDevice(), loader.getAllocator());
-        loader.loadTexture(backdrop.get(), game.hero);
-        entry->set_backdrop(std::move(backdrop));
+        entry->set_backdrop(game.hero, game.hero_light);
     }
 
     return entry;
@@ -397,22 +421,110 @@ std::unique_ptr<menu_entry> games_menu::make_folder_entry(
          * shows its install date. */
         std::format("{} {}", count, count == 1 ? "Title" : "Titles"));
 
+    folder->key = key;
     loader.loadTexture(&folder->get_icon(),
         config::CONFIG.asset_directory / "icons/icon_folder.png");
 
-    /* The first title's art, set into the frame by the renderer. */
-    std::filesystem::path art = first.banner.empty() ? first.cover : first.banner;
-    if(!art.empty()) {
-        auto inset = std::make_unique<dreamrender::texture>(
-            loader.getDevice(), loader.getAllocator());
-        loader.loadTexture(inset.get(), art);
-        folder->set_folder_art(std::move(inset));
-    }
+    /* The first title's tile, set into the frame by the renderer. */
+    folder->set_folder_art(tile(first));
     return folder;
 }
 
+const library::game* games_menu::selected_game() const {
+    if(selected_submenu >= entries.size()) {
+        return nullptr;
+    }
+    const auto* row = dynamic_cast<const game_row*>(entries[selected_submenu].get());
+    if(const auto* folder = dynamic_cast<const game_folder*>(entries[selected_submenu].get());
+       folder && folder->showing()) {
+        row = folder->selected_row();
+    }
+    if(!row) {
+        return nullptr;
+    }
+    const auto it = std::ranges::find(games, row->id, &library::game::id);
+    return it == games.end() ? nullptr : &*it;
+}
+
+/*
+ * The rows again, from `games`. The cursor stays on the title or folder it was
+ * on, if that is still there; a Quit row that has just appeared takes it, so
+ * that quitting is one press away.
+ *
+ * **The open folder is kept, not replaced.** The menu is drawing it, so it takes
+ * over the new contents where it is; and when nothing is left to put in it the
+ * menu is sent back to the column first. Replacing it crashed the shell a second
+ * later, when the old one was thrown away (2026-12-24).
+ */
 void games_menu::rebuild_entries() {
-    entries.clear();
+    const auto has_quit = [this] {
+        return !entries.empty() && !dynamic_cast<const game_row*>(entries.front().get())
+            && !dynamic_cast<const game_folder*>(entries.front().get());
+    };
+    const bool had_quit = has_quit();
+    std::string was;
+    std::unique_ptr<menu_entry> kept;
+    if(selected_submenu < entries.size()) {
+        if(const auto* row = dynamic_cast<const game_row*>(entries[selected_submenu].get())) {
+            was = "game " + row->id;
+        } else if(const auto* folder = dynamic_cast<const game_folder*>(entries[selected_submenu].get())) {
+            was = "folder " + folder->key;
+        }
+    }
+    for(auto it = entries.begin(); it != entries.end(); ++it) {
+        const auto* folder = dynamic_cast<const game_folder*>(it->get());
+        if(folder && folder->showing()) {
+            const bool stays = group == grouping::by_format && std::ranges::any_of(games,
+                [&](const library::game& g) { return group_key(g) == folder->key; });
+            if(stays) {
+                kept = std::move(*it);
+                entries.erase(it);
+            } else {
+                xmb->leave_submenus();
+            }
+            break;
+        }
+    }
+
+    fill_entries();
+
+    for(std::size_t i = 0; i < entries.size(); i++) {
+        auto* row = dynamic_cast<game_row*>(entries[i].get());
+        auto* folder = dynamic_cast<game_folder*>(entries[i].get());
+        if(kept && folder && folder->key == static_cast<game_folder&>(*kept).key) {
+            auto gone = static_cast<game_folder&>(*kept).become(std::move(*folder));
+            retired.push_back({std::chrono::steady_clock::now(), std::move(gone), {}});
+            entries[i] = std::move(kept);
+        }
+        if((row && was == "game " + row->id)
+           || (folder && was == "folder " + static_cast<game_folder&>(*entries[i]).key)) {
+            selected_submenu = static_cast<unsigned int>(i);
+        }
+    }
+    if(!had_quit && has_quit()) {
+        selected_submenu = 0;
+    }
+}
+
+void games_menu::fill_entries() {
+    rebuild_wanted = false;
+    if(!entries.empty()) {
+        /* Tiles only the old rows use go with them. */
+        std::unordered_map<std::string, std::shared_ptr<dreamrender::texture>> old;
+        old.swap(tiles);
+        retired_rows gone{std::chrono::steady_clock::now(), std::move(entries), {}};
+        for(auto& [path, texture] : old) {
+            gone.art.push_back(texture);
+        }
+        retired.push_back(std::move(gone));
+        entries.clear();
+        for(const auto& game : games) {
+            const auto art = (!game.tile.empty() ? game.tile : !game.banner.empty() ? game.banner : game.cover).string();
+            if(auto it = old.find(art); it != old.end()) {
+                tiles.emplace(*it);
+            }
+        }
+    }
     entries.reserve(games.size() + 1);
 
     /* PS3 behaviour: while a game is running it sits at the top of the column
@@ -453,19 +565,14 @@ void games_menu::rebuild_entries() {
                 games, [&](const library::game& g) { return group_key(g) == key; }));
 
             /*
-             * The face of the folder is the first title in it with **landscape**
-             * art, falling back to any art, then to none.
-             *
-             * Two passes rather than one, and both were learned the hard way: a
-             * launcher like Lutris has titles with no artwork at all, which left
-             * an empty folder standing beside full ones; and it has titles whose
-             * only art is a portrait cover, which letterboxes inside a landscape
-             * folder and looks broken. A `banner` is the wide one.
+             * The face of the folder is the first title in it with a logo of its
+             * own, whose tile fills the frame; failing that, any art. Lutris has
+             * titles with none, which left an empty folder beside full ones.
              */
             const auto* face = &game;
             bool found = false;
             for(const auto& g : games) {
-                if(group_key(g) == key && !g.banner.empty()) {
+                if(group_key(g) == key && !g.logo.empty()) {
                     face = &g; found = true; break;
                 }
             }
@@ -500,6 +607,7 @@ result games_menu::launch(const library::game& game) {
     if(!session::launch(game)) {
         return result::failure;
     }
+    xmb->emplace_overlay<app::game_boot>(game.title, game.id);
     return result::success;
 }
 
@@ -528,11 +636,11 @@ result games_menu::launch(const library::game& game) {
  * `msg_info_none` verbatim rather than an empty row.
  */
 void games_menu::show_information() {
-    const auto index = get_selected_submenu();
-    if(index >= games.size()) {
+    const auto* chosen = selected_game();
+    if(!chosen) {
         return;
     }
-    const auto game = games[index];
+    const auto game = *chosen;
 
     const auto human_size = [](std::uint64_t bytes) -> std::string {
         if(bytes == 0) { return "-"; }
@@ -566,13 +674,22 @@ void games_menu::show_information() {
             xmb->emplace_overlay<app::osk_overlay>(
                 std::string{"Album"}, game.album,
                 [this, game](std::string entered) {
+                    /* An empty name takes the title out of its album; an album
+                     * is only its titles, so the last one takes it along. */
+                    const auto from = entered.find_first_not_of(' ');
+                    entered = from == std::string::npos ? std::string{}
+                        : entered.substr(from, entered.find_last_not_of(' ') - from + 1);
                     library::set_album(game, entered);
                     for(auto& g : games) {
                         if(g.id == game.id) { g.album = entered; }
                     }
                     sort_games();
                     rebuild_entries();
-                    spdlog::info("Games: {} filed under album \"{}\"", game.title, entered);
+                    if(entered.empty()) {
+                        spdlog::info("Games: {} taken out of its album", game.title);
+                    } else {
+                        spdlog::info("Games: {} filed under album \"{}\"", game.title, entered);
+                    }
                 },
                 [](){}, 64);
         });
@@ -600,15 +717,21 @@ result games_menu::activate(action a) {
      * selected title rather than to the list. Sony's own order on a game icon
      * puts the per-title actions above the list-wide ones.
      */
-    xmb->emplace_overlay<app::choice_overlay>(
-        std::vector<std::string>{"Information"_(), "Sort By"_(), "Group Content"_(),
-            "Refresh"_()}, 0u,
-        [this](unsigned int top) {
-            if(top == 0) {
-                show_information();
-                return;
+    /* Only a title has it: a folder or the Quit row is not one. */
+    const bool title = selected_game() != nullptr;
+    std::vector<std::string> rows{"Sort By"_(), "Group Content"_(), "Refresh"_()};
+    if(title) {
+        rows.insert(rows.begin(), "Information"_());
+    }
+    xmb->emplace_overlay<app::choice_overlay>(std::move(rows), 0u,
+        [this, title](unsigned int top) {
+            if(title) {
+                if(top == 0) {
+                    show_information();
+                    return;
+                }
+                top -= 1;
             }
-            top -= 1;
             if(top == 0) {
                 /* `msg_title_f`, `msg_start_date_f`, `msg_created_date_time_f/_r`
                  * — Sony's wording, Sony's arrows. */

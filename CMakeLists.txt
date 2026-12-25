@@ -116,7 +116,7 @@ endif()
 message(STATUS "${COLOR_CYAN}Building version ${BUILD_VERSION}${COLOR_RESET}")
 
 # --- Feature Options ---
-option(ENABLE_BROWSER "Enable CEF-based browser module" OFF)
+option(ENABLE_BROWSER "Build the browser (needs CEF)" ON)
 option(ENABLE_VIDEO_PLAYER "Enable FFmpeg video player" ON)
 option(ENABLE_DISC_MEDIA "Enable DVD/Blu-ray support" OFF)
 option(ENABLE_LIBRETRO "Enable libretro core host" OFF)
@@ -316,7 +316,9 @@ endif()
 
 set(XMS_SOURCES
   src/app/shell.cpp
+  src/app/components/browser_view.cpp
   src/app/components/choice_overlay.cpp
+  src/app/components/game_boot.cpp
   src/app/components/main_menu.cpp
   src/app/components/message_overlay.cpp
   src/app/components/comment_view.cpp
@@ -344,6 +346,7 @@ set(XMS_SOURCES
   src/messages_socket.cpp
   src/layout.cpp
   src/library.cpp
+  src/library_art.cpp
   src/session.cpp
   src/overlay.cpp
   src/main.cpp
@@ -354,7 +357,9 @@ set(XMS_MODULE_SOURCES
   src/app/module.cppm
   src/app/shell.cppm
   src/app/component.cppm
+  src/app/components/browser_view.cppm
   src/app/components/choice_overlay.cppm
+  src/app/components/game_boot.cppm
   src/app/components/main_menu.cppm
   src/app/components/message_overlay.cppm
   src/app/components/comment_view.cppm
@@ -405,13 +410,6 @@ if(ENABLE_VIDEO_PLAYER)
   add_compile_definitions(OPENXMB_ENABLE_VIDEO_PLAYER=1)
 else()
   add_compile_definitions(OPENXMB_ENABLE_VIDEO_PLAYER=0)
-endif()
-
-if(ENABLE_BROWSER)
-  list(APPEND XMS_MODULE_SOURCES src/modules/browser.cppm)
-  add_compile_definitions(OPENXMB_ENABLE_BROWSER=1)
-else()
-  add_compile_definitions(OPENXMB_ENABLE_BROWSER=0)
 endif()
 
 if(ENABLE_LIBRETRO)
@@ -535,6 +533,10 @@ target_include_directories(XMS PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 # Wire the interface/FX debug option to a preprocessor define usable in code
 if(INTERFACE_FX_DEBUG)
   target_compile_definitions(XMS PRIVATE IFXDEBUG=1)
+endif()
+
+if(ENABLE_BROWSER)
+  add_subdirectory(src/browser)
 endif()
 
 # =============================================================================

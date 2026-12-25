@@ -144,9 +144,12 @@ def decode(path):
         raise ValueError("not a PS3 GIM file")
 
     image = palette = None
-    for ctype, _, data_off, size in read_chunks(data, 0x10, len(data)):
+    for ctype, head, data_off, size in read_chunks(data, 0x10, len(data)):
         if ctype == CHUNK_IMAGE and image is None:
             image = parse_image(data, data_off)
+            # Where its pixels stop. The file may go on: 600 of them end in a
+            # block of file information, which is not picture.
+            image["end"] = min(len(data), head + size)
         elif ctype == CHUNK_PALETTE and palette is None:
             palette = parse_image(data, data_off)
 
@@ -173,7 +176,7 @@ def decode(path):
         # the *end* of the data instead of its stated start fixes it without
         # having to guess which field is lying, and it is a no-op for a file that
         # has no slack.
-        slack = len(data) - start - need
+        slack = image["end"] - start - need
         if 0 < slack <= DXT_BLOCK_BYTES[fmt]:
             start += slack
 
@@ -199,9 +202,12 @@ def decode(path):
     # *half-row* shift and its "a" came out as two fragments at opposite edges
     # (§7.5i blamed the extraction, correctly, but stopped at "broken").
     # `EN_LABEL_MODE` is 140 on a 144 pitch and lost its final "e" the same way.
-    # Anchoring to the end of the data recovers both.
+    # Anchoring to the end of the image's chunk recovers both. (Measured there it
+    # is 16 bytes in every one of the 2155 uncompressed textures in the dumps;
+    # measured to the end of the *file* it is 84 to 108 in 600 of them, which is
+    # how those kept their shift until 2026-12-24.)
     start = image["pixels_at"]
-    slack = len(data) - start - row_bytes * height
+    slack = image["end"] - start - row_bytes * height
     if 0 < slack <= align:
         start += slack
     raw = data[start:start + row_bytes * height]

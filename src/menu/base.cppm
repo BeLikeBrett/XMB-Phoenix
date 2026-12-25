@@ -24,6 +24,7 @@ module;
 #include <concepts>
 #include <ranges>
 #include <stdexcept>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -75,11 +76,17 @@ class menu_entry {
          * displayed when the icon is selected"), and a retail package confirms
          * the size exactly (docs/DIGITAL-GAMES.md §1a).
          *
-         * Only the *selected* row of the *active* column is ever asked, so a
-         * column of a hundred games costs one lookup a frame.
+         * A path, not a texture: only the row under the cursor shows one, so the
+         * menu loads it when it is wanted rather than every row holding a
+         * full-screen picture for as long as it exists.
          */
-        virtual const dreamrender::texture* get_backdrop() const {
-            return nullptr;
+        virtual const std::filesystem::path& get_backdrop() const {
+            static const std::filesystem::path none;
+            return none;
+        }
+        /* How bright that picture is behind the type, 0 to 1. */
+        virtual float get_backdrop_light() const {
+            return 0.5f;
         }
         /*
          * A short word set on a plate at the right of the subtitle line — the
@@ -127,11 +134,6 @@ class menu : public menu_entry {
          * loop. Default is a no-op. */
         virtual void tick() {
         }
-        /* Back, inside a column that browses folders: up to the folder above.
-         * False when there is nothing above, and Back means what it always does. */
-        virtual bool go_up() {
-            return false;
-        }
         virtual void get_button_actions(std::vector<std::pair<action, std::string>>& v) {
 
         }
@@ -160,6 +162,7 @@ class simple : public T {
         }
     private:
         std::string name;
+    protected:
         std::string description;
         icon_type icon;
 };
@@ -235,12 +238,9 @@ class wide_action_menu_entry_generic : public action_menu_entry_generic<Base> {
 
         float get_icon_aspect() const override { return aspect; }
 
-        /*
-         * The row's `PIC1` backdrop, owned here so it lives exactly as long as
-         * the row does. Loaded by whoever builds the entry; absent is normal.
-         */
-        void set_backdrop(std::unique_ptr<dreamrender::texture>&& tex) {
-            backdrop = std::move(tex);
+        void set_backdrop(std::filesystem::path path, float light) {
+            backdrop = std::move(path);
+            backdrop_light = light;
         }
         void set_format_badge(std::string text) {
             badge = std::move(text);
@@ -254,19 +254,18 @@ class wide_action_menu_entry_generic : public action_menu_entry_generic<Base> {
         std::string_view get_format_badge() const override {
             return badge;
         }
-        [[nodiscard]] dreamrender::texture* backdrop_texture() { return backdrop.get(); }
-        const dreamrender::texture* get_backdrop() const override {
-            return (backdrop && backdrop->loaded) ? backdrop.get() : nullptr;
-        }
+        const std::filesystem::path& get_backdrop() const override { return backdrop; }
+        float get_backdrop_light() const override { return backdrop_light; }
     private:
         float aspect;
-        std::unique_ptr<dreamrender::texture> backdrop;
+        std::filesystem::path backdrop;
+        float backdrop_light = 0.5f;
         std::unique_ptr<dreamrender::texture> folder_art;
         std::string badge;
 };
 
 using action_menu_entry = action_menu_entry_generic<simple_menu_entry>;
-using wide_action_menu_entry = wide_action_menu_entry_generic<simple_menu_entry>;
+using wide_action_menu_entry = wide_action_menu_entry_generic<simple_menu_entry_shared>;
 using action_menu_entry_shared = action_menu_entry_generic<simple_menu_entry_shared>;
 
 /*

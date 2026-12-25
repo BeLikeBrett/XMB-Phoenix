@@ -18,6 +18,7 @@
 
 module;
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -71,6 +72,12 @@ struct game {
      * is composed with its subject central (§5).
      */
     std::filesystem::path hero;
+    /* The title's logo on its own, transparent. */
+    std::filesystem::path logo;
+    /* The title's ICON0: the tile its row draws. Made by prepare_art(). */
+    std::filesystem::path tile;
+    /* How bright `hero` is behind the menu's type, 0 to 1; negative if unknown. */
+    float hero_light = -1.0f;
 
     /*
      * **The album this title has been filed under**, or empty.
@@ -109,6 +116,24 @@ std::vector<game> scan();
 std::vector<game> scan_steam();
 std::vector<game> scan_lutris();
 
+/*
+ * Gives every title an ICON0-shaped tile, made from its hero art and logo, and
+ * points `hero` at a double-size backdrop if one has been fetched. Finished
+ * tiles are kept, so only the first run is slow. `previous` is the last saved
+ * library, for what need not be worked out again. Not for the render thread.
+ */
+void prepare_art(std::vector<game>& games, const std::vector<game>& previous);
+
+/*
+ * Fetches double-size backdrops from Steam's store, a title at a time, until
+ * `stop`. Steam keeps them 620 pixels tall, which is soft on anything larger.
+ * True if any title got a new one.
+ */
+bool fetch_backdrops(std::vector<game>& games, const std::atomic<bool>& stop);
+
+/* ~/.cache/openxmb/art */
+std::filesystem::path art_cache_dir();
+
 /* ~/.cache/openxmb/library.json */
 std::filesystem::path cache_path();
 
@@ -118,6 +143,7 @@ std::filesystem::path cache_path();
  *     <config>/games/<id>/          e.g. games/steam_1782210/
  *         info.json                 { "album": "..." }
  *         PIC1.png | PIC1.jpg       your own 16:9 backdrop, if you drop one in
+ *         ICON0.png | ICON0.jpg     your own 320x176 tile, likewise
  *
  * Named `PIC1` on purpose: that is what the console calls the full-screen image
  * a digital title shows while it is selected (docs/DIGITAL-GAMES.md §1), so the

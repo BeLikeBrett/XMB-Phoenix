@@ -6,6 +6,62 @@ happened.
 
 ---
 
+## 2026-12-24, evening — Movement, Game column, photos, browser, keyboard
+
+Off-screen again: nothing here has been tried on the real desktop, with a real
+DualSense or with a real game. Not committed.
+
+**Movement.** Opening settings, folders and messages now follows the console's own
+curve, read frame by frame: `docs/ANIMATIONS.md`. The old timings came from a wrong
+reading of our own notes. The wave goes soft behind submenus and △ menus, folders
+are real levels, windows arrive and leave as the console's do.
+
+**Game column.** Tiles, backdrops, folder and plate redone against the captures; a
+game starts through black (`game_boot`). `docs/DIGITAL-GAMES.md` §20.
+
+**Photos.** New viewer with Sony's control panel: fades, zoom, rotate, slideshow,
+information, wallpaper, delete to the trash. Phone photos stand upright, here and as
+thumbnails. `docs/PHOTO-VIEWER.md`.
+
+**Internet Browser.** Chromium in a process of its own under the console's bar,
+menu and pointer. `docs/BROWSER.md`.
+
+**Keyboard.** The field grows to five lines; copy and paste; a real keyboard types
+straight into it; an address is selected when opened, so typing replaces it. The two
+black lines beside the field were the texture's far edge wrapping round.
+
+**Art.** The Messages icons are drawn again, sharp
+(`tools/ps3-assets/draw-message-icons.py`, `--restore` undoes it). The decoder still
+shifted 600 textures by 4 px: every button glyph sat off-centre
+(`docs/PS3-XMB-REFERENCE.md` §7.5o). `fetch-ps3-assets.sh` no longer deletes the
+set in use, which a fresh fetch does **not** reproduce: it is moved aside.
+
+**Albums.** Emptying an album's name now takes the title out, and the album goes with
+its last title. Done from inside the folder it used to change another title and crash
+the shell a second later: the row number was looked up in the wrong list, and the open
+folder was replaced under the menu drawing it. `scripts/album-test.py` fails on the
+build before and passes now, also with memory checks. △ on a folder no longer offers
+Information, which belonged to some other title.
+
+**Background video** is decoded by the graphics card (VAAPI), with software as the
+fallback: about 1.6 processor cores less, and the same picture bit for bit.
+`OPENXMB_VIDEO_SOFTWARE=1` forces the old way.
+
+**Memory checks.** `cmake --preset asan` (`docs/TESTING.md`). A walk through every
+column found no fault.
+
+**Test hygiene.** A test that uses the real library can start a real game: one opened
+Deadlock. Put a `steam` that does nothing first in `PATH`.
+
+**Questions over a photo** used to appear on a plain colour, because the photo tells
+the shell not to draw the wave. The photo now stays, darkened.
+
+**Still open:** as below, except the phone photos. Also: uploads in the browser; the
+clipboard while the overlay is over a game; frame times have not been measured, and
+the copy in daily use is a Debug build.
+
+---
+
 ## 2026-12-24 — In-game overlay, a real media player, and a pile of faults
 
 First session since August. Nothing here has been used on the real desktop yet;
@@ -48,8 +104,8 @@ rows. See TESTING.md §1.
 
 **Discord.** Off-screen test runs shared the real config and made the helper try to
 sign in 11 times; Discord refused them. The helper now waits after a refusal, and
-the shell never uses it without a screen. The service has not been restarted, so it
-still runs the old code.
+the shell never uses it without a screen. The service was restarted later the same
+day; Discord still refuses the sign-in (403, code 40333), so leave it be for a while.
 
 **Still open:** System Update and "Restore Default Settings" do nothing useful;
 most rows in SETTINGS-MAPPING.md are missing; subtitles overlap titles in Game;

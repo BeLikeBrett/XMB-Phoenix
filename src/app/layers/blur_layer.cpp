@@ -144,14 +144,7 @@ void blur_layer::render(dreamrender::gui_renderer& renderer, shell* xmb) {
     // Smoothly animate blur radius when toggling blur_background
     BlurConstants constants{};
     {
-        using clock = std::chrono::steady_clock;
-        auto now = clock::now();
-        auto elapsed = now - xmb->last_blur_background_change;
-        double dur_sec = std::chrono::duration<double>(shell::blur_background_transition_duration).count();
-        double t_sec = std::chrono::duration<double>(elapsed).count();
-        double p = std::clamp(t_sec / std::max(dur_sec, 1e-6), 0.0, 1.0);
-        // Ramp up when enabling blur, ramp down when disabling
-        double strength = xmb->blur_background ? p : (1.0 - p);
+        const double strength = xmb->blur_level;
         // Base radius scaled to resolution for consistent look across displays
         double base_px_1080 = 20.0; // radius at 1080p
         double scale = static_cast<double>(extent.height) / 1080.0;

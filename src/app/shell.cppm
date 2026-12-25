@@ -49,7 +49,9 @@ import sdl2;
 import vulkan_hpp;
 
 import :component;
+import :browser_view;
 import :choice_overlay;
+import :game_boot;
 import :main_menu;
 import :message_overlay;
 import :message_view;
@@ -84,6 +86,7 @@ namespace app
             void tick();
 
             void key_up(sdl::Keysym key) override;
+            void mouse_wheel(float x, float y) override;
             void key_down(sdl::Keysym key) override;
 
             void add_controller(sdl::GameController* controller) override;
@@ -273,6 +276,10 @@ namespace app
                  * does not — its cross and circle are plain white on the
                  * console (Brett's reference, 2026-08-15). */
                 const glm::vec4 tint = tinted ? button_colour(a) : glm::vec4(1.0f);
+                /* The callers' places were matched to the console with art whose
+                 * ink sat 4 px of 30 too far right (a decoding fault, since
+                 * corrected), so that much is given back here. */
+                x += size*4.0f/30.0f/static_cast<float>(renderer.aspect_ratio);
                 if(config::CONFIG.iconGlassRefraction) {
                     renderer.draw_image_glass(*icon, x, y, size, size, tint);
                 } else {
@@ -280,11 +287,19 @@ namespace app
                 }
             }
 
+            /* The clock at the end of the top bar: the time, or the console's busy
+             * sign, which is the same clock with its hands racing round. */
+            void render_clock_glyph(gui_renderer& renderer, float alpha = 1.0f, bool busy = false,
+                glm::vec2 centre = {0.0f, 0.0f});
+
             void render_controller_buttons(gui_renderer& renderer, std::ranges::range auto buttons) {
-                constexpr float glyph_w = 12.0f/720.0f;          // §7.3a
+                constexpr float glyph_w = 38.0f/2160.0f;         // the disc
                 constexpr float glyph_h = 13.0f/720.0f;          // §7.3a, = 0.0181 H
-                constexpr float glyph_label_gap = 12.0f/720.0f;  // §7.3a
-                constexpr float label_em = 13.0f/720.0f;         // §7.3a / §5.4
+                /* Icon to colon, and the inks' places in the plate, are off the
+                 * Game column's own prompt (`ps3-two-games-flat-4k.png`): a black
+                 * disc 38 px across with the glyph inside it, 14 px, the colon. */
+                constexpr float glyph_label_gap = 11.0f/2160.0f;
+                constexpr float label_em = 41.0f/2160.0f;        // by width of "Options"
                 // draw_text's scale is one line height in NDC; NDC spans 2
                 // across the screen; Rodin's line height is 1.035 em -- same
                 // derivation as main_menu.cppm's text_scale().
@@ -412,7 +427,7 @@ namespace app
                  */
                 constexpr float plate_scale = 0.80f;
                 const float box_h = 2.6f*plate_scale*glyph_h;
-                const float pad_l = 1.7f*plate_scale*glyph_h/aspect;
+                const float pad_l = 44.0f/2160.0f/aspect;
                 const float pad_r = 1.4f*plate_scale*glyph_h/aspect;
                 const float sep = prompt_gap/aspect;
 
@@ -454,29 +469,60 @@ namespace app
                     }
 
                     /*
-                     * The plate. Measured off the console at sRGB 68,67,76 with
-                     * a lighter 97,96,103 top edge — and passed through
-                     * srgb_to_linear first, because the swapchain is sRGB while
-                     * shader colours are linear. Handing the renderer 68/255
-                     * directly displays as 140/255, which is how this plate came
-                     * out pale grey instead of the console's near-charcoal.
+                     * The plate: a gradient from grey to near-charcoal with a
+                     * bright line along the top and a fainter one at the bottom,
+                     * read down the capture where it lies on black. It is about
+                     * nine tenths solid.
                      */
-                    renderer.draw_rect(glm::vec2{x, box_y}, glm::vec2{widths[i], box_h},
-                        srgb_colour(68, 67, 76, 0.92f));
-                    renderer.draw_rect(glm::vec2{x, box_y}, glm::vec2{widths[i], 1.0f/720.0f},
-                        srgb_colour(97, 96, 103, 0.92f));
-
-                    const float gy = box_y + (box_h - glyph_h)/2.0f;
-                    if(config::CONFIG.iconGlassRefraction) {
-                        renderer.draw_image_glass(*icon, x + pad_l, gy, glyph_w, glyph_h,
-                            button_colour(action));
-                    } else {
-                        renderer.draw_image(*icon, x + pad_l, gy, glyph_w, glyph_h,
-                            button_colour(action));
+                    struct stop { float at; int level; };
+                    constexpr std::array stops{
+                        stop{0.000f, 73}, stop{0.020f, 95}, stop{0.050f, 86}, stop{0.200f, 73},
+                        stop{0.420f, 60}, stop{0.700f, 59}, stop{0.900f, 64}, stop{0.985f, 75}, stop{1.000f, 57},
+                    };
+                    constexpr float corner = 8.0f/2160.0f;
+                    for(std::size_t k = 0; k + 1 < stops.size(); k++) {
+                        const float h = (stops[k + 1].at - stops[k].at)*box_h;
+                        const auto shade = [](int v) { return srgb_colour(v, v, v, 0.92f); };
+                        /* One stretch of texture over all the slices: the renderer
+                         * softens the edge of a texture, and a slice with edges of
+                         * its own let a bright picture through between them. */
+                        const std::array quad{
+                            simple_renderer::vertex_data{{x, box_y + stops[k].at*box_h}, shade(stops[k].level), {0.0f, stops[k].at}},
+                            simple_renderer::vertex_data{{x + widths[i], box_y + stops[k].at*box_h}, shade(stops[k].level), {1.0f, stops[k].at}},
+                            simple_renderer::vertex_data{{x, box_y + stops[k].at*box_h + h}, shade(stops[k + 1].level), {0.0f, stops[k + 1].at}},
+                            simple_renderer::vertex_data{{x + widths[i], box_y + stops[k].at*box_h + h}, shade(stops[k + 1].level), {1.0f, stops[k + 1].at}},
+                        };
+                        /* The slices nearest an end step in to round its corners. */
+                        const float from = std::min(stops[k].at, 1.0f - stops[k + 1].at)*box_h;
+                        auto cut = quad;
+                        if(from < corner) {
+                            const auto inset = [&](float d) {
+                                const float u = 1.0f - std::min(1.0f, d/corner);
+                                return corner*(1.0f - std::sqrt(1.0f - u*u))/aspect;
+                            };
+                            const float top_in = inset(std::min(stops[k].at, 1.0f - stops[k].at)*box_h);
+                            const float bottom_in = inset(std::min(stops[k + 1].at, 1.0f - stops[k + 1].at)*box_h);
+                            cut[0].position.x += top_in;    cut[1].position.x -= top_in;
+                            cut[2].position.x += bottom_in; cut[3].position.x -= bottom_in;
+                        }
+                        renderer.draw_quad(cut);
                     }
 
+                    /* Every face glyph's ink is centred on (15, 14.7) of its 30 px
+                     * canvas; that goes on the disc's centre. */
+                    const float cy = box_y + box_h/2.0f;
+                    const float disc = 38.0f/2160.0f;
+                    if(promptDisc && promptDisc->loaded) {
+                        renderer.draw_image(*promptDisc, x + pad_l, cy - disc/2.0f, disc, disc,
+                            glm::vec4(0.0f, 0.0f, 0.0f, 0.85f));
+                    }
+                    const float gx = x + pad_l + (disc/2.0f - glyph_h*15.0f/30.0f)/aspect;
+                    const float gy = cy - glyph_h/2.0f;
+                    renderer.draw_image(*icon, gx, cy - glyph_h*14.7f/30.0f, glyph_h, glyph_h,
+                        button_colour(action));
+
                     float tx = x + pad_l + glyph_w_x + gap_x;
-                    const float ty = gy + (glyph_h - label_scale/2.0f)/2.0f;
+                    const float ty = gy + (glyph_h - label_scale/2.0f)/2.0f + 3.0f/2160.0f;
                     renderer.draw_text(prompt_separator, tx, ty, label_scale);
                     tx += renderer.measure_text(prompt_separator, label_scale).x;
                     renderer.draw_text(text, tx, ty, label_scale);
@@ -547,6 +593,10 @@ namespace app
                 return ingame_fade_from + (ingame_fade_to - ingame_fade_from) * p;
             }
             void show_running_game() { menu.show_running_game(); }
+            /* Back out to the column, for a menu whose open level is going away. */
+            void leave_submenus() { while(menu.back()) {} }
+            /* X on whatever is selected, for a menu's own "Open" row. */
+            void open_selected() { menu.on_action(action::ok); }
             /* Forgets everything held down. For when the shell stops listening
              * with a button still pressed: the release goes to somebody else, and
              * a press with no release repeats for ever. */
@@ -570,7 +620,6 @@ namespace app
             void set_blur_background(bool blur) {
                 if (blur == blur_background) return;
                 blur_background = blur;
-                last_blur_background_change = std::chrono::steady_clock::now();
             }
             bool get_blur_background() const { return blur_background; }
 
@@ -799,7 +848,7 @@ namespace app
             bool messages_seeded = false;
             std::unique_ptr<texture> cursorTexture;
             /* The clock bar's own glyph, beside the time. */
-            std::unique_ptr<texture> clockTexture;
+            std::unique_ptr<texture> clockTexture;   // the ring; the hands are drawn
 
             sdl::mix::unique_chunk ok_sound;
             sdl::mix::unique_chunk question_sound;
@@ -832,13 +881,8 @@ namespace app
             // input handling
             constexpr static int controller_axis_input_threshold = 10000;
             std::array<glm::vec2, 2> controller_axis_position;
-            std::array<time_point, 2> last_controller_axis_input_time;
-            std::array<std::optional<std::tuple<sdl::GameController*, action>>, 2> last_controller_axis_input;
-            constexpr static auto controller_axis_input_duration = std::chrono::milliseconds(200);
-
-            time_point last_controller_button_input_time;
-            std::optional<std::tuple<sdl::GameController*, sdl::GameControllerButton>> last_controller_button_input;
-            constexpr static auto controller_button_input_duration = std::chrono::milliseconds(200);
+            /* Which way each axis of the left stick is being held, if any. */
+            std::array<std::optional<action>, 2> stick_direction;
 
             /*
              * Auto-repeat for a held direction.
@@ -904,7 +948,15 @@ namespace app
             std::chrono::steady_clock::time_point ingame_fade_start{};
 
             bool blur_background = false;
-            time_point last_blur_background_change;
+            /* How soft the background is, on its way to wanted or not. */
+            float blur_level = 0.0f;
+            /* A question asked over a program that fills the screen: the program
+             * stays in sight, darkened, for there is no wave behind it to show. */
+            [[nodiscard]] bool question_over_program() const;
+            /* How dark whatever is on top wants the picture below it. */
+            [[nodiscard]] float wanted_darkness() const;
+            float darkness = 0.0f;
+            time_point last_eased{};
             /* What the components asked for this frame, and what the frame is
              * actually compositing. Two fields because the request is made while
              * the GUI draws, which is *after* the blur pass has already run —
@@ -926,11 +978,15 @@ namespace app
             std::optional<clipboard> clipboard;
 
             // transition duration constants
-            constexpr static auto blur_background_transition_duration = std::chrono::milliseconds(500);
+            /* The console's one easing constant (docs/CLOCK-AND-REPEAT.md). */
+            constexpr static float ease_time_constant = 0.0604f;
             // Slightly longer fade, PS3-like but still snappy
             constexpr static auto overlay_transition_duration = std::chrono::milliseconds(400);
 
             bool media_playing = false;
+            /* The dark disc behind a prompt's button glyph. */
+            std::unique_ptr<texture> promptDisc;
+
             // Button-prompt row fade state -- see render_controller_buttons().
             // 100 ms linear is the real firmware number (§7.1); the
             // change-detection that drives it is this fork's own.

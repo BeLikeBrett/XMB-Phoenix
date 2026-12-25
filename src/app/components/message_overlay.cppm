@@ -43,7 +43,8 @@ export class message_overlay : public component, public action_receiver {
     public:
         message_overlay(std::string title, std::string message, std::vector<std::string> choices = {},
             std::function<void(unsigned int)> confirm_callback = [](unsigned int){},
-            bool cancelable = true, std::function<void()> cancel_callback = [](){}
+            bool cancelable = true, std::function<void()> cancel_callback = [](){},
+            unsigned int selected = 0   // the answer it starts on
         );
         // Make message overlays opaque so underlying UI is hidden while active
         [[nodiscard]] bool is_opaque() const override { return true; }
