@@ -18,7 +18,13 @@ under your TV, but with the PS3's look and feel: land in the XMB, start a game
 through black, press the PS button and have the menu come up over it.
 
 It isn't a skin. Positions, colours, sounds and movement are measured from the
-console itself, and the notes behind every number are in [`docs`](docs).
+console itself, and the notes behind the numbers are in [`docs`](docs).
+
+**It's opinionated.** Most XMB projects borrow the look. This one starts from the
+real PS3 and stays closer to it than most, then changes things on purpose where a
+PC in 2026 deserves better: your whole game library in one column, big artwork,
+friends from Discord, a modern browser. If something differs from the console, it
+should be because we chose it, not because we guessed.
 
 > **Early days.** So far it has run on one PC. The menu over a game is tested in a
 > sandbox but not yet proven with a real game. The [roadmap](docs/ROADMAP.md) says
