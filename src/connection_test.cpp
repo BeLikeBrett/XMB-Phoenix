@@ -39,6 +39,7 @@ module;
 #include <netdb.h>
 #include <linux/tcp.h>
 #include <netinet/in.h>
+#include <nlohmann/json.hpp>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -288,13 +289,103 @@ std::size_t give(char* to, std::size_t size, std::size_t n, void* from) {
     return count;
 }
 
+/* Where the speed is measured. */
+struct place {
+    std::string name, down, up, ping;
+};
+
+place cloudflare(const std::string& at) { return {at, at + "/__down?bytes=50000000", at + "/__up", at + "/__down?bytes=0"}; }
+
+/* The servers to use, best first: the nearest of LibreSpeed's public ones, which are there
+ * for programs like this, then Cloudflare's, which turns an address away for an hour
+ * after a few tests. */
+std::vector<place> places_to_ask(const state& st) {
+    std::vector<place> found;
+    std::string list;
+    {
+        const easy e;
+        const auto url = setting("PHOENIX_SPEED_LIST", "https://librespeed.org/backend-servers/servers.php");
+        curl_easy_setopt(e.handle, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(e.handle, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(e.handle, CURLOPT_TIMEOUT, 4L);
+        curl_easy_setopt(e.handle, CURLOPT_FAILONERROR, 1L);
+        curl_easy_setopt(e.handle, CURLOPT_MAXFILESIZE, 1L << 20);
+        curl_easy_setopt(e.handle, CURLOPT_WRITEFUNCTION, +[](char* data, std::size_t size, std::size_t n, void* to) -> std::size_t {
+            auto& text = *static_cast<std::string*>(to);
+            if(text.size() + size*n > (1u << 20)) { return 0; }
+            text.append(data, size*n);
+            return size*n;
+        });
+        curl_easy_setopt(e.handle, CURLOPT_WRITEDATA, &list);
+        if(const auto code = curl_easy_perform(e.handle); code != CURLE_OK) {
+            spdlog::warn("Connection test: no list of servers: {}", curl_easy_strerror(code));
+            list.clear();
+        }
+    }
+    const auto servers = nlohmann::json::parse(list, nullptr, false);
+    for(const auto& s : servers.is_array() ? servers : nlohmann::json::array()) {
+        const auto text = [&](const char* key) {
+            const auto at = s.is_object() ? s.find(key) : s.end();
+            return s.is_object() && at != s.end() && at->is_string() ? at->get<std::string>() : std::string{};
+        };
+        std::string at = text("server");
+        if(at.starts_with("//")) { at = "https:" + at; }
+        if(!at.starts_with("http") || text("dlURL").empty() || text("ulURL").empty() || text("pingURL").empty() || found.size() >= 64) {
+            continue;
+        }
+        if(!at.ends_with('/')) { at += '/'; }
+        found.push_back({text("name"), at + text("dlURL") + "?ckSize=100", at + text("ulURL"), at + text("pingURL")});
+    }
+
+    // All are called at once; how long a connection takes to open says how far away one is.
+    std::vector<std::pair<double, std::size_t>> near;
+    CURLM* multi = curl_multi_init();
+    std::deque<easy> all(found.size());
+    for(std::size_t i = 0; i < all.size(); i++) {
+        auto* h = all[i].handle;
+        curl_easy_setopt(h, CURLOPT_URL, found[i].ping.c_str());
+        curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(h, CURLOPT_FAILONERROR, 1L);
+        curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &drop);
+        curl_easy_setopt(h, CURLOPT_PRIVATE, reinterpret_cast<char*>(i));
+        curl_multi_add_handle(multi, h);
+    }
+    const auto start = clock::now();
+    int running = static_cast<int>(all.size());
+    while(running > 0 && !st->stop && seconds_since(start) < (near.empty() ? 3.0 : 0.8)) {
+        curl_multi_perform(multi, &running);
+        int left = 0;
+        while(const CURLMsg* m = curl_multi_info_read(multi, &left)) {
+            char* which = nullptr;
+            curl_off_t looked_up = 0, connected = 0;
+            curl_easy_getinfo(m->easy_handle, CURLINFO_PRIVATE, &which);
+            curl_easy_getinfo(m->easy_handle, CURLINFO_NAMELOOKUP_TIME_T, &looked_up);
+            curl_easy_getinfo(m->easy_handle, CURLINFO_CONNECT_TIME_T, &connected);
+            if(m->msg == CURLMSG_DONE && m->data.result == CURLE_OK) {
+                near.emplace_back(static_cast<double>(connected - looked_up), reinterpret_cast<std::size_t>(which));
+            }
+        }
+        curl_multi_poll(multi, nullptr, 0, 10, nullptr);
+    }
+    for(auto& e : all) { curl_multi_remove_handle(multi, e.handle); }
+    curl_multi_cleanup(multi);
+
+    std::ranges::sort(near);
+    std::vector<place> best;
+    for(const auto& [time, i] : near) {
+        if(best.size() < 3) { best.push_back(found[i]); }
+    }
+    best.push_back(cloudflare(setting("PHOENIX_SPEED_SERVER", "https://speed.cloudflare.com")));
+    return best;
+}
+
 /* Several connections at once, for as long as transfer_seconds. The first part is not counted:
  * a connection starts slowly and finds its speed. */
-bool transfer(const state& st, const std::string& server, bool up) {
+bool transfer(const state& st, const place& server, bool up) {
     constexpr int connections = 6;
     constexpr double settling = 1.5;
-    constexpr curl_off_t up_size = 25'000'000;
-    const std::string url = server + (up ? "/__up" : "/__down?bytes=50000000");
+    constexpr curl_off_t up_size = 20'000'000;
+    const std::string& url = up ? server.up : server.down;
 
     counter counted;
     confirmed sent;
@@ -345,10 +436,11 @@ bool transfer(const state& st, const std::string& server, bool up) {
             const auto code = m->data.result;
             curl_multi_remove_handle(multi, done);
             if(code != CURLE_OK) {
-                spdlog::warn("Connection test: {}: {}", up ? "upload" : "download", curl_easy_strerror(code));
+                spdlog::warn("Connection test: {}: {}: {}", server.name, up ? "upload" : "download", curl_easy_strerror(code));
                 failures++;
             }
-            if(failures < connections*2) {
+            // A server that says no is not asked again.
+            if(code != CURLE_HTTP_RETURNED_ERROR && failures < connections*2) {
                 curl_multi_add_handle(multi, done);     // the next piece, on the same connection
                 running++;
             }
@@ -385,10 +477,9 @@ bool transfer(const state& st, const std::string& server, bool up) {
 }
 
 /* Small questions over one open connection; the middle one of the answers. */
-std::optional<double> ping_time(const state& st, const std::string& server) {
+std::optional<double> ping_time(const state& st, const place& server) {
     const easy e;
-    const std::string url = server + "/__down?bytes=0";
-    curl_easy_setopt(e.handle, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(e.handle, CURLOPT_URL, server.ping.c_str());
     curl_easy_setopt(e.handle, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(e.handle, CURLOPT_TIMEOUT, 6L);
     curl_easy_setopt(e.handle, CURLOPT_FAILONERROR, 1L);
@@ -417,7 +508,6 @@ std::optional<double> ping_time(const state& st, const std::string& server) {
 void test(const state& st) {
     static std::once_flag once;
     std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
-    const auto server = setting("PHOENIX_SPEED_SERVER", "https://speed.cloudflare.com");
 
     st->change([](auto& r) { r.address = step::running; });
     // Any address out there will do to ask which of ours it would leave from.
@@ -439,7 +529,24 @@ void test(const state& st) {
         return;
     }
     std::thread nat(test_nat, st), upnp(test_upnp, st);
-    const auto answer = ping_time(st, server);
+    const auto places = places_to_ask(st);
+    std::size_t at = 0;                 // the one in use
+    auto answer = ping_time(st, places[at]);
+    while(!answer && !st->stop && at + 1 < places.size()) {
+        answer = ping_time(st, places[++at]);
+    }
+    /* One that refuses or breaks off is left for the next. */
+    const auto measure = [&](bool up) {
+        for(; !st->stop && at < places.size(); at++) {
+            if(transfer(st, places[at], up)) {
+                spdlog::info("Connection test: {} measured with {}", up ? "upload" : "download", places[at].name);
+                return true;
+            }
+            st->change([&](auto& r) { (up ? r.upload_mbps : r.download_mbps) = 0.0; });
+        }
+        at = 0;
+        return false;
+    };
     if(!answer) {
         const bool portal = check_internet() == "portal";
         st->change([&](auto& r) {
@@ -455,9 +562,9 @@ void test(const state& st) {
         // The two small ones first: they would be lost in the crowd.
         nat.join();
         upnp.join();
-        const bool down = transfer(st, server, false);
+        const bool down = measure(false);
         st->change([&](auto& r) { r.download = down ? step::succeeded : step::failed; r.upload = step::running; });
-        const bool up = !st->stop && transfer(st, server, true);
+        const bool up = measure(true);
         st->change([&](auto& r) { r.upload = up ? step::succeeded : step::failed; });
     }
     if(nat.joinable()) { nat.join(); }

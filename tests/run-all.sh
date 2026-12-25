@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs every test that needs no real desktop, account or game, three at a time.
+# Runs every test that needs no real desktop, account or game, four at a time.
 #   tests/run-all.sh [build folder]        default: build/dev
 # Left out: layer-shell-test.sh and boot-latency-test.sh open a window on the
 # live desktop, and real-steam-test.sh starts a real game.
@@ -12,13 +12,13 @@ run() {
     if "$@" >"$logs/$name.log" 2>&1; then echo "pass  $name  $((SECONDS-start)) s"
     else echo "FAIL  $name  $logs/$name.log"; return 1; fi
 }
-jobs=(
+jobs=(                          # the longest first
+    "settings python3 tests/settings-test.py $PHOENIX_BUILD_DIR"
     "osk-layout python3 tests/osk-layout-test.py"
     "album python3 tests/album-test.py"
     "game-boot python3 tests/game-boot-test.py"
     "media-columns python3 tests/media-columns-test.py"
     "overlay python3 tests/overlay-test.py"
-    "settings python3 tests/settings-test.py $PHOENIX_BUILD_DIR"
     "pointer python3 tests/pointer-test.py $PHOENIX_BUILD_DIR"
     "startup python3 tests/startup-test.py $PHOENIX_BUILD_DIR"
     "wave python3 tests/wave-test.py $PHOENIX_BUILD_DIR"
@@ -28,4 +28,4 @@ jobs=(
     "quit-safety bash tests/session-quit-safety-test.sh"
 )
 export -f run; export logs
-printf '%s\n' "${jobs[@]}" | xargs -P 3 -I{} bash -c 'set -- {}; run "$@"' && echo "all passed" && rm -rf "$logs"
+printf '%s\n' "${jobs[@]}" | xargs -P 4 -I{} bash -c 'set -- {}; run "$@"' && echo "all passed" && rm -rf "$logs"

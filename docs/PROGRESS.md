@@ -23,7 +23,9 @@ done before joining, too. If a connection cannot be made with the new settings, 
 go back. ✕ on the status list edits the connection in use, wired or not.
 
 **Internet Connection Test** measures for real: ping, download and upload against
-speed.cloudflare.com (six seconds each way, six connections), the NAT type with STUN, and
+the nearest public LibreSpeed server (six seconds each way, six connections). If that one refuses,
+the next is used, and Cloudflare's last: that was the only one at first, and it turns an address
+away for an hour after a few tests. Then the NAT type with STUN, and
 UPnP. Upload counts what the other side confirmed, not what was handed to the system.
 
 **The clock.** Date Format and Time Format are two rows, as on the console, and every choice shows
@@ -33,6 +35,8 @@ the time it is now. The clock follows a changed time zone at once; it used to ne
 through it. The page now steps back.
 
 **The mouse pointer** starts out hidden, shows while the mouse is used, and goes after two seconds.
+
+**An icon of its own** (`assets/icon/xmb-phoenix.svg`), a phoenix out of the wave's ribbons.
 
 **Starting up** is a stage of its own. It used to be a black picture over a menu that already
 took buttons. Now the menu loads under the black, the black waits for it, and nothing

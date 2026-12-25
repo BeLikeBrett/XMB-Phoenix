@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <!-- XMB Phoenix's own icon: a phoenix out of the ribbons of the background. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#1b2350"/><stop offset="0.55" stop-color="#4a2f78"/><stop offset="1" stop-color="#a8456a"/>
+    </linearGradient>
+    <radialGradient id="ember" cx="256" cy="400" r="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb46a" stop-opacity="0.75"/><stop offset="1" stop-color="#ff8a5a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="110" x2="0" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#fff1e2"/><stop offset="1" stop-color="#ffc48a"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="1" stop-color="#fff" stop-opacity="0.02"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="11"/></filter>
+    <clipPath id="plate"><rect x="16" y="16" width="480" height="480" rx="104"/></clipPath>
+    <g id="wing">
+      <path d="M256 330 C214 318 150 262 60 130 C96 268 164 338 256 356 Z" opacity="1"/>
+      <path d="M256 344 C206 340 134 306 66 226 C108 328 178 368 256 372 Z" opacity="0.78"/>
+      <path d="M256 358 C212 362 154 346 100 300 C140 366 196 388 256 388 Z" opacity="0.56"/>
+    </g>
+    <g id="bird" fill="url(#body)">
+      <use xlink:href="#wing"/><use xlink:href="#wing" transform="matrix(-1 0 0 1 512 0)"/>
+      <path d="M256 456 C238 420 226 380 230 330 C233 288 250 262 246 226 C243 200 226 190 226 164 C226 138 246 122 268 124 C284 126 294 136 312 146 C296 150 286 154 282 166 C276 186 290 214 288 262 C287 300 288 350 280 384 C275 410 266 434 256 456 Z"/>
+      <path d="M250 128 C240 108 222 98 200 98 C214 106 222 116 228 138 Z" opacity="0.85"/>
+    </g>
+  </defs>
+  <g clip-path="url(#plate)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <rect width="512" height="512" fill="url(#ember)"/>
+    <path d="M0 420 C130 340 250 470 512 350 L512 400 C270 500 140 400 0 462 Z" fill="#fff" opacity="0.14"/>
+    <path d="M0 452 C150 390 290 500 512 402 L512 424 C300 512 150 424 0 482 Z" fill="#fff" opacity="0.18"/>
+    <use xlink:href="#bird" filter="url(#glow)" opacity="0.75"/>
+    <use xlink:href="#bird"/>
+    <path d="M0 0 H512 V170 C360 236 150 236 0 170 Z" fill="url(#gloss)"/>
+  </g>
+  <rect x="18" y="18" width="476" height="476" rx="102" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4"/>
+</svg>

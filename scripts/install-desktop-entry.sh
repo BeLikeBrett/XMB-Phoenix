@@ -4,7 +4,7 @@
 #
 #   ~/.local/bin/xmb-phoenix                       -> symlink to scripts/xmb-phoenix
 #   ~/.local/share/applications/xmb-phoenix.desktop
-#   ~/.local/share/icons/hicolor/.../xmb-phoenix.png
+#   ~/.local/share/icons/hicolor/scalable/apps/xmb-phoenix.svg
 #
 # Re-runnable: every step overwrites its own previous output and nothing else.
 set -eu
@@ -12,7 +12,7 @@ set -eu
 ROOT_DIR=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"
-ICON_DIR="$HOME/.local/share/icons/hicolor/128x128/apps"
+ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
 
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR"
 
@@ -21,22 +21,10 @@ ln -sf "$ROOT_DIR/scripts/xmb-phoenix" "$BIN_DIR/xmb-phoenix"
 chmod +x "$ROOT_DIR/scripts/xmb-phoenix"
 echo "    $BIN_DIR/xmb-phoenix -> scripts/xmb-phoenix"
 
-# The icon. Prefer the shell's own settings toolbox from the build tree; it is
-# the closest thing the asset set has to a mark for the shell as a whole.
-#
-# Deliberately *copied* rather than symlinked into the icon theme: the build
-# tree's copy may be firmware-derived (assets/ps3 is gitignored for that
-# reason), and a copy under $HOME stays local where a symlink into a shared
-# theme directory invites it to travel.
-for candidate in \
-    "$ROOT_DIR/build/default/share/xmb-phoenix/icons/icon_category_settings.png" \
-    "$ROOT_DIR/build/dev/share/xmb-phoenix/icons/icon_category_settings.png"; do
-    if [ -f "$candidate" ]; then
-        cp -f "$candidate" "$ICON_DIR/xmb-phoenix.png"
-        echo "    $ICON_DIR/xmb-phoenix.png"
-        break
-    fi
-done
+# The icon, and away with the borrowed one that older versions put there.
+cp -f "$ROOT_DIR/assets/icon/xmb-phoenix.svg" "$ICON_DIR/xmb-phoenix.svg"
+rm -f "$HOME/.local/share/icons/hicolor/128x128/apps/xmb-phoenix.png"
+echo "    $ICON_DIR/xmb-phoenix.svg"
 
 cat > "$APP_DIR/xmb-phoenix.desktop" <<EOF
 [Desktop Entry]

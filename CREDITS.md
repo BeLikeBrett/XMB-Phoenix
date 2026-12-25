@@ -35,7 +35,8 @@ Hecksher, under the Open Font License (`assets/fonts/OFL.txt`).
 
 ## Services
 
-The Internet Connection Test measures against Cloudflare's public speed test and asks
+The Internet Connection Test measures against the public servers of
+[LibreSpeed](https://librespeed.org), or Cloudflare's speed test when none of those answers, and asks
 Cloudflare's and Google's STUN servers for the NAT type. Only when you start it.
 
 ## Sony

@@ -88,7 +88,6 @@ class Meter:
 
 class SpeedServer(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    down, up = Meter(DOWN), Meter(UP)
 
     def log_message(self, *_):
         pass
@@ -99,7 +98,18 @@ class SpeedServer(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        size = int(self.path.split("bytes=")[1])
+        if self.path == "/list":
+            body = json.dumps(self.listed).encode()
+            self.answer(len(body))
+            self.wfile.write(body)
+            return
+        what = self.path.partition("?")[2]
+        size = int(what[6:]) if what.startswith("bytes=") else 100 << 20 if what.startswith("ckSize=") else 0
+        if size and self.path.startswith("/busy"):          # answers a ping, and that is all
+            self.send_response(429)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.answer(size)
         try:
             while size > 0:
@@ -141,19 +151,28 @@ def stun(port):
     return lambda data, _: b"\x01\x01\x00\x0c" + data[4:20] + b"\x00\x20\x00\x08\x00\x01" + seen
 
 
-def pretend_internet():
-    http = ThreadingHTTPServer(("127.0.0.1", 0), SpeedServer)
+def speed_server(listed, other):
+    """One with a list of LibreSpeed servers, and the one to fall back on."""
+    kind = type("Server", (SpeedServer,), {"down": Meter(DOWN), "up": Meter(UP)})
+    http = ThreadingHTTPServer(("127.0.0.1", 0), kind)
     http.daemon_threads = True
+    here = f"http://127.0.0.1:{http.server_port}"
+    kind.listed = [{"name": "Pretend", "server": f"{here}{listed}", "dlURL": "garbage.php", "ulURL": "empty.php", "pingURL": "empty.php"},
+                   {"name": "Gone", "server": "http://127.0.0.1:9/", "dlURL": "a", "ulURL": "b", "pingURL": "c"}, {"name": 5}, "junk"]
     threading.Thread(target=http.serve_forever, daemon=True).start()
+    return {"PHOENIX_SPEED_LIST": f"{here}/list", "PHOENIX_SPEED_SERVER": here + other}
+
+
+def pretend_internet():
     first, same, other = udp_server(stun(5000)), udp_server(stun(5000)), udp_server(stun(6000))
     router = udp_server(lambda *_: b"HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n")
-    here = {"PHOENIX_SPEED_SERVER": f"http://127.0.0.1:{http.server_port}", "PHOENIX_UPNP_ADDRESS": router,
-            "PHOENIX_STUN_SERVERS": f"{first},{same}"}
-    return here, here | {"PHOENIX_SPEED_SERVER": "http://127.0.0.1:9", "PHOENIX_STUN_SERVERS": f"{first},{other}",
+    here = {"PHOENIX_UPNP_ADDRESS": router, "PHOENIX_STUN_SERVERS": f"{first},{same}"}
+    return here | speed_server("/good", "/busy"), here | speed_server("/busy/", ""), here | {
+        "PHOENIX_SPEED_LIST": "http://127.0.0.1:9", "PHOENIX_SPEED_SERVER": "http://127.0.0.1:9", "PHOENIX_STUN_SERVERS": f"{first},{other}",
                          "PHOENIX_UPNP_ADDRESS": "127.0.0.1:9"}
 
 
-INTERNET, NO_INTERNET = pretend_internet()
+INTERNET, REFUSING, NO_INTERNET = pretend_internet()
 
 
 def run(box, name, steps, internet=NO_INTERNET):
@@ -241,7 +260,8 @@ CASES = {
                           "nmcli --ask connection up uuid u-new", "typed qwq", "nmcli connection modify uuid u-new connection.autoconnect yes"]),
     "time format": ([*CLOCK, "ok", 1, "down", "down", "down", "ok", 0.5, "down", "ok"], ["format %m/%d/%Y %H:%M"]),
     "date format": ([*CLOCK, "ok", 1, "down", "down", "ok", 0.8], []),
-    "connection test": ([*NETWORK, "ok", 1, "down", "down", "down", "ok", 14.5], []),
+    "connection test": ([*NETWORK, "ok", 1, "down", "down", "down", "ok", 15.5], []),
+    "server refuses": ([*NETWORK, "ok", 1, "down", "down", "down", "ok", 15.5], []),
     "no internet": ([*NETWORK, "ok", 1, "down", "down", "down", "ok", 5], ["nmcli networking connectivity check"]),
     "bluetooth list": ([*ACCESSORY, "ok", 1, "ok", 1.5], [LOOK]),
     "bluetooth register": ([*ACCESSORY, "ok", 1, "ok", 1.5, "down", "ok", 0.5, "ok", 1.5],
@@ -254,7 +274,7 @@ CASES = {
 def tested(name, log):
     """What the connection test found, against what the pretend Internet is."""
     found = re.search(r"Connection test: Internet (\w+), \d+ ms, down ([\d.]+) Mbps, up ([\d.]+) Mbps, NAT type (\d), UPnP (\w+)", log)
-    if name not in ("connection test", "no internet"):
+    if name not in ("connection test", "server refuses", "no internet"):
         return True
     if not found:
         return False
@@ -271,7 +291,7 @@ def main():
         PICTURES.mkdir(parents=True, exist_ok=True)
     failed = 0
     with ThreadPoolExecutor(6) as pool:
-        for name, (code, changed, log) in zip(CASES, pool.map(lambda c: run(box, c[0], c[1][0], INTERNET if c[0] == "connection test" else NO_INTERNET), CASES.items())):
+        for name, (code, changed, log) in zip(CASES, pool.map(lambda c: run(box, c[0], c[1][0], {"connection test": INTERNET, "server refuses": REFUSING}.get(c[0], NO_INTERNET)), CASES.items())):
             good = tested(name, log) and code == 0 and changed == CASES[name][1]
             print(("ok    " if good else "FAIL  ") + name)
             if not good:
