@@ -84,12 +84,16 @@ class wayland_surface_provider final : public surface_provider {
         vk::SurfaceKHR create_surface(vk::Instance instance) const override;
         surface_geometry drawable_size() const override;
         void pump() override;
+        bool can_hide() const override { return true; }
+        void hide() override;
+        surface_geometry show() override;
 
         /* Opaque; defined in the implementation unit, where the Wayland
          * headers live. Public only so the protocol callbacks can name it. */
         struct impl;
 
     private:
+        surface_geometry map_surface();
         std::unique_ptr<impl> self;
 };
 

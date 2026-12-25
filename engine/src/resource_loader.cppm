@@ -63,6 +63,7 @@ struct LoadTask
     std::promise<void> promise;
 
     std::shared_ptr<std::atomic<loading_state>> state = {};
+    unsigned int max_extent = 0; // longest side allowed for an image, 0 for no limit
 
     std::string source_name() const;
 };
@@ -106,7 +107,10 @@ export class resource_loader
             }
         }
 
-        std::future<void> loadTexture(texture* texture, std::filesystem::path path) {
+        /* `max_extent` caps the longest side of the picture, keeping its shape.
+         * A list of photographs has no use for each one at full size, and every
+         * one of them would be held in video memory at once. */
+        std::future<void> loadTexture(texture* texture, std::filesystem::path path, unsigned int max_extent = 0) {
             std::future<void> f;
             {
                 std::scoped_lock<std::mutex> l(lock);
@@ -116,7 +120,7 @@ export class resource_loader
                     throw std::runtime_error("Texture is in invalid state");
                 }
 
-                tasks.push(LoadTask{.type = LoadType::Texture, .src = path, .dst = texture, .promise = std::promise<void>(), .state = texture->state});
+                tasks.push(LoadTask{.type = LoadType::Texture, .src = path, .dst = texture, .promise = std::promise<void>(), .state = texture->state, .max_extent = max_extent});
                 f = tasks.back().promise.get_future();
             }
             cv.notify_one();

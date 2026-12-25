@@ -135,6 +135,17 @@ struct surface_provider {
      * its display queue. */
     virtual void pump() {}
 
+    /*
+     * Taking the surface off the screen without ending the process, for an
+     * overlay that is resident but usually out of sight. `hide` destroys the
+     * platform surface, so the caller must have dropped the VkSurfaceKHR and its
+     * swapchain first; `show` makes a new one and create_surface has to be
+     * called again. A provider that cannot do this says so and is left alone.
+     */
+    virtual bool can_hide() const { return false; }
+    virtual void hide() {}
+    virtual surface_geometry show() { return drawable_size(); }
+
     /* Blits a CPU-side frame when there is no swapchain. Returns false if the
      * provider cannot present that way. */
     virtual bool present_software(const std::vector<char>&, std::uint32_t, std::uint32_t) {

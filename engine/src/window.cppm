@@ -15,6 +15,9 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
 #include <cstdlib>
 #include <cstdint>
 #include <chrono>
@@ -147,6 +150,14 @@ export struct window_config {
 
     vk::PresentModeKHR preferredPresentMode = vk::PresentModeKHR::eFifoRelaxed;
     int fpsLimit = -1;
+
+    /* Come up with nothing on screen and wait for set_visible(true). Needs a
+     * surface provider that can hide. */
+    bool start_hidden = false;
+    /* False leaves every gamepad to somebody else -- the overlay reads them
+     * through its own evdev router, and SDL reading them too would act on each
+     * press twice, including the ones meant for the game. */
+    bool sdl_gamepads = true;
     vk::SampleCountFlagBits sampleCount = vk::SampleCountFlagBits::e1;
     bool profileFrames = false;
     uint64_t profileFrameInterval = 120;
@@ -280,6 +291,28 @@ export class window
             return surface_source->set_fullscreen(mode);
         }
 
+        /* Asks the loop to put the surface up or take it down. Any thread; the
+         * loop does the work, and wakes at once if it was asleep. */
+        void set_visible(bool visible) {
+            {
+                std::scoped_lock lock(visible_mutex);
+                want_visible = visible;
+            }
+            visible_changed.notify_all();
+        }
+        bool is_visible() const { return surface_visible; }
+        /* Wakes a hidden loop so it runs poll_hook now rather than at its next
+         * tick. */
+        void wake() {
+            {
+                std::scoped_lock lock(visible_mutex);
+                woken = true;
+            }
+            visible_changed.notify_all();
+        }
+        /* Called on the main thread every time round the loop, hidden or not. */
+        std::function<void()> poll_hook;
+
         void set_surface_provider(std::unique_ptr<surface_provider> provider) {
             surface_source = std::move(provider);
         }
@@ -381,7 +414,7 @@ export class window
                 headless_audio = std::string_view{c} == "1";
             }
             if(!config.headless || headless_audio) {
-                if(!config.headless) {
+                if(!config.headless && !config.start_hidden) {
                     presentInitialFrame();
                 }
                 spdlog::debug("Initializing SDL input and audio subsystems");
@@ -426,6 +459,11 @@ export class window
                 }
             }
 
+            if(config.start_hidden) {
+                std::scoped_lock lock(visible_mutex);
+                want_visible = false;
+            }
+
             startTime = std::chrono::steady_clock::now();
             lastFrame = startTime;
             lastFPS = startTime;
@@ -441,6 +479,12 @@ export class window
                 auto afterAcquire = frameStart;
                 auto afterRender = frameStart;
                 auto afterPresent = frameStart;
+                if(poll_hook) {
+                    poll_hook();
+                }
+                if(surface_source && surface_source->can_hide() && !wait_while_hidden(currentFrame)) {
+                    return;
+                }
                 if(config.headless) {
                     if(config.headless_frames > 0 && totalFrameNumber >= config.headless_frames) {
                         spdlog::info("Finished rendering {} frames", totalFrameNumber);
@@ -655,6 +699,68 @@ export class window
             }
         }
 
+        /*
+         * Applies the last set_visible, and sits here for as long as the answer
+         * is "hidden". Hidden means no surface, no swapchain and no frames, so a
+         * resident overlay costs the game under it nothing. Returns false when
+         * the window should close.
+         */
+        bool wait_while_hidden(int& currentFrame) {
+            for(;;) {
+                bool want{};
+                {
+                    std::scoped_lock lock(visible_mutex);
+                    want = want_visible;
+                }
+                if(want != surface_visible) {
+                    if(want) { show_surface(); } else { hide_surface(); }
+                    currentFrame = 0;
+                }
+                if(surface_visible) {
+                    return true;
+                }
+
+                bool quit = false;
+                handle_sdl_events(quit);
+                if(quit) {
+                    return false;
+                }
+                {
+                    std::unique_lock lock(visible_mutex);
+                    visible_changed.wait_for(lock, std::chrono::milliseconds(250),
+                        [this]{ return want_visible || woken; });
+                    woken = false;
+                }
+                if(poll_hook) {
+                    poll_hook();
+                }
+            }
+        }
+        void hide_surface() {
+            std::scoped_lock lock(renderLock);
+            device->waitIdle();
+            swapchainImageViews.clear();
+            swapchainImageViewsRaw.clear();
+            swapchainImages.clear();
+            swapchain.reset();
+            surface.reset();
+            surface_source->hide();
+            surface_visible = false;
+            spdlog::debug("Surface hidden");
+        }
+        void show_surface() {
+            std::scoped_lock lock(renderLock);
+            auto geometry = surface_source->show();
+            window_width = geometry.width;
+            window_height = geometry.height;
+            auto raw = surface_source->create_surface(instance.get());
+            vk::detail::ObjectDestroy<vk::Instance, vk::DispatchLoaderDynamic> deleter(instance.get(), nullptr, instance.getDispatch());
+            surface = vk::UniqueSurfaceKHR(raw, deleter);
+            recreateSwapchain();
+            surface_visible = true;
+            spdlog::debug("Surface shown at {}x{}", geometry.width, geometry.height);
+        }
+
         void recreateSwapchain(bool recreate = true) {
             std::scoped_lock lock(renderLock);
             spdlog::debug("(Re)Creating swapchain");
@@ -825,6 +931,12 @@ export class window
         double currentFPS{};
         int refreshRate{};
         bool swapchainDirty = false;
+
+        std::mutex visible_mutex;
+        std::condition_variable visible_changed;
+        bool want_visible = true;
+        bool woken = false;
+        std::atomic<bool> surface_visible = true;
         bool audioInitialized = false;
         bool allocatorInitialized = false;
         std::recursive_mutex renderLock{};
@@ -959,6 +1071,9 @@ export class window
             }
         }
         void initInput() {
+            if(!config.sdl_gamepads) {
+                return;
+            }
             sdl::GameControllerEventState(sdl::enable);
 
             int numJoysticks = sdl::NumJoysticks();
@@ -1471,7 +1586,7 @@ export class window
                             );
                         break;
                     case sdl::EventType::SDL_CONTROLLERDEVICEADDED:
-                        if(sdl::IsGameController(event.cdevice.which)) {
+                        if(config.sdl_gamepads && sdl::IsGameController(event.cdevice.which)) {
                             auto controller = sdl::GameControllerOpen(event.cdevice.which);
                             if(controller) {
                                 sdl::JoystickID id = sdl::JoystickInstanceID(sdl::GameControllerGetJoystick(controller));
@@ -1485,6 +1600,9 @@ export class window
                         }
                         break;
                     case sdl::EventType::SDL_CONTROLLERDEVICEREMOVED:
+                        if(!config.sdl_gamepads) {
+                            break;
+                        }
                         if(controller_handler)
                             controller_handler->remove_controller(controllers[event.cdevice.which].get());
                         if(controllers.contains(event.cdevice.which)) {
@@ -1508,6 +1626,9 @@ export class window
          * scripted navigation drifted. Check the stream buffer too.
          */
         static bool headless_line_ready() {
+            /* While std::cin is tied to C's stdin it keeps no buffer of its own:
+             * the waiting line sits in stdin's, and in_avail() below says 0. */
+            [[maybe_unused]] static const bool untied = std::ios::sync_with_stdio(false);
             return std::cin.rdbuf()->in_avail() > 0 || input_available(STDIN_FILENO);
         }
 

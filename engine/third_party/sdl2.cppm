@@ -31,6 +31,7 @@ export namespace sdl {
     ALIAS_FUNCTION(ClearError, SDL_ClearError);
     ALIAS_FUNCTION(ConvertSurfaceFormat, SDL_ConvertSurfaceFormat);
     ALIAS_FUNCTION(CreateRGBSurface, SDL_CreateRGBSurface);
+    ALIAS_FUNCTION(CreateRGBSurfaceWithFormat, SDL_CreateRGBSurfaceWithFormat);
     ALIAS_FUNCTION(CreateRGBSurfaceWithFormatFrom, SDL_CreateRGBSurfaceWithFormatFrom);
     ALIAS_FUNCTION(CreateWindow, SDL_CreateWindow);
     ALIAS_FUNCTION(GameControllerClose, SDL_GameControllerClose);

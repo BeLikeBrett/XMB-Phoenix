@@ -25,6 +25,8 @@ module;
 #include <vulkan/vulkan_hpp_macros.hpp>
 
 #include <SDL2/SDL_events.h>
+#include <SDL2/SDL_keyboard.h>
+#include <unistd.h>
 
 module dreamrender;
 
@@ -54,6 +56,34 @@ std::uint32_t clamp_version(std::uint32_t offered, std::uint32_t wanted) {
 void request_quit() {
     SDL_Event event{};
     event.type = SDL_QUIT;
+    SDL_PushEvent(&event);
+}
+
+/* A key for the shell, by the same route a window's keys take. Only the keys the
+ * XMB answers to are passed on, by their evdev code, which needs no keymap: none
+ * of them moves with the layout. */
+void push_key(std::uint32_t code, bool down) {
+    SDL_Keycode sym = SDLK_UNKNOWN;
+    switch(code) {
+        case 1:   sym = SDLK_ESCAPE; break;
+        case 14:  sym = SDLK_BACKSPACE; break;
+        case 15:  sym = SDLK_TAB; break;
+        case 28:
+        case 96:  sym = SDLK_RETURN; break;
+        case 57:  sym = SDLK_SPACE; break;
+        case 103: sym = SDLK_UP; break;
+        case 104: sym = SDLK_PAGEUP; break;
+        case 105: sym = SDLK_LEFT; break;
+        case 106: sym = SDLK_RIGHT; break;
+        case 108: sym = SDLK_DOWN; break;
+        case 109: sym = SDLK_PAGEDOWN; break;
+        default: return;
+    }
+    SDL_Event event{};
+    event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.sym = sym;
+    event.key.keysym.scancode = SDL_GetScancodeFromKey(sym);
     SDL_PushEvent(&event);
 }
 
@@ -96,6 +126,12 @@ struct wayland_surface_provider::impl {
     zwlr_layer_shell_v1* layer_shell = nullptr;
     wl_surface* surface = nullptr;
     zwlr_layer_surface_v1* layer_surface = nullptr;
+    wl_seat* seat = nullptr;
+    std::uint32_t seat_version = 1;
+    wl_keyboard* keyboard = nullptr;
+    /* Held keys, released by hand when the surface goes: the compositor sends a
+     * leave, not a release, and a key left down would auto-repeat for ever. */
+    std::vector<std::uint32_t> held_keys;
     std::vector<output_info> outputs;
 
     std::uint32_t compositor_version = 0;
@@ -238,6 +274,59 @@ constexpr zwlr_layer_surface_v1_listener layer_surface_listener{
     .closed = layer_surface_closed,
 };
 
+void keyboard_keymap(void*, wl_keyboard*, uint32_t, int32_t fd, uint32_t) {
+    ::close(fd);
+}
+void keyboard_enter(void*, wl_keyboard*, uint32_t, wl_surface*, wl_array*) {}
+void release_held_keys(impl_t* self) {
+    for(auto code : self->held_keys) {
+        push_key(code, false);
+    }
+    self->held_keys.clear();
+}
+void keyboard_leave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
+    release_held_keys(static_cast<impl_t*>(data));
+}
+void keyboard_key(void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uint32_t state) {
+    auto* self = static_cast<impl_t*>(data);
+    const bool down = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+    std::erase(self->held_keys, key);
+    if(down) {
+        self->held_keys.push_back(key);
+    }
+    push_key(key, down);
+}
+void keyboard_modifiers(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+void keyboard_repeat(void*, wl_keyboard*, int32_t, int32_t) {}
+
+constexpr wl_keyboard_listener keyboard_listener{
+    .keymap = keyboard_keymap,
+    .enter = keyboard_enter,
+    .leave = keyboard_leave,
+    .key = keyboard_key,
+    .modifiers = keyboard_modifiers,
+    .repeat_info = keyboard_repeat,
+};
+
+void seat_capabilities(void* data, wl_seat* seat, uint32_t caps) {
+    auto* self = static_cast<impl_t*>(data);
+    const bool has = caps & WL_SEAT_CAPABILITY_KEYBOARD;
+    if(has && !self->keyboard) {
+        self->keyboard = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(self->keyboard, &keyboard_listener, self);
+    } else if(!has && self->keyboard) {
+        release_held_keys(self);
+        wl_keyboard_destroy(self->keyboard);
+        self->keyboard = nullptr;
+    }
+}
+void seat_name(void*, wl_seat*, const char*) {}
+
+constexpr wl_seat_listener seat_listener{
+    .capabilities = seat_capabilities,
+    .name = seat_name,
+};
+
 void registry_global(void* data, wl_registry* registry, uint32_t name,
     const char* interface, uint32_t version)
 {
@@ -252,6 +341,12 @@ void registry_global(void* data, wl_registry* registry, uint32_t name,
         self->layer_shell_version = clamp_version(version, layer_shell_max_version);
         self->layer_shell = static_cast<zwlr_layer_shell_v1*>(wl_registry_bind(
             registry, name, &zwlr_layer_shell_v1_interface, self->layer_shell_version));
+    } else if(iface == wl_seat_interface.name && !self->seat
+        && self->cfg.keyboard != layer_shell_keyboard::none) {
+        self->seat_version = clamp_version(version, 5);
+        self->seat = static_cast<wl_seat*>(wl_registry_bind(
+            registry, name, &wl_seat_interface, self->seat_version));
+        wl_seat_add_listener(self->seat, &seat_listener, self);
     } else if(iface == wl_output_interface.name) {
         std::uint32_t bound = clamp_version(version, wl_output_name_version);
         auto* output = static_cast<wl_output*>(wl_registry_bind(
@@ -322,6 +417,12 @@ wayland_surface_provider::~wayland_surface_provider() {
     if(self->surface) {
         wl_surface_destroy(self->surface);
     }
+    if(self->keyboard) {
+        wl_keyboard_destroy(self->keyboard);
+    }
+    if(self->seat) {
+        wl_seat_destroy(self->seat);
+    }
     for(auto& out : self->outputs) {
         impl::drop_output(out);
     }
@@ -373,6 +474,32 @@ surface_geometry wayland_surface_provider::create(const surface_config& config) 
         throw std::runtime_error("Compositor does not implement zwlr_layer_shell_v1");
     }
 
+    return map_surface();
+}
+
+void wayland_surface_provider::hide() {
+    release_held_keys(self.get());
+    if(self->layer_surface) {
+        zwlr_layer_surface_v1_destroy(self->layer_surface);
+        self->layer_surface = nullptr;
+    }
+    if(self->surface) {
+        wl_surface_destroy(self->surface);
+        self->surface = nullptr;
+    }
+    self->configured = false;
+    self->closed = false;
+    wl_display_flush(self->display);
+}
+
+surface_geometry wayland_surface_provider::show() {
+    return self->surface ? drawable_size() : map_surface();
+}
+
+/* A fresh surface each time it is shown, so with no output named it opens on
+ * whichever monitor is focused now rather than the one focused at startup. */
+surface_geometry wayland_surface_provider::map_surface() {
+    self->buffer_scale = 1;
     self->surface = wl_compositor_create_surface(self->compositor);
     if(!self->surface) {
         throw std::runtime_error("wl_compositor_create_surface failed");
@@ -508,7 +635,7 @@ void wayland_surface_provider::pump() {
 
     if(prepared) {
         pollfd fd{wl_display_get_fd(self->display), POLLIN, 0};
-        if(poll(&fd, 1, 0) > 0 && (fd.revents & POLLIN)) {
+        if(::poll(&fd, 1, 0) > 0 && (fd.revents & POLLIN)) {
             wl_display_read_events(self->display);
         } else {
             wl_display_cancel_read(self->display);

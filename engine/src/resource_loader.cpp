@@ -9,6 +9,9 @@ module;
 #include <array>
 #include <atomic>
 #include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -36,7 +39,43 @@ import vma;
 
 namespace dreamrender {
 
-    constexpr unsigned int safe_size = 256;
+    /* Shrinks an RGBA32 surface by averaging every source pixel that falls under
+     * each destination pixel. SDL_BlitScaled picks one of them instead, which
+     * turns fine detail into shimmer. Returns null if the surface cannot be made. */
+    static sdl::unique_surface shrink(sdl::Surface* src, int width, int height) {
+        sdl::unique_surface dst{sdl::CreateRGBSurfaceWithFormat(0, width, height, 32, src->format->format)};
+        if(!dst) {
+            return dst;
+        }
+        const auto* in = static_cast<const uint8_t*>(src->pixels);
+        auto* out = static_cast<uint8_t*>(dst->pixels);
+        for(int y = 0; y < height; y++) {
+            const int y0 = static_cast<int>(static_cast<int64_t>(y) * src->h / height);
+            const int y1 = std::max(y0 + 1, static_cast<int>(static_cast<int64_t>(y + 1) * src->h / height));
+            for(int x = 0; x < width; x++) {
+                const int x0 = static_cast<int>(static_cast<int64_t>(x) * src->w / width);
+                const int x1 = std::max(x0 + 1, static_cast<int>(static_cast<int64_t>(x + 1) * src->w / width));
+                uint64_t colour[3] = {0, 0, 0};
+                uint64_t alpha = 0;
+                for(int sy = y0; sy < y1; sy++) {
+                    const uint8_t* p = in + static_cast<std::ptrdiff_t>(sy) * src->pitch + static_cast<std::ptrdiff_t>(x0) * 4;
+                    for(int sx = x0; sx < x1; sx++, p += 4) {
+                        // Weighted by alpha, or invisible pixels bleed into the edges.
+                        colour[0] += static_cast<uint64_t>(p[0]) * p[3];
+                        colour[1] += static_cast<uint64_t>(p[1]) * p[3];
+                        colour[2] += static_cast<uint64_t>(p[2]) * p[3];
+                        alpha += p[3];
+                    }
+                }
+                uint8_t* q = out + static_cast<std::ptrdiff_t>(y) * dst->pitch + static_cast<std::ptrdiff_t>(x) * 4;
+                for(int c = 0; c < 3; c++) {
+                    q[c] = alpha ? static_cast<uint8_t>(colour[c] / alpha) : 0;
+                }
+                q[3] = static_cast<uint8_t>(alpha / (static_cast<uint64_t>(x1 - x0) * static_cast<uint64_t>(y1 - y0)));
+            }
+        }
+        return dst;
+    }
 
     static void upload_to_allocation(vma::Allocator allocator, vma::Allocation allocation, const void* src, vk::DeviceSize size) {
         if(size == 0) {
@@ -142,21 +181,25 @@ namespace dreamrender {
 
                 if(!fallbackUploaded)
                 {
-                    std::size_t size = surface->w * surface->h * surface->format->BytesPerPixel;
-                    if(size > stagingSize)
+                    const double pixels = static_cast<double>(surface->w) * surface->h;
+                    double scale = std::min(1.0, std::sqrt(static_cast<double>(stagingSize) / 4.0 / pixels));
+                    if(task.max_extent > 0) {
+                        scale = std::min(scale, static_cast<double>(task.max_extent) / std::max(surface->w, surface->h));
+                    }
+                    if(scale < 1.0)
                     {
-                        spdlog::warn("[Resource Loader {}] Image {} is too large ({} bytes), scaling it to {}x{}", index, name, size,
-                            safe_size, safe_size);
-                        sdl::unique_surface newSurface = sdl::unique_surface{sdl::CreateRGBSurface(0, safe_size, safe_size, 32, 0, 0, 0, 0)};
-                        if(!newSurface || sdl::BlitScaled(surface.get(), nullptr, newSurface.get(), nullptr) != 0) {
+                        const int w = std::max(1, static_cast<int>(surface->w * scale));
+                        const int h = std::max(1, static_cast<int>(surface->h * scale));
+                        spdlog::debug("[Resource Loader {}] Shrinking {} from {}x{} to {}x{}", index, name,
+                            surface->w, surface->h, w, h);
+                        sdl::unique_surface newSurface = shrink(surface.get(), w, h);
+                        if(!newSurface) {
                             spdlog::error("[Resource Loader {}] Failed to scale image {}; using transparent fallback", index, name);
                             if(!upload_transparent_fallback())
                                 return false;
                             fallbackUploaded = true;
                         } else {
                             surface = std::move(newSurface);
-                            size = surface->w * surface->h * surface->format->BytesPerPixel;
-                            assert(size <= stagingSize);
                         }
                     }
 
