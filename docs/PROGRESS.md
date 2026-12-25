@@ -1,8 +1,32 @@
 # PROGRESS
 
 Append-only log. Newest entry at the top. One entry per milestone and per
-session that changed code. `PLAN.md` says what we intend; this says what
+session that changed code. `ROADMAP.md` says what we intend; this says what
 happened.
+
+---
+
+## 2026-12-24, night — XMB Phoenix
+
+The project has its own name and is one repository: the engine moved into `engine/`,
+with its history. `CREDITS.md` says where everything came from.
+
+**Gone:** Windows and macOS code, discs, the AppImage updater, vcpkg, the old
+background and particle renderers, the debug layer, the libretro stub. The build file
+is new and short. Environment variables start with `PHOENIX_`; settings live in
+`~/.config/xmb-phoenix`.
+
+**Moved:** tests to `tests/` (`tests/run-all.sh` runs the nine that need no desktop,
+in about 75 seconds), research notes to `docs/research/`, the default columns to
+`assets/layout.json`. The console's icons and sounds are now part of the repository.
+
+**New:** `friend-colours.json` pins a Friend's colour outside the code.
+`scripts/take-screenshots.py` takes the README's pictures with stand-in friends.
+
+All nine tests pass after the change. Not tried on the real desktop.
+
+**Seen in the pictures, still open:** with △ open over a game, a long title runs under
+the menu's text, and the menu is hard to read over bright artwork (Half-Life 2).
 
 ---
 

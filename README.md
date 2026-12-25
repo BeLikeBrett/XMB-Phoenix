@@ -1,246 +1,129 @@
-# OpenXMB
+<div align="center">
 
-<p align="left">
-  An open-source, cross-platform reimagining of Sony's XrossMediaBar, built with modern C++23, Vulkan, and SDL2 for high performance and portable efficiency.
-</p>
-<a href="https://syndromatic.com"><img src="interfaceFX/GraphicsServer/SyndromaticOrb.png" alt="Syndromatic Logo" width="100"/></a>
+# XMB Phoenix
 
-## About The Project
+**The PS3's menu, reborn as a console shell for Linux.**
 
-This project is a modern interpretation of the iconic XrossMediaBar (XMB) interface, famously used on the PlayStation 3 and other Sony devices. It is not a direct port, but a new implementation that leverages modern graphics APIs and C++ features to create a flexible and performant user interface for desktops and embedded systems.
+Games, music, films, photos, friends and the web, all from the sofa with a controller.
 
-The rendering backend is powered by [**AuroreEngine**](https://github.com/phenom64/AuroreEngine), a custom rendering library based on `dreamrender`. The entire application is built using C++23 modules for a clean and modern architecture.
+![The Game column](docs/images/game.jpg)
 
-## Screenshots
+</div>
 
-<p align="center">
-  <img src="interfaceFX/GraphicsServer/Screenshot 2025-09-02 203702.png" alt="OpenXMB main menu and settings" width="300"/>
-  <img src="interfaceFX/GraphicsServer/Screenshot 2025-08-30 201458.png" alt="Dynamic XMB colour schemes" width="300"/>
-</p>
+## The idea
 
-<p align="center">
-  <em>Left: OpenXMB main menu & settings (pre-alpha) · Right: Dynamic XMB colour schemes adapting to time/month</em>
-</p>
+The XMB was the best menu a console ever had: quick, quiet and beautiful. This
+brings it back as something you can live in. Think of what SteamOS did for the PC
+under your TV, but with the PS3's look and feel: land in the XMB, start a game
+through black, press the PS button and have the menu come up over it.
 
-## Features
+It isn't a skin. Positions, colours, sounds and movement are measured from the
+console itself, and the notes behind every number are in [`docs`](docs).
 
-*   **Modern Tech Stack:** Built with C++23 modules, CMake, Vulkan for rendering (with MoltenVK on macOS), and SDL2 for windowing and input.
-*   **Cross-Platform:** Designed to run on SynOS (and other Ubuntu-based distros), macOS, and Windows.
-*   **Dynamic XMB Interface:** A fully navigable, PS3-style cross-media bar with smooth animations and a dynamic wave background.
-*   **Extensible Menus:** Includes menus for Settings, Photos, Music, Videos, Games, and Applications. The application menu automatically scans for `.desktop` files.
-*   **Built-in Media Viewers:**
-    *   Image viewer for common formats.
-    *   Text viewer.
-    *   Film and music player built on libmpv.
-*   **Highly Configurable:** Runtime behavior, colors, fonts, and more can be configured via a simple `config.json` file.
-*   **Optional Modules:** The build system allows enabling or disabling major features like the video player, a planned CEF-based web browser, and libretro core support.
+> **Early days.** So far it has run on one PC. The menu over a game is tested in a
+> sandbox but not yet proven with a real game. The [roadmap](docs/ROADMAP.md) says
+> what works and what comes next.
 
-## Getting Started
+## What it does
 
-### Prerequisites
+<table>
+<tr>
+<td width="50%"><img src="docs/images/elden-ring.jpg" alt="A game with its backdrop"><br>
+<b>Every game in one column.</b> Steam, Lutris and Heroic, each with its own artwork and backdrop. Sort them, or group them into albums.</td>
+<td width="50%"><img src="docs/images/friends.jpg" alt="The Friends column"><br>
+<b>Friends.</b> Who is online and what they are playing, with profiles, messages and pop-ups. Can be connected to Discord (<a href="#discord">read this first</a>).</td>
+</tr>
+<tr>
+<td><img src="docs/images/settings.jpg" alt="Settings"><br>
+<b>Moves like the real one.</b> Slides and fades follow curves measured frame by frame from a PS3.</td>
+<td><img src="docs/images/keyboard.jpg" alt="The on-screen keyboard"><br>
+<b>The keyboard you remember.</b> Word prediction, accents, copy and paste. A real keyboard works too.</td>
+</tr>
+<tr>
+<td><img src="docs/images/browser.jpg" alt="The web browser"><br>
+<b>A browser that actually works.</b> Chromium underneath, the console's bar, menu and pointer on top.</td>
+<td><img src="docs/images/profile.jpg" alt="A friend's profile"><br>
+<b>The small things.</b> Profile cards, the message paper, the start-up sound, controller rumble.</td>
+</tr>
+</table>
 
-Before you begin, ensure you have the following tools and libraries installed (versions are minimums unless stated):
+Also in there: a photo viewer with zoom, slideshow and wallpaper; a music and film
+player; and an overlay that takes the controller while it is open and hands it
+back to the game when you close it.
 
-- Git
-- CMake 3.28+
-- Ninja build system
-- C++23-capable compiler:
-  - Linux: Clang 17+ (Clang 19 recommended) or GCC 13+
-  - macOS: Homebrew LLVM/Clang with `clang-scan-deps` + Vulkan loader/MoltenVK packages
-  - Windows: LLVM/Clang with `clang-scan-deps` (MSVC support is blocked by the current `#embed` shader/resource path)
-- Vulkan 1.2 capable GPU + drivers (MoltenVK on macOS)
-- Libraries (names as found on Ubuntu 24.04-like distros):
-  - Vulkan headers and loader: `libvulkan-dev`, `vulkan-utility-libraries-dev`
-  - SDL2 core + image + mixer: `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-mixer-dev`
-  - FFmpeg (if `ENABLE_VIDEO_PLAYER=ON`): `libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev`
-  - libmpv (if `ENABLE_VIDEO_PLAYER=ON`): `libmpv-dev`
-  - Freetype: `libfreetype-dev`
-  - glm: `libglm-dev`
-  - fmt: `libfmt-dev`
-  - gettext (i18n): `gettext`
-- Optional (used by dependencies): `harfbuzz`, `glslang-tools`, `spirv-tools`, `pkg-config`
+## Install
 
-### Build Instructions
+You need Linux, a graphics card with Vulkan, and clang 22 with CMake and Ninja to
+build it. On Arch and CachyOS:
 
-The default preset builds a Release configuration with optional alpha modules disabled:
+```sh
+sudo pacman -S --needed git cmake ninja clang22 pkgconf glslang vulkan-headers \
+  vulkan-icd-loader wayland sdl2-compat sdl2_image sdl2_mixer freetype2 harfbuzz glm \
+  fmt ffmpeg mpv gettext
 
-```bash
-cmake --preset default
-cmake --build --preset default
-```
-
-For editor/debug work, use `cmake --preset dev && cmake --build --preset dev`.
-
-#### macOS
-
-1.  **Install Dependencies (via Homebrew):**
-    ```bash
-    brew install cmake ninja pkg-config llvm ffmpeg sdl2 sdl2_image sdl2_mixer gettext fmt freetype glm
-    # Install Vulkan loader, shader tools, and MoltenVK
-    brew install vulkan-loader glslang molten-vk
-    ```
-
-2.  **Build OpenXMB:**
-    ```bash
-    # Clone the repository
-    git clone https://github.com/phenom64/OpenXMB.git
-    cd OpenXMB
-
-    # Configure and build the project
-    LLVM_PREFIX=$(brew --prefix llvm)
-    CC="$LLVM_PREFIX/bin/clang" CXX="$LLVM_PREFIX/bin/clang++" cmake --preset default
-    cmake --build --preset default
-
-    # (Optional) Install the application
-    # This will place the binary and assets in the specified directory.
-    cmake --install build/default --prefix "/Applications/OpenXMB"
-    ```
-    The launcher script will automatically try to locate the `MoltenVK_icd.json` file required for Vulkan to work on macOS.
-
-#### SynOS / Ubuntu-based Distributions
-
-1.  **Install Dependencies (via APT):**
-    ```bash
-    sudo apt update
-    sudo apt install build-essential git cmake ninja-build pkg-config \
-        clang-18 clang-tools-18 libvulkan-dev vulkan-utility-libraries-dev glslang-tools spirv-tools \
-        libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev \
-        libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
-        libglm-dev libfreetype-dev gettext libfmt-dev
-    ```
-
-2.  **Build OpenXMB:**
-    ```bash
-    # Clone the repository
-    git clone https://github.com/phenom64/OpenXMB.git
-    cd OpenXMB
-
-    # Configure and build the project
-    CC=clang-18 CXX=clang++-18 cmake --preset default
-    cmake --build --preset default
-
-    # (Optional) Install the application system-wide
-    sudo cmake --install build/default
-    ```
-
-#### Windows
-
-1.  **Install Dependencies:**
-    *   **LLVM/Clang:** Install LLVM and ensure `clang++` and `clang-scan-deps` are in your PATH. The current Windows build uses Clang/Ninja because the shader/resource embedding path is not MSVC-compatible yet.
-    *   **Visual Studio 2022 Build Tools:** Install the "Desktop development with C++" workload for the Windows SDK, linker/runtime pieces, and platform libraries.
-    *   **Git, CMake 3.28+, Ninja:** Install these tools and ensure they are in your PATH.
-    *   **Vulkan SDK:** Download and install from the [LunarG website](https://vulkan.lunarg.com/).
-    *   **vcpkg:** Set `VCPKG_ROOT` to your vcpkg checkout. The manifest and presets require SDL2's Vulkan feature; if installing dependencies explicitly, use:
-      ```powershell
-      # Clone and set up vcpkg
-      git clone https://github.com/microsoft/vcpkg.git
-      cd vcpkg
-      ./bootstrap-vcpkg.bat
-      ./vcpkg integrate install
-
-      # Install dependencies
-      ./vcpkg install "sdl2[vulkan]" sdl2-image sdl2-mixer ffmpeg freetype glm fmt gettext harfbuzz pkgconf --triplet x64-windows
-      ```
-
-2.  **Build OpenXMB:**
-    ```powershell
-    # Clone the repository
-    git clone https://github.com/phenom64/OpenXMB.git
-    cd OpenXMB
-
-    # Point the preset at vcpkg
-    $env:VCPKG_ROOT = "<path-to-vcpkg>"
-    cmake --preset windows-vcpkg
-
-    # Build the project
-    cmake --build --preset windows-vcpkg
-
-    # (Optional) Install the application
-    cmake --install build/windows-vcpkg --prefix "C:/OpenXMB"
-    ```
-    When developing OpenXMB and AuroreEngine together, use `windows-local-aurore` or pass `-DDREAMRENDER_LOCAL=<path-to-AuroreEngine>` so OpenXMB builds against your local engine checkout.
-
-### Build Options
-
-You can customize the build using the following CMake options:
-*   `-DENABLE_VIDEO_PLAYER=ON/OFF`: Enable the FFmpeg-based video player (Default: ON)
-*   `-DENABLE_BROWSER=ON/OFF`: Enable the CEF-based browser module [ALPHA] (Default: OFF)
-*   `-DENABLE_DISC_MEDIA=ON/OFF`: Enable DVD/Blu-ray support [ALPHA] (Default: OFF)
-*   `-DENABLE_LIBRETRO=ON/OFF`: Enable the libretro core host for emulation [ALPHA] (Default: OFF)
-*   `-DINTERFACE_FX_DEBUG=ON/OFF`: Enable interface/UI graphics+text debug overlays (Default: OFF)
-*   `-DOPENXMB_APPLE_PREFIXES=/path/a;/path/b`: Add macOS package-manager prefixes if dependencies are not in the usual Homebrew locations.
-
-Example: `cmake -B build -DENABLE_BROWSER=ON`
-
-Recommended one-liner after selecting the compiler for Linux/macOS:
-
-```bash
+git clone https://github.com/BeLikeBrett/XMB-Phoenix.git
+cd XMB-Phoenix
 cmake --preset default && cmake --build --preset default
+scripts/install-desktop-entry.sh
 ```
 
-For CI or packaging checks, run the headless staged-install smoke script:
+Then start **XMB Phoenix** from your app menu, or run `xmb-phoenix --fullscreen`.
 
-```bash
-scripts/headless-smoke.sh
+The first build downloads a few libraries, including Chromium's (large). Add
+`-DENABLE_BROWSER=OFF` to the first `cmake` to leave the browser out.
+
+### The menu over your games
+
+```sh
+scripts/install-overlay-service.sh --enable
 ```
 
-It configures, builds, installs into `build/ci/stage`, and verifies the launcher, binary, default config, font, representative icons, and OK sound were staged.
-On Windows, use the `windows-vcpkg` preset and verify both a windowed launch and an app-local install layout.
+It waits out of sight until you press the PS button. Your desktop has to support
+`wlr-layer-shell`: niri, Sway, Hyprland and KDE Plasma do, GNOME does not.
 
-## Configuration
+## Controls
 
-OpenXMB is configured using the `config.json` file. At runtime it checks `OPENXMB_CONFIG` first, then `config.json` beside the executable, and finally a per-user config location such as `%LOCALAPPDATA%/OpenXMB/config.json` on Windows. You can edit this file to change settings like:
+| Controller | Keyboard | |
+| --- | --- | --- |
+| D-pad, left stick | Arrows | Move |
+| ✕ | Enter | Open |
+| ◯ | Esc | Back |
+| △ | Tab | Options |
+| □ | Caps Lock | Sort and group |
+| L1, R1 | Q, E | Previous, next |
+| PS button | | Menu over the game |
 
-*   Background colors and type (`wave`, `color`, `image`)
-*   Fonts and date/time display
-*   Controller settings
-*   Render quality (VSync, MSAA, FPS limit)
+## Make it yours
 
-The Unix launcher sets `XMB_ASSET_DIR` and `XMB_LOCALE_DIR` when they are not already provided. Windows build-tree and install runs use an app-local layout beside `XMS.bin.exe`, with `shell` for assets and `locales` for gettext catalogs.
+Settings live in `~/.config/xmb-phoenix/config.json`
+([example](docs/config.example.json)), and most of them are in the Settings column
+too. To change the columns, copy [`assets/layout.json`](assets/layout.json) to
+`~/.config/xmb-phoenix/layout.json` and edit it.
 
-## Roadmap
+### Discord
 
-*   **✅ M1: Scaffold:** App compiles & runs; static XMB; JSON config.
-*   **✅ M2: Menus, Fonts, Icons:** Fully navigable XMB with text & icons; async file menu scanning; local placeholder assets packaged for build/install runs.
-*   **🚧 M3: Audio & Music:** UI sound effects are wired; background music playback and visualizer remain planned.
-*   **🚧 M4: Video Player:** File playback with GPU-accelerated YUV decoding; subtitle support next.
-*   ** M5: Libretro Overlay:** Emulation support via a libretro core host.
-*   ** M6: Web Browser:** Integration of a CEF-based browser.
-*   ** M7: Disc Media:** Support for DVD/Blu-ray playback.
-*   **🚧 M8: Performance/Release Pass:** Release/IPO defaults, presets, staged install smoke, CI matrix, steady-clock timing, async I/O; engine-side loader/pipeline tweaks and further descriptor/pool tuning planned.
+The Friends column can show your real Discord friends through an optional helper.
+**It signs in as you, which is against Discord's rules and could get your account
+banned.** It is off unless you set it up yourself. If you do, use an account you
+can afford to lose: [`docs/DISCORD-CLIENT.md`](docs/DISCORD-CLIENT.md).
 
-### Notes on AuroreEngine
+## Credit where it's due
 
-OpenXMB uses AuroreEngine as the rendering backend. By default, the build fetches it automatically. For development or local changes, use the `windows-local-aurore` preset on Windows or point CMake to a local checkout with `-DDREAMRENDER_LOCAL=/path/to/AuroreEngine`.
+XMB Phoenix began as a copy of
+**[OpenXMB](https://github.com/phenom64/OpenXMB)** by phenom64 and Syndromatic Ltd,
+which grew from **[XMBShell](https://github.com/JnCrMx/xmbshell)** by JCM. The
+renderer, Aurore, comes from JCM's
+[dreamrender](https://github.com/JnCrMx/dreamrender) by the same road. None of this
+would exist without them. OpenXMB is very much alive and also runs on Windows and
+macOS, so have a look at it.
 
-## License
+The full list is in **[CREDITS.md](CREDITS.md)**.
 
-OpenXMB is distributed under the **GNU General Public License v3.0 (GPLv3)**.  
-See the [LICENSE](LICENSE) file for the full text.
+## Legal
 
-A significant portion of the OpenXMB base is derived from **XMBShell**, and this is reflected in code taken from that project.  
-Many thanks to its author, **JCM**.
+The shell is under the [GPL v3](LICENSE), the engine under the
+[MPL 2.0](engine/LICENSE).
 
-All other original code is © 2025-2026 Syndromatic Ltd and contributors, and licensed under version 3 of the GNU General Public License.
-AuroreEngine components adapted from **dreamrender** remain under the MPL 2.0 license.
-
----
-
-## Acknowledgements
-
-OpenXMB incorporates work from several outstanding open-source projects:
-
-* **[XMBShell](https://github.com/JnCrMx/xmbshell)** – significant portions of OpenXMB are derived from XMBShell, originally created by JCM.  
-* **[RetroArch](https://github.com/libretro/RetroArch)** – portions of the codebase are reused for media and emulation functionality.  
-* **[dreamrender](https://github.com/JnCrMx/dreamrender)** – AuroreEngine, the rendering backend, is based on dreamrender.  
-
-And of course, thanks to the wider ecosystem, including:  
-* SDL2  
-* Vulkan  
-* FFmpeg  
-* Freetype  
-* glm  
-* spdlog  
-* i18n-cpp  
-* nlohmann/json  
-* argparse  
+This is a fan project. It is not affiliated with or endorsed by Sony. The PS3's
+icons, sounds and font belong to Sony Interactive Entertainment and are not
+covered by these licences. Game artwork in the pictures belongs to its publishers.
