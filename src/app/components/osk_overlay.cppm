@@ -86,6 +86,10 @@ class osk_overlay : public component, public action_receiver, public event_recei
             std::function<void(const std::string&)> live = {});
         ~osk_overlay() override = default;
 
+        /* For a password: stars in the field, and it is neither suggested from
+         * nor copied. */
+        void hide_text() { secret = true; }
+
         void render(dreamrender::gui_renderer& renderer, class shell* xmb) override;
         result on_action(action action) override;
         /* The right stick drags the whole keyboard around; see `pan_x`/`pan_y`. */
@@ -270,6 +274,13 @@ class osk_overlay : public component, public action_receiver, public event_recei
 
         std::string title;
         std::string text;
+        bool secret = false;
+        std::string stars;
+        const std::string& visible_text() {
+            if(!secret) { return text; }
+            stars.assign(text.size(), '*');
+            return stars;
+        }
         std::function<void(std::string)> accept;
         std::function<void()> cancel;
         std::size_t max_length;

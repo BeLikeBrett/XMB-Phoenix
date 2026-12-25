@@ -585,6 +585,9 @@ void config::load_from_json() {
             if (render.contains("show-mem")) {
                 setShowMemory(render["show-mem"].get<bool>());
             }
+            if (render.contains("background-detail")) {
+                setBackgroundFine(render["background-detail"].get<std::string>() != "normal");
+            }
             if (render.contains("icon-glass-refraction")) {
                 setIconGlassRefraction(render["icon-glass-refraction"].get<bool>());
             }
@@ -681,6 +684,7 @@ void config::save_to_json() {
         config["render"]["show-fps"] = showFPS;
         config["render"]["show-mem"] = showMemory;
         config["render"]["icon-glass-refraction"] = iconGlassRefraction;
+        config["render"]["background-detail"] = backgroundFine ? "high" : "normal";
         
         // Write through a temp file and rename it into place.
         std::filesystem::path temp_path = config_path;
@@ -999,6 +1003,14 @@ void config::setShowMemory(bool show) {
     }
     showMemory = show;
     notifyCallbacks("show-mem", showMemory ? "true" : "false");
+}
+
+void config::setBackgroundFine(bool enabled) {
+    if(backgroundFine == enabled) {
+        return;
+    }
+    backgroundFine = enabled;
+    notifyCallbacks("background-detail", enabled ? "high" : "normal");
 }
 
 void config::setIconGlassRefraction(bool enabled) {

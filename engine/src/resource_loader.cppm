@@ -205,6 +205,12 @@ export class resource_loader
             return f;
         }
 
+        /* Nothing waiting and nothing being loaded. */
+        bool idle() {
+            std::scoped_lock<std::mutex> l(lock);
+            return tasks.empty() && working == 0;
+        }
+
         vk::Device getDevice() const { return device; }
         vma::Allocator getAllocator() const { return allocator; }
     private:
@@ -219,6 +225,7 @@ export class resource_loader
         std::queue<LoadTask> tasks;
         std::condition_variable cv;
         bool quit = false;
+        int working = 0;    // tasks taken off the queue and not finished
 
         void loadThread(int index, vk::Queue queue) {
             vk::UniqueCommandPool pool;
@@ -255,12 +262,14 @@ export class resource_loader
                 {
                     auto task = std::move(tasks.front());
                     tasks.pop();
+                    working++;
                     l.unlock();
 
                     if(task.state->load() != loading_state::queued) {
                         spdlog::debug("[Resource Loader {}] Task {} is already destroyed", index, task.source_name());
                         task.promise.set_value();
                         l.lock();
+                        working--;
                         continue;
                     }
 
@@ -335,6 +344,7 @@ export class resource_loader
                     }
 
                     l.lock();
+                    working--;
                 }
             } while(!quit);
 

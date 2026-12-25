@@ -80,7 +80,10 @@ float dither_hash(uvec2 p, uint seed) {
 
 void main() {
     // Ribbon lookup with exact _ScreenOffset = (0.25, 0.25) and PS3 8-bit rt_e163 hardware ceiling (17/32 = 0.53125)
-    vec2 rib_uv = (gl_FragCoord.xy + vec2(0.25)) * pc.resolution.zw;
+    // XMB Phoenix can draw the ribbon at twice the size. Then the middle of this pixel is
+    // where four of its pixels meet, and one filtered lookup there averages them.
+    vec2 offset = textureSize(u_Ribbon, 0).x > int(pc.resolution.x) ? vec2(0.0) : vec2(0.25);
+    vec2 rib_uv = (gl_FragCoord.xy + offset) * pc.resolution.zw;
     float L = (pc.hdr.w > 0.5) ? min(texture(u_Ribbon, rib_uv).r, 0.53125) : 0.0;
 
     // Background texture has row 0 = bottom horizon, row 31 = top sky; flip V from Vulkan top-down UV

@@ -12,6 +12,7 @@ Linux only, the way SteamOS is.
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
 - Starting a game through black, and the XMB as an overlay over it
 - Photo viewer, music and film playback, internet browser
+- Settings for sound, Wi-Fi, Bluetooth and the clock, and a connection test that measures
 - On-screen keyboard, friends, messages, profiles and notifications
 
 ## Not proven yet
@@ -24,12 +25,11 @@ Linux only, the way SteamOS is.
 Much of this exists in [OpenXMB](https://github.com/phenom64/OpenXMB), the
 project this one grew out of. Each part is ported by hand, with credit.
 
-1. **Settings that do something.** Wi-Fi, Bluetooth, sound devices, date and
-   time, system update.
-2. **Emulators in the Game column.** PS1, PS2, PS3 and PSP games with their own
+1. **Emulators in the Game column.** PS1, PS2, PS3 and PSP games with their own
    artwork and boot logos.
-3. **Trophies**, from RPCS3 and RetroAchievements.
-4. **Music visualisers.**
+2. **Trophies**, from RPCS3 and RetroAchievements.
+3. **Music visualisers.**
+4. **System Update** that does something.
 5. **A session of its own.** Boot straight into XMB Phoenix without a desktop
    behind it.
 

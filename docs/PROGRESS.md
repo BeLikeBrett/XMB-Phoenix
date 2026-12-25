@@ -6,6 +6,50 @@ happened.
 
 ---
 
+## 2026-12-25 — settings that do something
+
+**New.** Sound output, input and volume; Wi-Fi on and off, joining, forgetting and hidden
+networks; Bluetooth; time zone and automatic time. They use pactl, nmcli, bluetoothctl and
+timedatectl (`src/system.cpp`), always on a thread. A Wi-Fi key goes in through standard
+input, never on a command line.
+
+**The network pages** have the console's own structure and wording, and are quicker: what the
+computer already knows is listed at once and new networks join below it, a wrong key goes back
+to the keyboard with what was typed, and a finished connection offers the test.
+
+**Editing a connection** is one page, where the console asks a question a screen: IP address,
+DNS, MTU, connecting by itself. Manual starts out with what automatic came up with. It can be
+done before joining, too. If a connection cannot be made with the new settings, the old ones
+go back. ✕ on the status list edits the connection in use, wired or not.
+
+**Internet Connection Test** measures for real: ping, download and upload against
+speed.cloudflare.com (six seconds each way, six connections), the NAT type with STUN, and
+UPnP. Upload counts what the other side confirmed, not what was handed to the system.
+
+**The clock.** Date Format and Time Format are two rows, as on the console, and every choice shows
+the time it is now. The clock follows a changed time zone at once; it used to need a restart.
+
+**A side panel over a page** (what can be done with a network) had the page's text showing
+through it. The page now steps back.
+
+**The mouse pointer** starts out hidden, shows while the mouse is used, and goes after two seconds.
+
+**Starting up** is a stage of its own. It used to be a black picture over a menu that already
+took buttons. Now the menu loads under the black, the black waits for it, and nothing
+reacts until it has lifted. It runs on its own clock, so a slow frame no longer skips part
+of it.
+
+**Background detail.** The wave was already drawn at the screen's own resolution. High, the new
+default, draws the ribbon at twice that and averages, which smooths the edges of folds.
+0.30 ms a frame instead of 0.24 on an RX 7800 XT at 1440p.
+
+**Checked:** `tests/settings-test.py` (pretend tools and a pretend Internet of a known speed:
+40.0 of 40 and 19.5 of 20 Mbps) and `tests/startup-test.py`, both seen to fail with broken
+code; one real connection test; the status list against a real 6 GHz network, which found two wrong
+fields (link speed and MAC address: the pretend `nmcli` was tidier than the real one, and now
+answers the same). Not checked: a real Bluetooth device, and joining or editing a real network
+from the shell. Not there yet: networks that want a user name (802.1X).
+
 ## 2026-12-25 — the live wave
 
 The background is drawn now, not played back. OpenXMB's model of the console's wave

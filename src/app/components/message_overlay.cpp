@@ -33,19 +33,16 @@ module;
 
 module phoenix.app;
 import :message_overlay;
+import :page_frame;
 import :main_menu; // text_scale / cap_height, so type here matches the crossbar's
 
 import dreamrender;
 import glm;
+import i18n;
 import spdlog;
 
 namespace app {
-    namespace {
-        float smooth01(float value) {
-            value = std::clamp(value, 0.0f, 1.0f);
-            return value * value * (3.0f - 2.0f * value);
-        }
-    }
+    using namespace mfk::i18n::literals;
 
     message_overlay::message_overlay(std::string title, std::string message, std::vector<std::string> choices,
         std::function<void(unsigned int)> confirm_callback, bool cancelable, std::function<void()> cancel_callback,
@@ -92,47 +89,10 @@ namespace app {
 
         using clock = std::chrono::steady_clock;
         const float age = std::chrono::duration<float>(clock::now() - start_time).count();
-        const float settle = smooth01(age / 0.28f);
+        const float settle = page::ease(age / 0.28f);
         renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, settle));
 
-        const float aspect = static_cast<float>(renderer.aspect_ratio);
-        const float rule_h = std::max(1.0f, static_cast<float>(renderer.frame_size.height)/720.0f)
-            / static_cast<float>(renderer.frame_size.height);
-
-        constexpr float top_rule = 0.1851f;
-        constexpr float bottom_rule = 0.8177f;
-
-        /* The band between the rules is washed a little darker so the question
-         * reads over whatever the shell left behind; the bands outside it are
-         * darker still. The rules themselves are near-white hairlines. */
-        renderer.draw_rect(glm::vec2(0.0f, 0.0f), glm::vec2(1.0f, top_rule),
-            glm::vec4(0.0f, 0.0f, 0.0f, 0.42f));
-        renderer.draw_rect(glm::vec2(0.0f, bottom_rule), glm::vec2(1.0f, 1.0f - bottom_rule),
-            glm::vec4(0.0f, 0.0f, 0.0f, 0.42f));
-        renderer.draw_rect(glm::vec2(0.0f, top_rule), glm::vec2(1.0f, bottom_rule - top_rule),
-            glm::vec4(0.0f, 0.0f, 0.0f, 0.22f));
-        renderer.draw_rect(glm::vec2(0.0f, top_rule), glm::vec2(1.0f, rule_h),
-            glm::vec4(1.0f, 1.0f, 1.0f, 0.80f));
-        renderer.draw_rect(glm::vec2(0.0f, bottom_rule), glm::vec2(1.0f, rule_h),
-            glm::vec4(1.0f, 1.0f, 1.0f, 0.80f));
-
-        /*
-         * Title, above the top rule and left-aligned — not centred.
-         *
-         * Placed by its *descender* rather than its cap top: a cap top of
-         * 0.1563 H puts the ink bottom of a word like "Settings" at
-         * 0.1563 + 0.0298 + 0.193x0.0382 = 0.1935, i.e. straight through the
-         * rule at 0.1851. Rodin's descender is 193/1000 em (§5.1), so the line
-         * is lifted to clear the rule by a comfortable margin instead.
-         */
-        if(!title.empty()) {
-            constexpr float title_em = 0.0298f/cap_height;
-            constexpr float descender = 0.193f*title_em;
-            constexpr float title_gap = 0.008f;
-            renderer.draw_text(title, 0.0888f,
-                top_rule - title_gap - descender - 0.0298f,
-                text_scale(title_em), glm::vec4(1.0f));
-        }
+        page::frame(renderer, title);
 
         /* The question. Multi-line messages stack upward from the measured
          * line so the first line keeps its place. */
@@ -156,53 +116,33 @@ namespace app {
          * underline. The glow does not pulse; the console's is static.
          */
         const float choice_scale = text_scale(0.0177f/cap_height);
-        constexpr float first_centre = 0.4603f;
+        /* A pair sits either side of the middle; one on its own is in it. */
+        const float first_centre = choices.size() == 1 ? 0.5f : 0.4603f;
         constexpr float centre_pitch = 0.5431f - 0.4603f;
         const float choice_y = 0.5265f + (static_cast<float>(lines.size()) - 1)*line_gap;
+        // Long answers would touch at that pitch: then side by side, around the middle.
+        constexpr float between = 0.0300f;
+        float row = -between, widest = 0.0f;
+        for(const auto& c : choices) {
+            const float w = renderer.measure_text(c, choice_scale).x;
+            row += w + between;
+            widest = std::max(widest, w);
+        }
+        const bool wide = widest > centre_pitch*0.7f;
+        float next = 0.5f - row/2.0f;
         for(unsigned int i = 0; i < choices.size(); i++) {
             const auto& choice = choices[i];
             const float w = renderer.measure_text(choice, choice_scale).x;
-            const float x = first_centre + centre_pitch*static_cast<float>(i) - w/2.0f;
+            const float x = wide ? next : first_centre + centre_pitch*static_cast<float>(i) - w/2.0f;
+            next += w + between;
             if(i == selected) {
-                const float px = 1.3f/static_cast<float>(renderer.frame_size.width);
-                const float py = 1.3f/static_cast<float>(renderer.frame_size.height);
-                for(int ring = 1; ring <= 3; ring++) {
-                    const glm::vec4 glow(1.0f, 1.0f, 1.0f, 0.10f/static_cast<float>(ring));
-                    const float ox = px*static_cast<float>(ring);
-                    const float oy = py*static_cast<float>(ring);
-                    for(auto o : {glm::vec2{ox,0}, {-ox,0}, {0,oy}, {0,-oy},
-                                  {ox,oy}, {-ox,oy}, {ox,-oy}, {-ox,-oy}}) {
-                        renderer.draw_text(choice, x+o.x, choice_y+o.y, choice_scale, glow);
-                    }
-                }
+                page::chosen_text(renderer, choice, x, choice_y, choice_scale);
+            } else {
+                renderer.draw_text(choice, x, choice_y, choice_scale, glm::vec4(0.72f, 0.72f, 0.72f, 1.0f));
             }
-            renderer.draw_text(choice, x, choice_y, choice_scale,
-                i == selected ? glm::vec4(1.0f) : glm::vec4(0.72f, 0.72f, 0.72f, 1.0f));
         }
 
-        /* The prompt row, below the bottom rule: centred pairs, white glyphs,
-         * no plate. */
-        const float prompt_scale = text_scale(0.0149f/cap_height);
-        constexpr float prompt_y = 0.8344f;
-        constexpr float glyph_h = 0.0177f;
-        const float glyph_w_x = glyph_h/aspect;
-        constexpr float glyph_gap = 0.0091f;
-        const std::array<std::pair<::action, std::string_view>, 2> prompts{{
-            {action::ok, "Enter"},
-            {cancelable ? action::cancel : action::none, "Back"},
-        }};
-        constexpr std::array<float, 2> prompt_centres{0.4021f, 0.6251f};
-        for(std::size_t i = 0; i < prompts.size(); i++) {
-            const auto& [a, label] = prompts[i];
-            if(a == action::none) {
-                continue;
-            }
-            const float label_w = renderer.measure_text(label, prompt_scale).x;
-            const float total = glyph_w_x + glyph_gap + label_w;
-            float x = prompt_centres[i] - total/2.0f;
-            xmb->draw_button_glyph(renderer, a, x, prompt_y - (glyph_h - 0.0149f)/2.0f, glyph_h, false);
-            renderer.draw_text(label, x + glyph_w_x + glyph_gap, prompt_y, prompt_scale);
-        }
+        page::prompts(renderer, xmb, "Enter"_(), cancelable ? "Back"_() : std::string{});
         renderer.pop_color();
     }
 

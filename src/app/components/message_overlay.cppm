@@ -53,9 +53,10 @@ export class message_overlay : public component, public action_receiver {
         [[nodiscard]] bool do_fade_out() const override { return true; }
         void render(dreamrender::gui_renderer& renderer, class shell* xmb) override;
         result on_action(action action) override;
-    private:
+    protected:
         std::string title;
         std::string message;
+    private:
         std::vector<std::string> choices;
         std::function<void(unsigned int)> confirm_callback;
         bool cancelable;

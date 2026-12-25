@@ -37,6 +37,7 @@ module;
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -395,6 +396,57 @@ namespace utils {
             shaded,
         };
     }
+}
+
+namespace utils {
+
+static std::chrono::local_seconds local_seconds_now() {
+    // Looked up again now and then: the time zone can be changed, from here even.
+    static std::mutex mutex;
+    static const std::chrono::time_zone* zone = nullptr;
+    static std::chrono::steady_clock::time_point looked;
+    const std::scoped_lock lock(mutex);
+    const auto now = std::chrono::steady_clock::now();
+    if(zone == nullptr || now - looked > std::chrono::seconds(1)) {
+        zone = std::chrono::current_zone();
+        looked = now;
+    }
+    return zone->to_local(std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+}
+
+std::tm local_now() {
+    const auto local = local_seconds_now();
+    const auto day = std::chrono::floor<std::chrono::days>(local);
+    const std::chrono::year_month_day date(day);
+    const std::chrono::hh_mm_ss time(local - day);
+    std::tm t{};
+    t.tm_year = static_cast<int>(date.year()) - 1900;
+    t.tm_mon = static_cast<int>(static_cast<unsigned>(date.month())) - 1;
+    t.tm_mday = static_cast<int>(static_cast<unsigned>(date.day()));
+    t.tm_hour = static_cast<int>(time.hours().count());
+    t.tm_min = static_cast<int>(time.minutes().count());
+    t.tm_sec = static_cast<int>(time.seconds().count());
+    return t;
+}
+
+std::string clock_text(const std::string& format) {
+    const auto local = local_seconds_now();
+    const std::string text = std::vformat("{:" + format + "}", std::make_format_args(local));
+    const bool twelve = text.ends_with("AM") || text.ends_with("PM");
+    std::string out;
+    for(std::size_t i = 0; i < text.size(); i++) {
+        const bool starts = text[i] == '0' && i + 2 < text.size()
+            && std::isdigit(static_cast<unsigned char>(text[i + 1]))
+            && !std::isdigit(static_cast<unsigned char>(text[i + 2]))
+            && (i == 0 || text[i - 1] == '/' || text[i - 1] == ' ');
+        if(starts && (text[i + 2] != ':' || twelve)) {
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 }
 
 #ifdef __GNUG__

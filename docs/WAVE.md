@@ -30,6 +30,11 @@ console's firmware. Its own notes are in that project under
 
 The simulation costs about 0.05 ms of processor time a frame.
 
+Everything is drawn at the screen's own resolution, whatever that is. **Theme Settings >
+Detail** set to High draws the ribbon at twice that in each direction and averages, which
+smooths the edges of thin folds. On an RX 7800 XT at 2560x1440 the whole background takes
+0.24 ms of a frame on Normal and 0.30 ms on High.
+
 ## What we changed
 
 **The time of day.** OpenXMB moved the sun at a constant speed, worked out from one

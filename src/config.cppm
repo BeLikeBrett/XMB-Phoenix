@@ -108,6 +108,7 @@ export namespace config
              * icons worse, and because the glass path aliased its descriptors
              * and drew every icon as the same texture. Both are fixed. */
             bool iconGlassRefraction = true;
+            bool backgroundFine = true;     // see console_wave_renderer.cppm
 
             std::filesystem::path   fontPath;
             background_type			backgroundType = background_type::original;
@@ -242,6 +243,7 @@ export namespace config
             void setShowFPS(bool show);
             void setShowMemory(bool show);
             void setIconGlassRefraction(bool enabled);
+            void setBackgroundFine(bool enabled);
             void setControllerRumble(bool enabled);
             void setControllerAnalogStick(bool enabled);
             void setControllerCursorSpeed(double speed);

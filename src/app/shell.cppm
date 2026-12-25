@@ -98,6 +98,10 @@ namespace app
             bool trigger_held[2] = {false, false};
 
             void reload_background();
+            /* Whether this is what the buttons go to. */
+            [[nodiscard]] bool on_top(const app::component* c) const { return !overlays.empty() && overlays.back().get() == c; }
+            /* Nothing waiting to be loaded; what start-up waits for. */
+            [[nodiscard]] bool finished_loading() const { return loader == nullptr || loader->idle(); }
             /* Brings up the video background if the config asks for one and it
              * is not running yet. Cheap and idempotent. */
             void ensure_video_background();
@@ -865,6 +869,9 @@ namespace app
             glm::ivec2 last_mouse_position{0, 0};
             std::uint32_t last_mouse_buttons = 0;
             bool mouse_state_initialized = false;
+            bool mouse_was_inside = false;
+            bool pointer_shown = true;      // as SDL starts out; the first look hides it
+            std::optional<std::chrono::steady_clock::time_point> mouse_used;
             void poll_mouse();
             void tick_cursor();
             bool handle_cursor(const event& event);

@@ -434,6 +434,8 @@ for pair in "icon_settings_input:tex_pd" \
             "icon_settings_system:tex_console" \
             "icon_settings_debug:tex_update" \
             "icon_settings_sound:tex_sound" \
+            "icon_settings_network:tex_network" \
+            "icon_settings_datetime:tex_datetime" \
             "icon_settings_generic:tex_sett"; do
     name=${pair%%:*}; tex=${pair##*:}
     if [ -f "$WORK_DIR/icons/$tex.png" ]; then

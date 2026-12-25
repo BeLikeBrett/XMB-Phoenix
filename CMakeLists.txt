@@ -46,6 +46,7 @@ find_package(fmt REQUIRED)
 find_package(SDL2 REQUIRED)
 find_package(SDL2_image REQUIRED)
 find_package(SDL2_mixer REQUIRED)
+pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavcodec libavformat libavutil libswscale libswresample)
 if(ENABLE_VIDEO_PLAYER)
   pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
@@ -114,7 +115,7 @@ target_link_libraries(phoenix PRIVATE
   dreams::vmaModule dreams::spdlogModule
   Freetype::Freetype fmt::fmt nlohmann_json::nlohmann_json
   i18nModule argparseModule i18n::i18n-lib
-  PkgConfig::FFMPEG
+  PkgConfig::CURL PkgConfig::FFMPEG
   ${CMAKE_DL_LIBS}
 )
 if(TARGET Intl::Intl)

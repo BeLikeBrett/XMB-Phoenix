@@ -49,6 +49,7 @@ import vulkan_hpp;
 import glm;
 
 import :settings_menu;
+import :system_rows;
 
 import :choice_overlay;
 import :message_overlay;
@@ -222,6 +223,8 @@ namespace menu {
                     case config::config::background_type::image:    return "image";
                     case config::config::background_type::video:    return "video";
                 }
+            } else if(key == "background-detail") {
+                return config::CONFIG.backgroundFine ? "high" : "normal";
             } else if(key == "language") {
                 return config::CONFIG.language.empty() ? std::string{"auto"} : config::CONFIG.language;
             } else if(key == "date-time-format") {
@@ -431,6 +434,9 @@ namespace menu {
                     if(key == "background-type") {
                         config::CONFIG.setBackgroundType(value);
                         config::CONFIG.save_config();
+                    } else if(key == "background-detail") {
+                        config::CONFIG.setBackgroundFine(value == "high");
+                        config::CONFIG.save_config();
                     } else if(key == "language") {
                         config::CONFIG.setLanguage(value);
                         config::CONFIG.save_config();
@@ -500,14 +506,8 @@ namespace menu {
                     std::pair{"fr", "French"_()},
                     std::pair{"hi", "Hindi"_()},
                 }));
-        system_rows.push_back(entry_enum(loader, xmb, "Date/Time Format"_(), "Clock format shown by the shell"_(), "date-time-format", std::array{
-                    std::pair{"%m/%d %I:%M %p", "12/24 8:05 PM"},
-                    std::pair{"%d/%m %I:%M %p", "24/12 8:05 PM"},
-                    std::pair{"%a %d %b %H:%M", "Thu 24 Dec 20:05"},
-                    std::pair{"%d/%m/%Y %H:%M", "24/12/2026 20:05"},
-                    std::pair{"%m/%d/%Y %I:%M %p", "12/24/2026 8:05 PM"},
-                    std::pair{"%H:%M", "20:05"},
-                }));
+        std::vector<std::unique_ptr<menu_entry>> clock_rows;
+        add_clock_rows(clock_rows, loader, xmb);
         /*
          * **Notification Messages** — the console's own row name
          * (`sysconf_plugin/msg_notification_message`) and its own description,
@@ -565,6 +565,10 @@ namespace menu {
                     std::pair{"original", "Original"_()},
                     std::pair{"classic", "Classic"_()},
                 }),
+                entry_enum(loader, xmb, "Detail"_(), "High smooths the finest folds of the wave. Normal is lighter on the graphics card."_(), "background-detail", std::array{
+                    std::pair{"normal", "Normal"_()},
+                    std::pair{"high", "High"_()},
+                }),
                 // XMB colour (PS3 Original or custom palette)
                 std::unique_ptr<action_menu_entry>{make_simple<option_menu_entry>("Colour"_(), asset_dir/"icons/icon_settings_generic.png", loader,
                     [xmb]() {
@@ -592,8 +596,9 @@ namespace menu {
             }
         ));
 
-        entries.push_back(make_simple<simple_menu>("Accessory Settings"_(), asset_dir/"icons/icon_settings_input.png", loader,
-            std::array{
+        std::vector<std::unique_ptr<menu_entry>> accessory_rows;
+        accessory_rows.push_back(bluetooth_row(loader, xmb));
+        for(auto& entry : std::array{
                 entry_enum(loader, xmb, "Controller Type"_(), "Type of connected controller and corresponding button prompts"_(), "controller-type", std::array{
                     std::pair{"none", "controllertype|None"_()},
                     std::pair{"auto", "controllertype|Automatic"_()},
@@ -606,8 +611,10 @@ namespace menu {
                 entry_bool(loader, xmb, "Controller Rumble"_(), "Enable controller rumble as feedback for actions"_(), "controller-rumble"),
                 entry_bool(loader, xmb, "Navigate Menus with Analog Stick"_(), "Allow navigating all menus using the analog stick in addition to the D-Pad"_(), "controller-analog-stick"),
                 entry_int(loader, xmb, "Controller Cursor Speed (%)"_(), "Pointer movement multiplier for controller cursor input"_(), "controller-cursor-speed", 25, 200, 25),
-            }
-        ));
+            }) {
+            accessory_rows.push_back(std::move(entry));
+        }
+        entries.push_back(make_simple<simple_menu>("Accessory Settings"_(), asset_dir/"icons/icon_settings_input.png", loader, std::move(accessory_rows)));
 
         entries.push_back(make_simple<simple_menu>("Display Settings"_(), asset_dir/"icons/icon_settings_video.png", loader,
             std::array{
@@ -621,11 +628,14 @@ namespace menu {
             }
         ));
 
-        entries.push_back(make_simple<simple_menu>("Sound Settings"_(), asset_dir/"icons/icon_settings_sound.png", loader,
-            std::array{
-                entry_bool(loader, xmb, "Background Music"_(), "Play the console's background ambience on a loop"_(), "background-music"),
-            }
-        ));
+        std::vector<std::unique_ptr<menu_entry>> sound_rows;
+        add_sound_rows(sound_rows, loader, xmb);
+        sound_rows.push_back(entry_bool(loader, xmb, "Background Music"_(), "Play the console's background ambience on a loop"_(), "background-music"));
+        entries.push_back(make_simple<simple_menu>("Sound Settings"_(), asset_dir/"icons/icon_settings_sound.png", loader, std::move(sound_rows)));
+
+        entries.push_back(make_simple<simple_menu>("Date and Time Settings"_(), asset_dir/"icons/icon_settings_datetime.png", loader, std::move(clock_rows)));
+
+        entries.push_back(network_settings(loader, xmb));
 
         entries.push_back(make_simple<simple_menu>("Debug Settings"_(), asset_dir/"icons/icon_settings_generic.png", loader,
             std::array{

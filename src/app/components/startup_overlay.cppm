@@ -31,7 +31,10 @@ import :component;
 
 namespace app {
 
-// Simple boot splash: plays startup jingle and fades text in/out
+/* Starting up: black, the console's chime and its notice, then a dissolve into the
+ * crossbar. It is a stage of its own, not a cover: the menu is drawn underneath the
+ * black so that everything it needs gets loaded, the black does not lift before
+ * that is done, and until it has lifted the shell takes no input (shell::dispatch). */
 export class startup_overlay : public component {
   public:
     startup_overlay() = default;
@@ -53,13 +56,26 @@ export class startup_overlay : public component {
      * fade-in of the menu after an overlay closes would drop it back to nothing
      * and bring it up a second time. */
     [[nodiscard]] bool do_fade_out() const override { return false; }
-    [[nodiscard]] float shell_visibility() const override;
+    /* Always: nobody sees it under the black, and drawing it is what loads it. */
+    [[nodiscard]] float shell_visibility() const override { return 1.0f; }
+    /* The crossbar is there to be used once the last of the black is all but gone. */
+    [[nodiscard]] bool holds_input() const { return black_alpha() > 0.04f; }
 
   private:
     [[nodiscard]] float black_alpha() const;
 
-    using time_point = std::chrono::time_point<std::chrono::steady_clock>;
-    time_point start_time { std::chrono::steady_clock::now() };
+    [[nodiscard]] std::chrono::milliseconds total() const {
+        return is_coldboot ? coldboot_duration : jingle_duration;
+    }
+
+    /* Its own clock, moved on a frame at a time. Wall time would run on through a
+     * slow frame and skip the part it covered; a long one here only waits. */
+    using clock = std::chrono::steady_clock;
+    std::chrono::duration<double, std::milli> elapsed { 0.0 };
+    clock::time_point last_frame {}, began {};
+    int idle_frames { 0 };
+    /* Whatever it is waiting for, it is not worth more than this. */
+    constexpr static auto longest_wait = std::chrono::seconds(12);
     void* startup_sound { nullptr };
     int startup_channel { -1 };
     bool started_audio { false };

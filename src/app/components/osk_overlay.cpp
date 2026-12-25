@@ -497,6 +497,9 @@ const std::vector<std::string>& prediction_words() {
 }   // namespace
 
 std::vector<std::string> osk_overlay::candidates() const {
+    if(secret) {
+        return {};
+    }
     /* The word being typed is the run of letters immediately left of the caret.
      * Anything else — a space, punctuation, the start of the field — ends it, and
      * an empty word means an empty list rather than "every word we know". */
@@ -641,6 +644,9 @@ void osk_overlay::complete(const std::string& word) {
 }
 
 void osk_overlay::copy() {
+    if(secret) {
+        return;
+    }
     SDL_SetClipboardText(text.c_str());
 }
 
@@ -674,7 +680,7 @@ void osk_overlay::wrap(dreamrender::gui_renderer& renderer, float scale, float w
     while(true) {
         const std::size_t end = std::min(text.find('\n', from), text.size());
         std::size_t to = end;
-        const std::string_view rest = std::string_view{text}.substr(from, end - from);
+        const std::string_view rest = std::string_view{visible_text()}.substr(from, end - from);
         if(renderer.measure_text(rest, scale).x > width) {
             /* The most characters that fit, then back to the last space. */
             std::size_t low = 1, high = rest.size();
@@ -1510,7 +1516,7 @@ void osk_overlay::render(dreamrender::gui_renderer& renderer, class shell* xmb) 
 
         const float tx = window_x + field_left;
         const auto part = [&](std::size_t from, std::size_t to) {
-            return std::string_view{text}.substr(from, to - from);
+            return std::string_view{visible_text()}.substr(from, to - from);
         };
         renderer.set_clip(window_x, row1_y, window_w, row1_h);
         for(std::size_t i = first_line; i < first_line + shown; i++) {

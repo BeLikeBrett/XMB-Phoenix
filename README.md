@@ -51,6 +51,12 @@ should be because it only makes sense.
 <td><img src="docs/images/profile.jpg" alt="A friend's profile"><br>
 <b>The small things.</b> Profile cards, the message paper, the start-up sound, controller rumble.</td>
 </tr>
+<tr>
+<td><img src="docs/images/wifi.jpg" alt="Choosing a Wi-Fi network"><br>
+<b>Settings that do something.</b> Wi-Fi, Bluetooth, sound and the clock, on the console's own pages but without the waiting.</td>
+<td><img src="docs/images/connection-test.jpg" alt="The Internet Connection Test"><br>
+<b>The connection test, for real.</b> Download, upload, ping and NAT type, counting live while it measures.</td>
+</tr>
 </table>
 
 ![The background](docs/images/wave.jpg)
@@ -73,7 +79,7 @@ build it. On Arch and CachyOS:
 ```sh
 sudo pacman -S --needed git cmake ninja clang22 pkgconf glslang vulkan-headers \
   vulkan-icd-loader wayland sdl2-compat sdl2_image sdl2_mixer freetype2 harfbuzz glm \
-  fmt ffmpeg mpv gettext
+  fmt ffmpeg curl mpv gettext
 
 git clone https://github.com/BeLikeBrett/XMB-Phoenix.git
 cd XMB-Phoenix

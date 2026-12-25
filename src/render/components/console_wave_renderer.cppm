@@ -55,6 +55,7 @@ export struct console_wave_input {
     float hour = 12.0f;         // 0..24
     double seconds = 0.0;       // how long the wave has been moving
     bool sparkles = true;       // Original has them, Classic does not
+    bool fine = true;           // the ribbon at twice the resolution
     bool custom_colour = false;
     glm::vec3 colour{0.2f, 0.4f, 0.7f};
 };
@@ -170,6 +171,7 @@ export class console_wave_renderer {
 
     /* The window's size changed, or it has gone (imageCount 0). */
     void prepare(std::size_t imageCount, vk::Extent2D size) {
+        image_count = imageCount;
         frames.clear();
         composite_set.reset();
         glare_pre_set.reset();
@@ -182,7 +184,8 @@ export class console_wave_renderer {
         if(imageCount == 0 || size.width == 0 || size.height == 0) {
             return;
         }
-        light = make_target(size, light_format);
+        const std::uint32_t scale = fine ? 2 : 1;
+        light = make_target({size.width*scale, size.height*scale}, light_format);
         composite = make_target(size, picture_format);
         picture = make_target(size, picture_format);
         composite_set = make_set(composite_pipe, {light.view(), sky.view()});
@@ -204,6 +207,19 @@ export class console_wave_renderer {
                 vk::WriteDescriptorSet(f.grid_set.get(), 0, 0, vk::DescriptorType::eUniformBuffer, {}, grid),
                 vk::WriteDescriptorSet(f.sparkle_set.get(), 1, 0, vk::DescriptorType::eUniformBuffer, {}, state),
                 vk::WriteDescriptorSet(f.sparkle_set.get(), 2, 0, vk::DescriptorType::eCombinedImageSampler, pattern)}, {});
+        }
+    }
+
+    /* The ribbon always has the screen's own resolution. Fine draws it at twice
+     * that, so each pixel of its thin folds is an average of four. */
+    void set_fine(bool on) {
+        if(on == fine) {
+            return;
+        }
+        fine = on;
+        if(image_count > 0) {
+            device.waitIdle();
+            prepare(image_count, extent);
         }
     }
 
@@ -606,6 +622,8 @@ export class console_wave_renderer {
     vk::Extent2D extent;
     bool decode_on_output = true;
     bool drawn = false;
+    bool fine = false;
+    std::size_t image_count = 0;
 
     vk::UniqueSampler clamped, repeating;
     std::map<vk::Format, vk::UniqueRenderPass> passes;

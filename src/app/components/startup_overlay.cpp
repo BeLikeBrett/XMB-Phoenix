@@ -155,16 +155,29 @@ result startup_overlay::tick(app::shell* xmb) {
     started_audio = true;
   }
 
-  auto now = std::chrono::steady_clock::now();
-  auto t = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time);
-  const auto splash = is_coldboot ? coldboot_duration : jingle_duration;
+  const auto now = clock::now();
+  if(last_frame == clock::time_point{}) {
+    last_frame = began = now;
+  }
+  const auto frame = std::min<std::chrono::duration<double, std::milli>>(now - last_frame, 34ms);
+  last_frame = now;
+  /* A few frames in a row with nothing left to load: one picture arriving can ask
+   * for the next. */
+  idle_frames = xmb == nullptr || xmb->finished_loading() ? idle_frames + 1 : 0;
+  const bool ready = idle_frames > 5 || now - began > longest_wait;
+  const auto splash = total();
+  elapsed += frame;
+  if(!ready) {
+    elapsed = std::min<std::chrono::duration<double, std::milli>>(elapsed, hold_for(splash));
+  }
+  const auto t = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
 
   /* Sound and picture come down together: the chime starts receding the moment
    * the black does and runs out with it, instead of being cut short at the end
    * with a 400 ms fade. The coldboot chime is audible to 8.61 s and the splash
    * is 4 s, so it is always still sounding here and always has to be taken
    * down rather than allowed to finish. */
-  if(!fading_audio && t >= splash - dissolve) {
+  if(!fading_audio && ready && t >= splash - dissolve) {
     if(startup_channel >= 0 && sdl::mix::Playing(startup_channel)) {
       sdl::mix::FadeOutChannel(startup_channel, static_cast<int>(dissolve.count()));
     }
@@ -183,25 +196,14 @@ result startup_overlay::tick(app::shell* xmb) {
 }
 
 float startup_overlay::black_alpha() const {
-  auto t = std::chrono::duration_cast<std::chrono::milliseconds>(
-    std::chrono::steady_clock::now() - start_time);
-  return std::clamp(compute_opacity(t, is_coldboot ? coldboot_duration : jingle_duration),
-                    0.0f, 1.0f);
-}
-
-/* Nothing of the shell while the black is solid — there is nothing to see
- * through it — and all of it the moment the dissolve starts, so what lifts is
- * the black rather than the crossbar arriving separately afterwards. */
-float startup_overlay::shell_visibility() const {
-  return black_alpha() >= 1.0f ? -1.0f : 1.0f;
+  return std::clamp(compute_opacity(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed), total()), 0.0f, 1.0f);
 }
 
 void startup_overlay::render(dreamrender::gui_renderer& renderer, app::shell*) {
   using namespace std::chrono;
-  auto t = duration_cast<milliseconds>(std::chrono::steady_clock::now() - start_time);
-  const auto total = is_coldboot ? coldboot_duration : jingle_duration;
-  float alpha = std::clamp(compute_opacity(t, total), 0.0f, 1.0f);
-  float notice = std::clamp(compute_notice_opacity(t, total), 0.0f, 1.0f);
+  const auto t = duration_cast<milliseconds>(elapsed);
+  const float alpha = black_alpha();
+  const float notice = std::clamp(compute_notice_opacity(t, total()), 0.0f, 1.0f);
 
   /* The PS3 boots to black and dissolves into the XMB. No vendor wordmark and
    * no progress bar — the console showed neither, and a loading bar in

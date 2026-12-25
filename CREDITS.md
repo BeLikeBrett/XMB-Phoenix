@@ -19,18 +19,24 @@ Their full history is kept in this repository's git log.
 | Project | Licence | Used for |
 | --- | --- | --- |
 | [OpenXMB 0.4.2](https://github.com/phenom64/OpenXMB) by Kavish Krishnakumar, Syndromatic Ltd | GPL-3.0 | The background: `src/render/wave`, `shaders/console_*` and the passes in `console_wave_renderer.cppm`. A remarkable piece of work on the console's own maths. What we changed is in `docs/WAVE.md` |
+| [OpenXMB](https://github.com/phenom64/OpenXMB) | GPL-3.0 | The idea of running the settings through the desktop's own tools (`src/system.cpp`, written anew) |
 | [PlayStation-3-XMB](https://github.com/linkev/PlayStation-3-XMB) by Mart | MIT | The monthly colours |
 | [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols) | MIT-style | The layer-shell protocol file |
 
 ## Libraries
 
 Vulkan-Hpp, Vulkan Memory Allocator and its C++ bindings, SDL2, FreeType,
-HarfBuzz, GLM, FFmpeg, mpv, the Chromium Embedded Framework, spdlog, fmt,
+HarfBuzz, GLM, FFmpeg, mpv, libcurl, the Chromium Embedded Framework, spdlog, fmt,
 nlohmann/json, argparse, i18n-cpp and gettext. The optional Discord helper uses
 discord.py-self.
 
 The fallback font is [Play](https://fonts.google.com/specimen/Play) by Jonas
 Hecksher, under the Open Font License (`assets/fonts/OFL.txt`).
+
+## Services
+
+The Internet Connection Test measures against Cloudflare's public speed test and asks
+Cloudflare's and Google's STUN servers for the NAT type. Only when you start it.
 
 ## Sony
 

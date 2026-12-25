@@ -23,6 +23,7 @@ module;
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <future>
 #include <optional>
@@ -130,6 +131,12 @@ export class mouse_receiver {
 
 export namespace utils
 {
+    /* The time where this computer is, also after that was changed. */
+    std::tm local_now();
+    /* That time in a format of the settings, the way the console writes it: no leading
+     * zeros, 21/8 9:09 AM. Minutes keep theirs, and so does a 24-hour clock's hour. */
+    std::string clock_text(const std::string& format);
+
     // JSON-based icon resolution instead of Gio::Icon
     std::optional<std::filesystem::path> resolve_icon_from_json(const std::string& icon_name);
 

@@ -137,6 +137,7 @@ namespace app
         image_render = std::make_unique<image_renderer>(device, win->swapchainExtent, win->gpuFeatures);
         simple_render = std::make_unique<simple_renderer>(device, allocator, win->swapchainExtent, win->gpuFeatures);
         wave_render = std::make_unique<render::console_wave_renderer>(device, allocator);
+        wave_render->set_fine(config::CONFIG.backgroundFine);
 
         {
             std::array<vk::AttachmentDescription, 2> attachments = {
@@ -867,9 +868,7 @@ namespace app
     render::console_wave_input shell::wave_moment() const
     {
         render::console_wave_input in;
-        const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        std::tm local{};
-        localtime_r(&now, &local);
+        const auto local = utils::local_now();
         in.month = local.tm_mon + 1;
         in.day = local.tm_mday;
         in.hour = static_cast<float>(local.tm_hour) + static_cast<float>(local.tm_min)/60.0f + static_cast<float>(local.tm_sec)/3600.0f;
@@ -889,6 +888,7 @@ namespace app
             }
         }
         in.sparkles = config::CONFIG.backgroundType == config::config::background_type::original;
+        in.fine = config::CONFIG.backgroundFine;
         in.custom_colour = !config::CONFIG.themeOriginalColour;
         in.colour = config::CONFIG.themeCustomColour;
         return in;
@@ -935,7 +935,9 @@ namespace app
             backgroundType == config::config::background_type::classic ||
             (backgroundType == config::config::background_type::video && !(video_render && video_render->showing())));
         if(draw_wave) {
-            wave_render->prerender(commandBuffer, frame, wave_moment());
+            const auto moment = wave_moment();
+            wave_render->set_fine(moment.fine);
+            wave_render->prerender(commandBuffer, frame, moment);
         }
         for(auto& overlay : std::views::reverse(overlays)) {
             overlay->prerender(commandBuffer, frame, this);
@@ -1594,24 +1596,6 @@ namespace app
         return top_inline ? std::clamp((p - 0.2f)/0.8f, 0.0f, 1.0f) : 1.0f - p;
     }
 
-    /* The console writes no leading zeros: 21/8 9:09 AM. Minutes keep theirs, and
-     * so does a 24-hour clock's hour. */
-    static std::string clock_string(std::string text) {
-        const bool twelve = text.ends_with("AM") || text.ends_with("PM");
-        std::string out;
-        for(std::size_t i = 0; i < text.size(); i++) {
-            const bool starts = text[i] == '0' && i + 2 < text.size()
-                && std::isdigit(static_cast<unsigned char>(text[i + 1]))
-                && !std::isdigit(static_cast<unsigned char>(text[i + 2]))
-                && (i == 0 || text[i - 1] == '/' || text[i - 1] == ' ');
-            if(starts && (text[i + 2] != ':' || twelve)) {
-                continue;
-            }
-            out += text[i];
-        }
-        return out;
-    }
-
     void shell::render_clock_glyph(gui_renderer& renderer, float alpha, bool busy, glm::vec2 centre) {
         /* In 1080-line pixels, measured (docs/research/CLOCK-AND-REPEAT.md §3). The hands
          * are tex_busy_l and tex_busy_s: bars 4 wide, 15 and 10 long. */
@@ -1634,9 +1618,7 @@ namespace app
             minute = t;
             hour = t/12.0f;
         } else {
-            const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-            std::tm local{};
-            localtime_r(&now, &local);
+            const auto local = utils::local_now();
             minute = static_cast<float>(local.tm_min)/60.0f;
             hour = (static_cast<float>(local.tm_hour % 12) + minute)/12.0f;
         }
@@ -1736,18 +1718,6 @@ namespace app
             // Render the entire XMB UI (menu and clock) within the zoom scope
             menu.render(renderer);
 
-#if __cpp_lib_chrono >= 201907L || defined(__GLIBCXX__)
-            static const std::chrono::time_zone* timezone = [](){
-                auto tz = std::chrono::current_zone();
-                auto system = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-                auto local = std::chrono::zoned_time(tz, system);
-                spdlog::debug("{}", std::format("Timezone: {}, System Time: {}, Local Time: {}", tz->name(), system, local));
-                return tz;
-            }();
-            auto local_now = std::chrono::zoned_time(timezone, std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
-#else
-            auto local_now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-#endif
             /*
              * The option list takes the right-hand band of the screen and the
              * clock sits in it, so the clock stands down while one is open. See
@@ -1782,8 +1752,7 @@ namespace app
              * Everything goes through srgb_colour(): the swapchain is sRGB and
              * the shaders are linear.
              */
-            const auto clock_text = clock_string(std::vformat("{:"+config::CONFIG.dateTimeFormat+"}",
-                std::make_format_args(local_now)));
+            const auto clock_text = utils::clock_text(config::CONFIG.dateTimeFormat);
             const float aspect = static_cast<float>(renderer.aspect_ratio);
             const float px = 1.0f/static_cast<float>(renderer.frame_size.width);
             const float py = 1.0f/static_cast<float>(renderer.frame_size.height);
@@ -2391,6 +2360,14 @@ namespace app
         if(background_only) {
             return;
         }
+        /* Nothing reacts until the shell has started: see startup_overlay. A key
+         * still held then has to be pressed again. */
+        for(const auto& overlay : overlays) {
+            if(const auto* starting = dynamic_cast<app::startup_overlay*>(overlay.get()); starting && starting->holds_input()) {
+                held_direction.reset();
+                return;
+            }
+        }
 
         /*
          * Meaningful input restarts the button-prompt row's visible window, so
@@ -2478,6 +2455,19 @@ namespace app
         glm::ivec2 relative{0, 0};
         if(mouse_state_initialized) {
             relative = position - last_mouse_position;
+        }
+
+        /* The pointer is there while the mouse is being used, and not before that. When it
+         * comes into the window its place jumps; that is not somebody moving it. */
+        const bool inside = SDL_GetMouseFocus() != nullptr;
+        const auto now = std::chrono::steady_clock::now();
+        if(inside && mouse_was_inside && ((mouse_state_initialized && position != last_mouse_position) || buttons != last_mouse_buttons)) {
+            mouse_used = now;
+        }
+        mouse_was_inside = inside;
+        if(const bool show = mouse_used && now - *mouse_used < std::chrono::seconds(2); show != pointer_shown) {
+            pointer_shown = show;
+            SDL_ShowCursor(show ? 1 : 0);
         }
 
         if(!mouse_state_initialized || position != last_mouse_position) {
