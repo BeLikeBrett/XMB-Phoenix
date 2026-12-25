@@ -1,0 +1,1769 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+module;
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <termios.h>
+#include <unistd.h> // For STDIN_FILENO
+#endif
+#if defined(_WIN32) && !defined(STDIN_FILENO)
+#define STDIN_FILENO 0
+#endif
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <cstdlib>
+#include <cstdint>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iterator>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#ifdef SDL_PIXELFORMAT_RGBA32
+#undef SDL_PIXELFORMAT_RGBA32
+#endif
+#ifdef SDL_WINDOW_FULLSCREEN
+#undef SDL_WINDOW_FULLSCREEN
+#endif
+#ifdef SDL_WINDOW_FULLSCREEN_DESKTOP
+#undef SDL_WINDOW_FULLSCREEN_DESKTOP
+#endif
+#ifdef SDL_WINDOW_SHOWN
+#undef SDL_WINDOW_SHOWN
+#endif
+#ifdef SDL_WINDOW_VULKAN
+#undef SDL_WINDOW_VULKAN
+#endif
+#include <SDL2/SDL_video.h>
+#include <SDL2/SDL_vulkan.h>
+#include <vulkan/vulkan_core.h>
+#include <vulkan/vulkan_hpp_macros.hpp>
+
+export module dreamrender:window;
+
+import :resource_loader;
+import :phase;
+import :input;
+import :surface_provider;
+import :utils;
+
+import sdl2;
+import vulkan_hpp;
+import vma;
+
+namespace dreamrender {
+
+static vk::Bool32 debugCallback(
+    VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+    VkDebugUtilsMessageTypeFlagsEXT messageType,
+    const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
+    void* pUserData)
+{
+    vk::DebugUtilsMessageSeverityFlagBitsEXT severity = (vk::DebugUtilsMessageSeverityFlagBitsEXT) messageSeverity;
+    vk::DebugUtilsMessageTypeFlagsEXT type(messageType);
+
+    if(type==vk::DebugUtilsMessageTypeFlagBitsEXT::eGeneral &&
+        severity == vk::DebugUtilsMessageSeverityFlagBitsEXT::eVerbose &&
+        pCallbackData->messageIdNumber == 0)
+        return VK_FALSE;
+
+    switch(severity)
+    {
+        case vk::DebugUtilsMessageSeverityFlagBitsEXT::eError:
+            spdlog::error("[Vulkan Validation] {}", pCallbackData->pMessage);
+            break;
+        case vk::DebugUtilsMessageSeverityFlagBitsEXT::eInfo:
+            spdlog::info("[Vulkan Validation] {}", pCallbackData->pMessage);
+            break;
+        case vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning:
+            spdlog::warn("[Vulkan Validation] {}", pCallbackData->pMessage);
+            break;
+        case vk::DebugUtilsMessageSeverityFlagBitsEXT::eVerbose:
+            spdlog::debug("[Vulkan Validation] {}", pCallbackData->pMessage);
+            break;
+    }
+
+    return VK_FALSE;
+}
+
+struct QueueFamilyIndices {
+    std::optional<uint32_t> graphicsFamily;
+    std::optional<uint32_t> presentFamily;
+    std::optional<uint32_t> transferFamily;
+
+    bool isComplete()
+    {
+        return graphicsFamily.has_value() && presentFamily.has_value();
+    }
+};
+
+struct SwapChainSupportDetails {
+    vk::SurfaceCapabilitiesKHR capabilities;
+    std::vector<vk::SurfaceFormatKHR> formats;
+    std::vector<vk::PresentModeKHR> presentModes;
+};
+
+export struct window_config {
+    std::string title;
+    unsigned int display_index = 0;
+    unsigned int x = -1;
+    unsigned int y = -1;
+    unsigned int width = -1;
+    unsigned int height = -1;
+    fullscreen_mode fullscreen = fullscreen_mode::borderless;
+    std::map<std::string, std::string> sdl_hints{};
+
+    bool headless = false;
+    bool headless_terminal = false;
+    std::filesystem::path headless_output_dir = "output";
+    std::string headless_output_format = "{:05d}.jpg";
+    int headless_output_quality = 90;
+    int headless_frames = -1;
+
+    std::string name;
+    int version = 1;
+
+    std::optional<unsigned int> device_index;
+    std::optional<std::string> device_name;
+    std::optional<std::string> device_uuid;
+
+    vk::PresentModeKHR preferredPresentMode = vk::PresentModeKHR::eFifoRelaxed;
+    int fpsLimit = -1;
+
+    /* Come up with nothing on screen and wait for set_visible(true). Needs a
+     * surface provider that can hide. */
+    bool start_hidden = false;
+    /* False leaves every gamepad to somebody else -- the overlay reads them
+     * through its own evdev router, and SDL reading them too would act on each
+     * press twice, including the ones meant for the game. */
+    bool sdl_gamepads = true;
+    vk::SampleCountFlagBits sampleCount = vk::SampleCountFlagBits::e1;
+    bool profileFrames = false;
+    uint64_t profileFrameInterval = 120;
+
+    /* What the window is filled with the instant it appears, before the phase
+     * has rendered anything. Opaque black by default; an overlay that wants to
+     * start invisible sets the alpha to zero. */
+    std::array<float, 4> initialColor{0.0f, 0.0f, 0.0f, 1.0f};
+
+    bool workaround_no_swapchain = false;
+};
+
+static std::filesystem::path env_path(const char* name) {
+    const char* value = std::getenv(name);
+    if(value && *value) {
+        return value;
+    }
+    return {};
+}
+
+static std::filesystem::path get_cache_dir() {
+#if defined(_WIN32)
+    if(auto path = env_path("LOCALAPPDATA"); !path.empty()) {
+        return path / "DreamRender" / "Cache";
+    }
+    if(auto path = env_path("APPDATA"); !path.empty()) {
+        return path / "DreamRender" / "Cache";
+    }
+#elif defined(__APPLE__)
+    if(auto path = env_path("HOME"); !path.empty()) {
+        return path / "Library" / "Caches" / "dreamrender";
+    }
+#elif defined(__linux__)
+    if(auto path = env_path("XDG_CACHE_HOME"); !path.empty()) {
+        return path / "dreamrender";
+    }
+    if(auto path = env_path("HOME"); !path.empty()) {
+        return path / ".cache" / "dreamrender";
+    }
+#else
+    if(auto path = env_path("HOME"); !path.empty()) {
+        return path / ".cache" / "dreamrender";
+    }
+#endif
+    return std::filesystem::temp_directory_path() / "dreamrender";
+}
+
+static bool env_truthy(const char* name) {
+    const char* value = std::getenv(name);
+    if(!value) {
+        return false;
+    }
+    std::string_view sv{value};
+    return sv == "1" || sv == "true" || sv == "TRUE" || sv == "on" || sv == "ON" || sv == "yes" || sv == "YES";
+}
+
+export class window
+{
+    public:
+        window(window_config config) : config(std::move(config)) {}
+        window(window_config&& config) : config(std::move(config)) {}
+        ~window() {
+            spdlog::debug("Destroying window");
+
+            std::scoped_lock lock(renderLock);
+
+            if(device) {
+                try {
+                    device->waitIdle();
+                } catch(const std::exception& e) {
+                    spdlog::warn("Failed to wait for device idle during shutdown: {}", e.what());
+                }
+
+                if(pipelineCache) {
+                    try {
+                        auto data = device->getPipelineCacheData(pipelineCache.get());
+                        spdlog::debug("Saving pipeline cache of {} bytes", data.size()*sizeof(decltype(data)::value_type));
+                        auto path = get_cache_dir() / config.name / "pipeline_cache.bin";
+
+                        if(!std::filesystem::exists(path.parent_path()))
+                            std::filesystem::create_directories(path.parent_path());
+
+                        std::ofstream out(path, std::ios::binary);
+                        if(out) {
+                            std::ranges::copy(data, std::ostream_iterator<uint8_t>(out));
+                        } else {
+                            spdlog::warn("Failed to open pipeline cache for writing: {}", path.string());
+                        }
+                    } catch(const std::exception& e) {
+                        spdlog::warn("Failed to save pipeline cache: {}", e.what());
+                    }
+                }
+            }
+            current_renderer.reset();
+            loader.reset();
+
+            headlessTextures.clear();
+            headlessOutputBuffers.clear();
+            headlessOutputAllocations.clear();
+            if(allocatorInitialized) {
+                try {
+                    allocator.destroy();
+                } catch(const std::exception& e) {
+                    spdlog::warn("Failed to destroy Vulkan memory allocator: {}", e.what());
+                }
+                allocatorInitialized = false;
+            }
+
+            if(audioInitialized) {
+                sdl::mix::CloseAudio();
+                sdl::mix::Quit();
+                audioInitialized = false;
+            }
+        }
+
+        /*
+         * Replaces the surface backend. Must be called before init().
+         *
+         * Defaults to sdl_surface_provider, which is an ordinary SDL window.
+         * OpenXMB substitutes a wlr-layer-shell provider so the shell can draw
+         * itself over a running game.
+         */
+        /* Switch fullscreen mode on a window that is already up. Returns false
+         * if the provider cannot do it live, in which case the caller should
+         * say the change applies on restart rather than pretend it worked. */
+        bool set_fullscreen(fullscreen_mode mode) {
+            config.fullscreen = mode;
+            if(!surface_source) {
+                return false;
+            }
+            return surface_source->set_fullscreen(mode);
+        }
+
+        /* Asks the loop to put the surface up or take it down. Any thread; the
+         * loop does the work, and wakes at once if it was asleep. */
+        void set_visible(bool visible) {
+            {
+                std::scoped_lock lock(visible_mutex);
+                want_visible = visible;
+            }
+            visible_changed.notify_all();
+        }
+        bool is_visible() const { return surface_visible; }
+        /* Wakes a hidden loop so it runs poll_hook now rather than at its next
+         * tick. */
+        void wake() {
+            {
+                std::scoped_lock lock(visible_mutex);
+                woken = true;
+            }
+            visible_changed.notify_all();
+        }
+        /* For when something else covers the whole window: a few frames a second,
+         * enough to notice when to come back. */
+        void set_idle(bool value) { idle = value; }
+        /* Whether typing would reach this window. True where there is no window to
+         * lose it to. */
+        bool focused() const {
+            return config.headless || !surface_source || surface_source->focused();
+        }
+        /* Called on the main thread every time round the loop, hidden or not. */
+        std::function<void()> poll_hook;
+
+        void set_surface_provider(std::unique_ptr<surface_provider> provider) {
+            surface_source = std::move(provider);
+        }
+
+        void init() {
+            if(const char* c = std::getenv("DREAMRENDER_HEADLESS")) {
+                std::string_view sv{c};
+                if(sv == "1") {
+                    config.headless = true;
+                } else if(sv == "0") {
+                    config.headless = false;
+                } else {
+                    spdlog::warn("Unknown value for DREAMRENDER_HEADLESS: \"{}\"", c);
+                }
+            }
+            if(config.headless) {
+                sdl::SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_TERMINAL")) {
+                    std::string_view sv{c};
+                    if(sv == "1") {
+                        config.headless_terminal = true;
+                        config.headless_output_dir.clear();
+                    } else if(sv == "0") {
+                        config.headless_terminal = false;
+                    } else {
+                        spdlog::warn("Unknown value for DREAMRENDER_HEADLESS_TERMINAL: \"{}\"", c);
+                    }
+                }
+                if(config.headless_terminal) {
+                    spdlog::info("Switching log to stderr");
+                    // https://github.com/gabime/spdlog/wiki/0.-FAQ#switch-the-default-logger-to-stderr
+                    //spdlog::set_default_logger(spdlog::stderr_color_st("temp")); does not work :(
+                    spdlog::set_default_logger(spdlog::stderr_color_st("stderr"));
+
+#if __linux__
+                    struct termios term{};
+                    tcgetattr(STDIN_FILENO, &term);
+                    term.c_lflag &= ~ICANON & ~ECHO;
+                    tcsetattr(STDIN_FILENO, TCSANOW, &term);
+#endif
+
+                    static std::vector<char> buffer(32*1024*1024); // 32 MiB buffer, so it is smooth
+                    std::setvbuf(stdout, buffer.data(), _IOFBF, buffer.size());
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_OUTPUT_DIR")) {
+                    config.headless_output_dir = c;
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_OUTPUT_PATTERN")) {
+                    config.headless_output_format = c;
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_OUTPUT_QUALITY")) {
+                    config.headless_output_quality = std::stoi(c);
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_WIDTH")) {
+                    config.width = std::stoi(c);
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_HEIGHT")) {
+                    config.height = std::stoi(c);
+                }
+                if(const char* c = std::getenv("DREAMRENDER_HEADLESS_FRAMES")) {
+                    config.headless_frames = std::stoi(c);
+                }
+                if(!config.headless_output_dir.empty() &&
+                   !std::filesystem::exists(config.headless_output_dir))
+                {
+                    std::filesystem::create_directories(config.headless_output_dir);
+                }
+            }
+            if(const char* c = std::getenv("DREAMRENDER_NO_SWAPCHAIN")) {
+                config.workaround_no_swapchain = (std::string_view{c} == "1");
+            }
+            if(const char* c = std::getenv("DREAMRENDER_PROFILE_FRAMES")) {
+                std::string_view sv{c};
+                config.profileFrames = sv == "1" || sv == "true" || sv == "TRUE";
+            }
+            if(const char* c = std::getenv("DREAMRENDER_PROFILE_FRAME_INTERVAL")) {
+                config.profileFrameInterval = std::max<uint64_t>(1, std::stoull(c));
+            }
+            static sdl::initializer sdl_init;
+            if(!config.headless) {
+                spdlog::debug("Initializing SDL window");
+                initWindow();
+            }
+            spdlog::debug("Initializing Vulkan");
+            initVulkan();
+            /* Everything up to here is on the critical path to the first pixel,
+             * and everything after it is not. Show the window before the slow
+             * half of SDL runs, so the screen is ours from the start rather
+             * than a second later. */
+            /*
+             * Headless normally skips audio along with the window, which is right
+             * for a frame dump. `DREAMRENDER_HEADLESS_AUDIO=1` keeps it, so a
+             * headless run can be *recorded* with sound — the frames give the video
+             * and the audio device gives the track. Without it there is no way to
+             * capture what the UI sounds like except by taking over a display.
+             */
+            bool headless_audio = false;
+            if(const char* c = std::getenv("DREAMRENDER_HEADLESS_AUDIO")) {
+                headless_audio = std::string_view{c} == "1";
+            }
+            if(!config.headless || headless_audio) {
+                if(!config.headless && !config.start_hidden) {
+                    presentInitialFrame();
+                }
+                spdlog::debug("Initializing SDL input and audio subsystems");
+                sdl::init_input_audio();
+                spdlog::debug("Initializing SDL_mixer audio");
+                initAudio();
+                if(!config.headless) {
+                    spdlog::debug("Initializing SDL input");
+                    initInput();
+                }
+            }
+            spdlog::debug("Window initialization complete");
+        }
+        void loop() {
+            /* Whatever was pressed or clicked while the phase was loading was
+             * not aimed at the phase — the screen was blank — so it is dropped
+             * here instead of being delivered all at once the moment the first
+             * real frame appears. Device-added and window events are kept:
+             * those are state, not input. */
+            if(!config.headless) {
+                sdl::PumpEvents();
+                constexpr std::array ranges{
+                    std::pair{sdl::EventType::SDL_KEYDOWN, sdl::EventType::SDL_KEYMAPCHANGED},
+                    std::pair{sdl::EventType::SDL_MOUSEMOTION, sdl::EventType::SDL_MOUSEWHEEL},
+                    std::pair{sdl::EventType::SDL_JOYAXISMOTION, sdl::EventType::SDL_JOYBUTTONUP},
+                    std::pair{sdl::EventType::SDL_CONTROLLERAXISMOTION, sdl::EventType::SDL_CONTROLLERBUTTONUP},
+                };
+                int dropped = 0;
+                for(auto [first, last] : ranges) {
+                    std::array<sdl::Event, 64> buffer{};
+                    for(;;) {
+                        int n = sdl::PeepEvents(buffer.data(), static_cast<int>(buffer.size()),
+                            sdl::getevent, first, last);
+                        if(n <= 0) {
+                            break;
+                        }
+                        dropped += n;
+                    }
+                }
+                if(dropped > 0) {
+                    spdlog::debug("Dropped {} input event(s) queued while the phase was loading", dropped);
+                }
+            }
+
+            if(config.start_hidden) {
+                std::scoped_lock lock(visible_mutex);
+                want_visible = false;
+            }
+
+            startTime = std::chrono::steady_clock::now();
+            lastFrame = startTime;
+            lastFPS = startTime;
+            framesInSecond = 0;
+
+            int currentFrame = 0;
+            vk::Result r{};
+            for(;;) {
+                auto frameStart = std::chrono::steady_clock::now();
+                auto afterEvents = frameStart;
+                auto afterLimiter = frameStart;
+                auto afterFence = frameStart;
+                auto afterAcquire = frameStart;
+                auto afterRender = frameStart;
+                auto afterPresent = frameStart;
+                if(poll_hook) {
+                    poll_hook();
+                }
+                if(surface_source && surface_source->can_hide() && !wait_while_hidden(currentFrame)) {
+                    return;
+                }
+                if(config.headless) {
+                    if(config.headless_frames > 0 && totalFrameNumber >= config.headless_frames) {
+                        spdlog::info("Finished rendering {} frames", totalFrameNumber);
+                        return;
+                    }
+
+                    bool quit = false;
+                    if(config.headless_terminal) {
+                        handle_headless_terminal(quit);
+                    } else {
+                        handle_headless_commands(quit);
+                    }
+                    handle_sdl_events(quit);
+                    if(quit) {
+                        return;
+                    }
+                    afterEvents = std::chrono::steady_clock::now();
+                    afterLimiter = afterEvents;
+                } else {
+                    bool quit = false;
+                    handle_sdl_events(quit);
+                    if(quit) {
+                        return;
+                    }
+
+                    auto now = std::chrono::steady_clock::now();
+                    afterEvents = now;
+                    auto dt = std::chrono::duration<double>(now - lastFrame).count();
+
+                    // Honour FPS limit if set — sleep until target time based on lastFrame
+                    const int limit = idle ? idle_fps : config.fpsLimit;
+                    if(limit > 0) {
+                        auto frame_time = std::chrono::duration<double>(std::chrono::seconds(1)) / limit;
+                        auto target = lastFrame + frame_time;
+                        if(now < target) {
+                            std::this_thread::sleep_until(target);
+                            now = std::chrono::steady_clock::now();
+                        }
+                    }
+                    lastFrame = now;
+                    afterLimiter = now;
+                }
+
+                std::scoped_lock lock(renderLock);
+                r = device->waitForFences(inFlightFences[currentFrame], true, UINT64_MAX);
+                if(r != vk::Result::eSuccess)
+                    spdlog::error("Waiting for inFlightFences[{}] failed with result {}", currentFrame, vk::to_string(r));
+                afterFence = std::chrono::steady_clock::now();
+
+                if(swapchainDirty && !config.headless && !config.workaround_no_swapchain) {
+                    spdlog::debug("Swapchain marked dirty; recreating before acquire");
+                    recreateSwapchain();
+                    continue;
+                }
+
+                unsigned int imageIndex = 0;
+                if(config.headless || config.workaround_no_swapchain) {
+                    // This is incredibly weird and hacky, but by some miracle it works.
+                    imageIndex = (currentFrame)%swapchainImageCount;
+
+                    if(imagesInFlight[imageIndex]) {
+                        r = device->waitForFences({imagesInFlight[imageIndex], headlessFences[imageIndex].get()}, true, UINT64_MAX);
+                        if(r != vk::Result::eSuccess)
+                            spdlog::error("Waiting for imagesInFlight[{0}] and headlessFences[{0}] failed with result {1}", imageIndex, vk::to_string(r));
+
+                        if(!config.headless_output_dir.empty() || config.headless_terminal || config.workaround_no_swapchain) {
+                            std::vector<char> data(swapchainExtent.width*swapchainExtent.height*4);
+                            r = allocator.copyAllocationToMemory(headlessOutputAllocations[imageIndex].get(),
+                                0, data.data(), swapchainExtent.width*swapchainExtent.height*4);
+                            if(r != vk::Result::eSuccess)
+                                spdlog::error("Copying headlessOutputAllocations[{}] to memory failed with result {}", imageIndex, vk::to_string(r));
+
+                            sdl::unique_surface surface{sdl::CreateRGBSurfaceWithFormatFrom(data.data(),
+                                swapchainExtent.width, swapchainExtent.height, 32, swapchainExtent.width*4,
+                                sdl::PixelFormatEnumVales::ARGB8888)};
+
+                            if(!config.headless_output_dir.empty()) {
+                                std::filesystem::path path = config.headless_output_dir / std::vformat(config.headless_output_format, std::make_format_args(totalFrameNumber));
+                                std::string ext = path.extension().string();
+                                if(ext == ".png") {
+                                    sdl::image::SavePNG(surface.get(), path.string().c_str());
+                                } else if(ext == ".jpg" || ext == ".jpeg") {
+                                    sdl::image::SaveJPG(surface.get(), path.string().c_str(), config.headless_output_quality);
+                                } else if(ext == ".bmp") {
+                                    save_bmp(data, static_cast<int>(swapchainExtent.width), static_cast<int>(swapchainExtent.height), path);
+                                } else {
+                                    spdlog::error("Unknown output format \"{}\". Supported formats are: PNG, JPG, BMP", ext);
+                                    spdlog::warn("Disabling output of images!");
+                                    config.headless_output_dir.clear();
+                                }
+                                spdlog::debug("Saved headless output to {}", path.string());
+                            }
+                            if(config.headless_terminal) {
+                                terminal_output(data, swapchainExtent, std::cout);
+                                std::cout << std::flush;
+                            }
+                            if(config.workaround_no_swapchain && surface_source) {
+                                surface_source->present_software(data,
+                                    swapchainExtent.width, swapchainExtent.height);
+                            }
+                        }
+                    }
+
+                    // We need this just to signal the semaphore. THIS IS BAD. Oh well...
+                    vk::CommandBuffer& commandBuffer = headlessCommandBuffersPre[imageIndex];
+                    commandBuffer.begin(vk::CommandBufferBeginInfo());
+                    commandBuffer.end();
+
+                    vk::PipelineStageFlags waitStages = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+                    vk::SubmitInfo submitInfo(0, {}, {}, 1, &commandBuffer, 1, &imageAvailableSemaphores[currentFrame].get());
+                    graphicsQueue.submit(submitInfo, {}); // no fence here, we just don't give a shit anymore
+                    afterAcquire = std::chrono::steady_clock::now();
+                } else {
+                    std::tie(r, imageIndex) = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX, imageAvailableSemaphores[currentFrame].get());
+                    if(r == vk::Result::eErrorOutOfDateKHR) {
+                        spdlog::debug("Swapchain out of date on acquire; recreating");
+                        recreateSwapchain();
+                        continue; // retry next frame
+                    } else if(r == vk::Result::eSuboptimalKHR) {
+                        spdlog::debug("Swapchain suboptimal on acquire; recreating");
+                        recreateSwapchain();
+                        continue; // retry next frame
+                    } else if(r != vk::Result::eSuccess) {
+                        spdlog::error("AcquireNextImage failed with result {}", vk::to_string(r));
+                        recreateSwapchain();
+                        continue;
+                    }
+                    if(imagesInFlight[imageIndex]) {
+                        r = device->waitForFences(imagesInFlight[imageIndex], true, UINT64_MAX);
+                        if(r != vk::Result::eSuccess)
+                            spdlog::error("Waiting for imagesInFlight[{}] failed with result {}", imageIndex, vk::to_string(r));
+                    }
+                    afterAcquire = std::chrono::steady_clock::now();
+                }
+                imagesInFlight[imageIndex] = inFlightFences[currentFrame];
+
+                device->resetFences(fences[currentFrame].get());
+
+                if(!current_renderer)
+                    throw std::runtime_error("No renderer set!");
+                current_renderer->render(imageIndex, imageAvailableSemaphores[currentFrame].get(), renderFinishedSemaphores[currentFrame].get(), inFlightFences[currentFrame]);
+                afterRender = std::chrono::steady_clock::now();
+
+                if(config.headless || config.workaround_no_swapchain) {
+                    device->resetFences(headlessFences[imageIndex].get());
+
+                    vk::CommandBuffer& commandBuffer = headlessCommandBuffersPost[imageIndex];
+                    commandBuffer.begin(vk::CommandBufferBeginInfo());
+                    commandBuffer.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                        vk::PipelineStageFlagBits::eTransfer, {}, {}, {},
+                        vk::ImageMemoryBarrier(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
+                            swapchainFinalLayout, vk::ImageLayout::eTransferSrcOptimal,
+                            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, headlessTextures[imageIndex].image,
+                            vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1)));
+                    commandBuffer.copyImageToBuffer(headlessTextures[imageIndex].image, vk::ImageLayout::eTransferSrcOptimal,
+                        headlessOutputBuffers[imageIndex].get(),
+                        vk::BufferImageCopy(0, 0, 0, vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1),
+                            vk::Offset3D(0, 0, 0),
+                            vk::Extent3D(swapchainExtent, 1)));
+                    commandBuffer.end();
+
+                    vk::PipelineStageFlags waitStages = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+                    vk::SubmitInfo submitInfo(1, &renderFinishedSemaphores[currentFrame].get(), &waitStages, 1, &commandBuffer, 0, {});
+                    graphicsQueue.submit(submitInfo, headlessFences[imageIndex].get()); // we need this fence, or everything explodes
+                    afterPresent = std::chrono::steady_clock::now();
+                } else {
+                    vk::PresentInfoKHR present_info(renderFinishedSemaphores[currentFrame].get(), swapchain.get(), imageIndex);
+                    r = presentQueue.presentKHR(present_info);
+                    if(r == vk::Result::eErrorOutOfDateKHR || r == vk::Result::eSuboptimalKHR) {
+                        spdlog::debug("Present {} ; recreating swapchain", (r==vk::Result::eErrorOutOfDateKHR?"out-of-date":"suboptimal"));
+                        recreateSwapchain();
+                    } else if(r != vk::Result::eSuccess) {
+                        spdlog::error("Present failed with result {}", vk::to_string(r));
+                    }
+                    afterPresent = std::chrono::steady_clock::now();
+                }
+
+                uint64_t profileInterval = std::max<uint64_t>(1, config.profileFrameInterval);
+                if(config.profileFrames && totalFrameNumber % profileInterval == 0) {
+                    auto ms = [](auto duration) {
+                        return std::chrono::duration<double, std::milli>(duration).count();
+                    };
+                    spdlog::debug("Frame {} CPU timings: events/limit/fence/acquire/render/present/total = {:.3f}/{:.3f}/{:.3f}/{:.3f}/{:.3f}/{:.3f}/{:.3f} ms",
+                        totalFrameNumber,
+                        ms(afterEvents - frameStart),
+                        ms(afterLimiter - afterEvents),
+                        ms(afterFence - afterLimiter),
+                        ms(afterAcquire - afterFence),
+                        ms(afterRender - afterAcquire),
+                        ms(afterPresent - afterRender),
+                        ms(afterPresent - frameStart));
+                }
+
+                currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
+
+                totalFrameNumber++;
+                framesInSecond++;
+                auto t = std::chrono::steady_clock::now();
+                using namespace std::chrono_literals;
+                if((t-lastFPS) > (1000ms/fpsSampleRate))
+                {
+                    currentFPS = framesInSecond / std::chrono::duration<double>(t-lastFPS).count();
+                    lastFPS = t;
+                    framesInSecond = 0;
+
+                    if(fpsCount%fpsSampleRate == 0)
+                    {
+                        spdlog::debug("{} FPS", currentFPS);
+                        fpsCount = 0;
+                    }
+                    fpsCount++;
+                }
+            }
+        }
+
+        /*
+         * Applies the last set_visible, and sits here for as long as the answer
+         * is "hidden". Hidden means no surface, no swapchain and no frames, so a
+         * resident overlay costs the game under it nothing. Returns false when
+         * the window should close.
+         */
+        bool wait_while_hidden(int& currentFrame) {
+            for(;;) {
+                bool want{};
+                {
+                    std::scoped_lock lock(visible_mutex);
+                    want = want_visible;
+                }
+                if(want != surface_visible) {
+                    if(want) { show_surface(); } else { hide_surface(); }
+                    currentFrame = 0;
+                }
+                if(surface_visible) {
+                    return true;
+                }
+
+                bool quit = false;
+                handle_sdl_events(quit);
+                if(quit) {
+                    return false;
+                }
+                {
+                    std::unique_lock lock(visible_mutex);
+                    visible_changed.wait_for(lock, std::chrono::milliseconds(250),
+                        [this]{ return want_visible || woken; });
+                    woken = false;
+                }
+                if(poll_hook) {
+                    poll_hook();
+                }
+            }
+        }
+        void hide_surface() {
+            std::scoped_lock lock(renderLock);
+            device->waitIdle();
+            swapchainImageViews.clear();
+            swapchainImageViewsRaw.clear();
+            swapchainImages.clear();
+            swapchain.reset();
+            surface.reset();
+            surface_source->hide();
+            surface_visible = false;
+            spdlog::debug("Surface hidden");
+        }
+        void show_surface() {
+            std::scoped_lock lock(renderLock);
+            auto geometry = surface_source->show();
+            window_width = geometry.width;
+            window_height = geometry.height;
+            auto raw = surface_source->create_surface(instance.get());
+            vk::detail::ObjectDestroy<vk::Instance, vk::DispatchLoaderDynamic> deleter(instance.get(), nullptr, instance.getDispatch());
+            surface = vk::UniqueSurfaceKHR(raw, deleter);
+            recreateSwapchain();
+            surface_visible = true;
+            spdlog::debug("Surface shown at {}x{}", geometry.width, geometry.height);
+        }
+
+        void recreateSwapchain(bool recreate = true) {
+            std::scoped_lock lock(renderLock);
+            spdlog::debug("(Re)Creating swapchain");
+
+            if(config.headless || config.workaround_no_swapchain) {
+                return;
+            }
+
+            if(recreate) {
+                device->waitIdle();
+            }
+
+            swapchainSupport = querySwapChainSupport(physicalDevice);
+            if(swapchainSupport.formats.empty() || swapchainSupport.presentModes.empty()) {
+                throw std::runtime_error("Swapchain support is incomplete");
+            }
+
+            auto presentModeIt = std::ranges::find_if(swapchainSupport.presentModes, [this](auto p){
+                return p == config.preferredPresentMode;
+            });
+            swapchainPresentMode = presentModeIt == swapchainSupport.presentModes.end() ? swapchainSupport.presentModes[0] : *presentModeIt;
+            swapchainExtent = chooseSwapchainExtent(swapchainSupport.capabilities);
+            swapchainImageCount = swapchainSupport.capabilities.minImageCount + 1;
+            if(swapchainSupport.capabilities.maxImageCount > 0) {
+                swapchainImageCount = std::min(swapchainImageCount, swapchainSupport.capabilities.maxImageCount);
+            }
+
+            spdlog::debug("Swapchain of format {}, present mode {}, extent {}x{} and {} images (composite alpha: {})",
+                vk::to_string(swapchainFormat.format), vk::to_string(swapchainPresentMode),
+                swapchainExtent.width, swapchainExtent.height, swapchainImageCount,
+                vk::to_string(swapchainSupport.capabilities.supportedCompositeAlpha));
+
+            auto usage = vk::ImageUsageFlagBits::eColorAttachment
+                | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc
+                | vk::ImageUsageFlagBits::eSampled;
+            vk::SwapchainCreateInfoKHR swapchain_info({}, surface.get(), swapchainImageCount,
+                swapchainFormat.format, swapchainFormat.colorSpace,
+                swapchainExtent, 1, usage);
+            swapchain_info.setPresentMode(swapchainPresentMode);
+            swapchain_info.setOldSwapchain(recreate ? swapchain.get() : vk::SwapchainKHR{});
+            swapchain_info.setCompositeAlpha(vk::CompositeAlphaFlagBitsKHR::eInherit);
+            if(swapchainSupport.capabilities.supportedCompositeAlpha & vk::CompositeAlphaFlagBitsKHR::ePreMultiplied)
+                swapchain_info.setCompositeAlpha(vk::CompositeAlphaFlagBitsKHR::ePreMultiplied);
+            auto newSwapchain = device->createSwapchainKHRUnique(swapchain_info);
+            swapchain = std::move(newSwapchain);
+            swapchainImages = device->getSwapchainImagesKHR(swapchain.get());
+            swapchainImageCount = static_cast<uint32_t>(swapchainImages.size());
+
+            swapchainImageViews.clear();
+            swapchainImageViewsRaw.clear();
+            for(auto& image : swapchainImages)
+            {
+                vk::ImageViewCreateInfo view_info({}, image, vk::ImageViewType::e2D, swapchainFormat.format,
+                    vk::ComponentMapping{}, vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));
+                swapchainImageViews.push_back(device->createImageViewUnique(view_info));
+                swapchainImageViewsRaw.push_back(swapchainImageViews.back().get());
+            }
+            imagesInFlight.assign(swapchainImageCount, vk::Fence());
+            swapchainDirty = false;
+
+            if(recreate && current_renderer) {
+                current_renderer->prepare(swapchainImages, swapchainImageViewsRaw);
+            }
+        }
+
+        void set_phase(phase* renderer, input::keyboard_handler* keyboard_handler = nullptr, input::controller_handler* controller_handler = nullptr) {
+            current_renderer.reset(renderer);
+
+            this->keyboard_handler = keyboard_handler;
+            this->controller_handler = controller_handler;
+            if(controller_handler) {
+                for(auto& [id, controller] : controllers) {
+                    controller_handler->add_controller(controller.get());
+                }
+            }
+
+            auto t0 = std::chrono::high_resolution_clock::now();
+            spdlog::debug("Preparing phase: preload");
+            current_renderer->preload();
+            auto tPreload = std::chrono::high_resolution_clock::now();
+            spdlog::debug("Preparing phase: prepare");
+            current_renderer->prepare(swapchainImages, swapchainImageViewsRaw);
+            auto tPrepare = std::chrono::high_resolution_clock::now();
+            spdlog::debug("Preparing phase: waitLoad");
+            current_renderer->waitLoad(); // replace with loading screen
+            auto tWaitLoad = std::chrono::high_resolution_clock::now();
+            spdlog::debug("Preparing phase: init");
+            current_renderer->init();
+            auto tInit = std::chrono::high_resolution_clock::now();
+
+            auto dPreload = std::chrono::duration_cast<std::chrono::milliseconds>(tPreload - t0).count();
+            auto dPrepare = std::chrono::duration_cast<std::chrono::milliseconds>(tPrepare - tPreload).count();
+            auto dWaitLoad = std::chrono::duration_cast<std::chrono::milliseconds>(tWaitLoad - tPrepare).count();
+            auto dInit = std::chrono::duration_cast<std::chrono::milliseconds>(tInit - tWaitLoad).count();
+            auto dTotal = std::chrono::duration_cast<std::chrono::milliseconds>(tInit - t0).count();
+
+            auto name = type_name(*renderer);
+            spdlog::debug("Timing for phase \"{}\": preload/prepare/load/init/total: {}/{}/{}/{}/{} ms", name, dPreload, dPrepare, dWaitLoad, dInit, dTotal);
+        }
+
+        window_config config;
+
+        std::unique_ptr<resource_loader> loader;
+
+        std::unique_ptr<phase> current_renderer;
+        input::keyboard_handler* keyboard_handler = nullptr;
+        input::controller_handler* controller_handler = nullptr;
+
+        std::unique_ptr<surface_provider> surface_source;
+        uint32_t window_width, window_height;
+
+        vk::UniqueInstance instance;
+        vk::UniqueSurfaceKHR surface;
+
+        vk::PhysicalDevice physicalDevice;
+
+        vk::PhysicalDeviceProperties deviceProperties;
+        QueueFamilyIndices queueFamilyIndices;
+        SwapChainSupportDetails swapchainSupport;
+        gpu_features gpuFeatures;
+
+        vk::UniqueDevice device;
+        vma::Allocator allocator;
+
+        vk::Queue graphicsQueue;
+        vk::Queue presentQueue;
+        std::vector<vk::Queue> transferQueues;
+
+        vk::SurfaceFormatKHR swapchainFormat;
+        vk::PresentModeKHR swapchainPresentMode;
+        vk::Extent2D swapchainExtent;
+        uint32_t swapchainImageCount;
+        vk::UniqueSwapchainKHR swapchain;
+        vk::ImageLayout swapchainFinalLayout = vk::ImageLayout::ePresentSrcKHR;
+
+        std::vector<vk::Image> swapchainImages;
+        std::vector<vk::UniqueImageView> swapchainImageViews;
+        std::vector<vk::ImageView> swapchainImageViewsRaw;
+
+        std::vector<texture> headlessTextures;
+        vk::UniqueCommandPool headlessCommandPool;
+        std::vector<vk::CommandBuffer> headlessCommandBuffersPre;
+        std::vector<vk::CommandBuffer> headlessCommandBuffersPost;
+        std::vector<vma::UniqueBuffer> headlessOutputBuffers;
+        std::vector<vma::UniqueAllocation> headlessOutputAllocations;
+        std::vector<vk::UniqueFence> headlessFences;
+
+        const int MAX_FRAMES_IN_FLIGHT = 2;
+        static constexpr int idle_fps = 15;
+        bool idle = false;
+        std::vector<vk::UniqueSemaphore> imageAvailableSemaphores;
+        std::vector<vk::UniqueSemaphore> renderFinishedSemaphores;
+        vk::UniqueSemaphore initialAcquireSemaphore;
+        vk::UniqueSemaphore initialRenderSemaphore;
+        std::vector<vk::UniqueFence> fences;
+
+        std::vector<vk::Fence> imagesInFlight;
+        std::vector<vk::Fence> inFlightFences;
+
+        vk::UniquePipelineCache pipelineCache;
+
+        std::chrono::steady_clock::time_point startTime;
+        std::chrono::steady_clock::time_point lastFrame;
+
+        uint64_t totalFrameNumber{};
+        static constexpr int fpsSampleRate = 5;
+        uint64_t framesInSecond{};
+        std::chrono::steady_clock::time_point lastFPS;
+        int fpsCount{};
+        double currentFPS{};
+        int refreshRate{};
+        bool swapchainDirty = false;
+
+        std::mutex visible_mutex;
+        std::condition_variable visible_changed;
+        bool want_visible = true;
+        bool woken = false;
+        std::atomic<bool> surface_visible = true;
+        bool audioInitialized = false;
+        bool allocatorInitialized = false;
+        std::recursive_mutex renderLock{};
+
+        struct sdl_controller_closer {
+            void operator()(sdl::GameController* ptr) const {
+                sdl::GameControllerClose(ptr);
+            }
+        };
+        std::map<sdl::JoystickID, std::unique_ptr<sdl::GameController, sdl_controller_closer>> controllers;
+
+        vk::UniqueDebugUtilsMessengerEXT debugMessenger;
+    private:
+        vk::Extent2D chooseSwapchainExtent(const vk::SurfaceCapabilitiesKHR& capabilities) {
+            if(capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
+                window_width = capabilities.currentExtent.width;
+                window_height = capabilities.currentExtent.height;
+                return capabilities.currentExtent;
+            }
+
+            /* Headless never creates a surface provider; keep whatever extent
+             * was configured rather than dereferencing nothing. */
+            if(surface_source) {
+                auto drawable = surface_source->drawable_size();
+                window_width = drawable.width;
+                window_height = drawable.height;
+            }
+            return vk::Extent2D{
+                std::clamp(window_width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
+                std::clamp(window_height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
+            };
+        }
+
+        void initWindow() {
+            if(!surface_source) {
+                surface_source = std::make_unique<sdl_surface_provider>();
+            }
+
+            surface_config surface_cfg{
+                .title = config.title,
+                .display_index = config.display_index,
+                .x = config.x,
+                .y = config.y,
+                .width = config.width,
+                .height = config.height,
+                .fullscreen = config.fullscreen,
+                .sdl_hints = config.sdl_hints,
+                .vulkan = !config.workaround_no_swapchain,
+            };
+
+            auto geometry = surface_source->create(surface_cfg);
+
+            /* Feed the resolved geometry back so callers that left these at -1
+             * can read what they actually got. */
+            config.x = static_cast<unsigned int>(geometry.x);
+            config.y = static_cast<unsigned int>(geometry.y);
+            config.width = geometry.width;
+            config.height = geometry.height;
+
+            window_width = geometry.width;
+            window_height = geometry.height;
+            refreshRate = geometry.refresh_rate;
+        }
+        /*
+         * Put one filled frame on screen the moment the swapchain exists.
+         *
+         * A surface with no committed buffer is not mapped, so until the phase
+         * presents its first frame there is simply a hole where the window is
+         * meant to be: whatever is behind it stays visible *and clickable*, for
+         * as long as the rest of startup takes. Clearing an image and
+         * presenting it maps the window immediately, and the compositor holds
+         * that buffer until the phase's own first frame replaces it.
+         *
+         * The semaphores outlive the call because the presentation engine is
+         * still waiting on one when it returns.
+         */
+        void presentInitialFrame() {
+            if(config.headless || config.workaround_no_swapchain || swapchainImages.empty()) {
+                return;
+            }
+
+            initialAcquireSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
+            initialRenderSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
+
+            auto [r, imageIndex] = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX,
+                initialAcquireSemaphore.get());
+            if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
+                spdlog::debug("Skipping the initial frame: acquire failed with {}", vk::to_string(r));
+                return;
+            }
+
+            auto pool = device->createCommandPoolUnique(vk::CommandPoolCreateInfo(
+                vk::CommandPoolCreateFlagBits::eTransient, queueFamilyIndices.graphicsFamily.value()));
+            auto buffers = device->allocateCommandBuffersUnique(vk::CommandBufferAllocateInfo(
+                pool.get(), vk::CommandBufferLevel::ePrimary, 1));
+            auto fence = device->createFenceUnique(vk::FenceCreateInfo());
+
+            vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+            vk::CommandBuffer commandBuffer = buffers[0].get();
+            commandBuffer.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+            commandBuffer.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe,
+                vk::PipelineStageFlagBits::eTransfer, {}, {}, {},
+                vk::ImageMemoryBarrier({}, vk::AccessFlagBits::eTransferWrite,
+                    vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal,
+                    VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                    swapchainImages[imageIndex], range));
+            commandBuffer.clearColorImage(swapchainImages[imageIndex],
+                vk::ImageLayout::eTransferDstOptimal,
+                vk::ClearColorValue(config.initialColor), range);
+            commandBuffer.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {},
+                vk::ImageMemoryBarrier(vk::AccessFlagBits::eTransferWrite, {},
+                    vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::ePresentSrcKHR,
+                    VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                    swapchainImages[imageIndex], range));
+            commandBuffer.end();
+
+            vk::PipelineStageFlags waitStage = vk::PipelineStageFlagBits::eTransfer;
+            graphicsQueue.submit(vk::SubmitInfo(initialAcquireSemaphore.get(), waitStage,
+                commandBuffer, initialRenderSemaphore.get()), fence.get());
+
+            vk::PresentInfoKHR present_info(initialRenderSemaphore.get(), swapchain.get(), imageIndex);
+            r = presentQueue.presentKHR(present_info);
+            if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
+                spdlog::debug("Initial frame present returned {}", vk::to_string(r));
+            }
+
+            /* The pool goes out of scope here, so the clear has to have run. */
+            r = device->waitForFences(fence.get(), true, UINT64_MAX);
+            if(r != vk::Result::eSuccess) {
+                spdlog::error("Waiting for the initial frame failed with result {}", vk::to_string(r));
+            }
+        }
+        void initInput() {
+            if(!config.sdl_gamepads) {
+                return;
+            }
+            sdl::GameControllerEventState(sdl::enable);
+
+            int numJoysticks = sdl::NumJoysticks();
+            for(int i=0; i<numJoysticks; i++) {
+                if(sdl::IsGameController(i)) {
+                    auto controller = sdl::GameControllerOpen(i);
+                    if(controller) {
+                        sdl::JoystickID id = sdl::JoystickInstanceID(sdl::GameControllerGetJoystick(controller));
+                        controllers[id] = std::unique_ptr<sdl::GameController, sdl_controller_closer>(controller);
+                        spdlog::debug("Opened controller \"{}\" with id {}", sdl::GameControllerName(controller), id);
+                    } else {
+                        spdlog::warn("Failed to open controller {}: {}", i, sdl::GetError());
+                    }
+                }
+            }
+        }
+        void initAudio() {
+            if(sdl::mix::OpenAudio(sdl::mix::default_frequency, sdl::mix::default_format, sdl::mix::default_channels, 2048) < 0) {
+                spdlog::error("Failed to open audio: {}", sdl::mix::GetError());
+                return;
+            }
+            audioInitialized = true;
+        }
+        void initVulkan() {
+            std::scoped_lock lock(renderLock);
+
+            auto vkGetInstanceProcAddr = surface_source ? surface_source->instance_proc_addr() : nullptr;
+            if(!vkGetInstanceProcAddr) {
+                static vk::detail::DynamicLoader dl;
+                vkGetInstanceProcAddr = dl.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
+            }
+            if(!vkGetInstanceProcAddr) {
+                throw std::runtime_error("Failed to load Vulkan vkGetInstanceProcAddr");
+            }
+            VULKAN_HPP_DEFAULT_DISPATCHER.init(vkGetInstanceProcAddr);
+            spdlog::debug("Initialized Vulkan dispatch loader");
+
+            bool validationEnabled = env_truthy("DREAMRENDER_VULKAN_VALIDATION") || env_truthy("OPENXMB_VULKAN_VALIDATION");
+#if !defined(NDEBUG) && __linux__
+            validationEnabled = true;
+#endif
+            std::vector<const char*> layers;
+            std::vector<const char*> extensions = {
+                vk::KHRGetPhysicalDeviceProperties2ExtensionName,
+            };
+            if(validationEnabled) {
+                auto availableLayers = vk::enumerateInstanceLayerProperties();
+                auto layerIt = std::ranges::find_if(availableLayers, [](const auto& layer) {
+                    return std::string_view{layer.layerName} == "VK_LAYER_KHRONOS_validation";
+                });
+                if(layerIt != availableLayers.end()) {
+                    layers.push_back("VK_LAYER_KHRONOS_validation");
+                    extensions.push_back(vk::EXTDebugUtilsExtensionName);
+                } else {
+                    spdlog::warn("Vulkan validation requested, but VK_LAYER_KHRONOS_validation is not available");
+                    validationEnabled = false;
+                }
+            }
+
+            if(!config.headless && !config.workaround_no_swapchain) {
+                std::ranges::copy(surface_source->instance_extensions(), std::back_inserter(extensions));
+            }
+
+            #if defined(__APPLE__)
+            // Enable portability enumeration for MoltenVK
+            extensions.push_back(vk::KHRPortabilityEnumerationExtensionName);
+            #endif
+
+            spdlog::debug("Using extensions: {}", fmt::join(extensions, ", "));
+
+            auto const app = vk::ApplicationInfo()
+                .setPApplicationName(config.name.c_str())
+                .setApplicationVersion(config.version)
+                .setPEngineName("dreamrender")
+                .setEngineVersion(1)
+                .setApiVersion(vk::makeApiVersion(0, 1, 2, 0));
+            auto const inst_info = vk::InstanceCreateInfo()
+                .setPApplicationInfo(&app)
+                .setPEnabledLayerNames(layers)
+                .setPEnabledExtensionNames(extensions)
+                #if defined(__APPLE__)
+                .setFlags(vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR)
+                #endif
+                ;
+            instance = vk::createInstanceUnique(inst_info);
+            VULKAN_HPP_DEFAULT_DISPATCHER.init(*instance);
+
+            if(validationEnabled) {
+                debugMessenger = instance->createDebugUtilsMessengerEXTUnique(vk::DebugUtilsMessengerCreateInfoEXT({},
+                    vk::DebugUtilsMessageSeverityFlagBitsEXT::eError | vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning | vk::DebugUtilsMessageSeverityFlagBitsEXT::eVerbose | vk::DebugUtilsMessageSeverityFlagBitsEXT::eInfo,
+                    vk::DebugUtilsMessageTypeFlagBitsEXT::eGeneral | vk::DebugUtilsMessageTypeFlagBitsEXT::eValidation | vk::DebugUtilsMessageTypeFlagBitsEXT::ePerformance,
+                    debugCallback));
+            }
+            spdlog::info("Initialized Vulkan with {} layer(s) and {} extension(s)", layers.size(), extensions.size());
+
+            if(!config.headless && !config.workaround_no_swapchain) {
+                auto surface_ = surface_source->create_surface(instance.get());
+                vk::detail::ObjectDestroy<vk::Instance, vk::DispatchLoaderDynamic> deleter(instance.get(), nullptr, instance.getDispatch());
+                surface = vk::UniqueSurfaceKHR(surface_, deleter);
+            }
+
+            auto devices = instance->enumeratePhysicalDevices();
+            if(devices.empty())
+            {
+                spdlog::error("Found no video device with Vulkan support!");
+                throw std::runtime_error("no vulkan device");
+            }
+            spdlog::debug("Found {} video devices:", devices.size());
+
+            const char* env;
+            std::optional<unsigned int> device_index = config.device_index;
+            if(!device_index.has_value() && (env = std::getenv("DREAMRENDER_DEVICE_INDEX"))) {
+                device_index = std::stoi(env);
+            }
+            std::optional<std::string> device_name = config.device_name;
+            if(!device_name.has_value() && (env = std::getenv("DREAMRENDER_DEVICE_NAME"))) {
+                device_name = env;
+            }
+            std::optional<std::string> device_uuid = config.device_uuid;
+            if(!device_uuid.has_value() && (env = std::getenv("DREAMRENDER_DEVICE_UUID"))) {
+                device_uuid = env;
+            }
+
+            std::multimap<int, vk::PhysicalDevice> candidates;
+            for(unsigned int i=0; i<devices.size(); i++)
+            {
+                const auto& dev = devices[i];
+                auto props = dev.getProperties();
+                auto uuid = props.pipelineCacheUUID;
+                std::ostringstream uuidStrStream;
+                uuidStrStream << std::hex << std::setfill('0');
+                for(unsigned char i : uuid)
+                {
+                    uuidStrStream << std::setw(2) << static_cast<unsigned int>(i);
+                }
+                std::string uuidStr = uuidStrStream.str();
+
+                int score = rateDeviceSuitability(dev);
+                spdlog::debug("- Device {} \"{}\" ({}) -> {}", vk::to_string(props.deviceType), std::string{props.deviceName}, uuidStr, score);
+
+                if(device_index.has_value() && device_index.value() == i) {
+                    score = std::numeric_limits<int>::max();
+                }
+                if(device_name.has_value() && device_name.value() == std::string{props.deviceName}) {
+                    score = std::numeric_limits<int>::max();
+                }
+                if(device_uuid.has_value() && device_uuid.value() == uuidStr) {
+                    score = std::numeric_limits<int>::max();
+                }
+
+                if(score == std::numeric_limits<int>::max()) {
+                    spdlog::info("Force selected device {} \"{}\" ({})", vk::to_string(props.deviceType), std::string{props.deviceName}, uuidStr);
+                }
+                candidates.insert({score, dev});
+            }
+            if(candidates.rbegin()->first > 0) {
+                physicalDevice = candidates.rbegin()->second;
+            } else {
+                spdlog::error("Found suitable video device!");
+                throw std::runtime_error("no suitable device");
+            }
+
+            deviceProperties = physicalDevice.getProperties();
+            queueFamilyIndices = findQueueFamilies(physicalDevice);
+            if(!config.headless && !config.workaround_no_swapchain) {
+                swapchainSupport = querySwapChainSupport(physicalDevice);
+                if(swapchainSupport.formats.empty() || swapchainSupport.presentModes.empty()) {
+                    throw std::runtime_error("Selected Vulkan device has no compatible swapchain formats or present modes");
+                }
+            }
+            spdlog::info("Using video device {} of type {}", std::string{deviceProperties.deviceName}, vk::to_string(deviceProperties.deviceType));
+
+            vk::SampleCountFlags supportedSamples = deviceProperties.limits.framebufferColorSampleCounts;
+            if(!(supportedSamples & config.sampleCount)) {
+                spdlog::warn("Sample count {} not supported, searching for closest match", vk::to_string(config.sampleCount));
+                constexpr std::array<vk::SampleCountFlagBits, 7> sampleCounts = {
+                    vk::SampleCountFlagBits::e1,
+                    vk::SampleCountFlagBits::e2,
+                    vk::SampleCountFlagBits::e4,
+                    vk::SampleCountFlagBits::e8,
+                    vk::SampleCountFlagBits::e16,
+                    vk::SampleCountFlagBits::e32,
+                    vk::SampleCountFlagBits::e64,
+                };
+                int index = std::distance(sampleCounts.begin(), std::ranges::find(sampleCounts, config.sampleCount));
+                for(int i=1; i<8; i++)
+                {
+                    if(index+i < sampleCounts.size() && (supportedSamples & sampleCounts[index+i]))
+                    {
+                        config.sampleCount = sampleCounts[index+i];
+                        spdlog::warn("Using sample count {}", vk::to_string(config.sampleCount));
+                        break;
+                    }
+                    if(index-i >= 0 && (supportedSamples & sampleCounts[index-i]))
+                    {
+                        config.sampleCount = sampleCounts[index-i];
+                        spdlog::warn("Using sample count {}", vk::to_string(config.sampleCount));
+                        break;
+                    }
+                }
+            }
+
+            std::vector<vk::DeviceQueueCreateInfo> queueInfos;
+            std::set<uint32_t> uniqueQueueFamilies = {queueFamilyIndices.graphicsFamily.value(), queueFamilyIndices.presentFamily.value(),
+                queueFamilyIndices.transferFamily.value_or(UINT32_MAX)};
+            auto families = physicalDevice.getQueueFamilyProperties();
+
+            // Bound the number of queues we request to avoid oversubscription on low-core CPUs
+            unsigned int desiredTransferQueues = []{
+                unsigned int hc = std::thread::hardware_concurrency();
+                if(hc == 0) hc = 2;
+                // Use up to half the cores, clamped between 1 and 4
+                unsigned int n = std::max(1u, std::min(4u, hc/2));
+                return n;
+            }();
+
+            // Prepare a priorities array large enough for the largest queueCount we will request
+            auto maxRequested = 1u;
+            if(queueFamilyIndices.transferFamily.has_value()) {
+                maxRequested = std::max(maxRequested, std::min<unsigned int>(families[queueFamilyIndices.transferFamily.value()].queueCount, desiredTransferQueues));
+            }
+            std::vector<float> priorities(maxRequested, 1.0f);
+
+            for(uint32_t queueFamily : uniqueQueueFamilies)
+            {
+                if(queueFamily == UINT32_MAX)
+                    continue;
+
+                uint32_t count = 1;
+                if(queueFamilyIndices.transferFamily.has_value() && queueFamily == queueFamilyIndices.transferFamily.value()) {
+                    count = std::min<uint32_t>(families[queueFamily].queueCount, desiredTransferQueues);
+                }
+
+                queueInfos.emplace_back()
+                    .setQueueFamilyIndex(queueFamily)
+                    .setQueueCount(count)
+                    .setPQueuePriorities(priorities.data());
+            }
+
+            auto featureChain = physicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features>();
+            auto supportedFeatures = featureChain.get<vk::PhysicalDeviceFeatures2>().features;
+            auto supportedVulkan12Features = featureChain.get<vk::PhysicalDeviceVulkan12Features>();
+            if(std::getenv("DREAMRENDER_NO_FEATURES")) {
+                spdlog::warn("Disabling all device features");
+                supportedFeatures = vk::PhysicalDeviceFeatures();
+                supportedVulkan12Features = vk::PhysicalDeviceVulkan12Features();
+            }
+            vk::PhysicalDeviceFeatures features = vk::PhysicalDeviceFeatures()
+                .setGeometryShader(supportedFeatures.geometryShader)
+                .setSampleRateShading(supportedFeatures.sampleRateShading)
+                .setFillModeNonSolid(supportedFeatures.fillModeNonSolid)
+                .setShaderSampledImageArrayDynamicIndexing(supportedFeatures.shaderSampledImageArrayDynamicIndexing)
+                .setWideLines(supportedFeatures.wideLines)
+                .setMultiDrawIndirect(supportedFeatures.multiDrawIndirect)
+                .setDrawIndirectFirstInstance(supportedFeatures.drawIndirectFirstInstance);
+            vk::PhysicalDeviceVulkan12Features vulkan12Features = vk::PhysicalDeviceVulkan12Features()
+                .setDescriptorIndexing(supportedVulkan12Features.descriptorBindingPartiallyBound) // TODO: fix
+                .setDescriptorBindingPartiallyBound(supportedVulkan12Features.descriptorBindingPartiallyBound)
+                .setDescriptorBindingSampledImageUpdateAfterBind(supportedVulkan12Features.descriptorBindingSampledImageUpdateAfterBind)
+                .setDrawIndirectCount(supportedVulkan12Features.drawIndirectCount);
+            vk::PhysicalDeviceFeatures2 features2 = vk::PhysicalDeviceFeatures2()
+                .setFeatures(features)
+                .setPNext(&vulkan12Features);
+
+            std::vector<const char*> deviceExtensions = {
+                VK_KHR_MAINTENANCE_3_EXTENSION_NAME,
+            };
+            if(vulkan12Features.descriptorBindingPartiallyBound) {
+                deviceExtensions.push_back(VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME);
+            }
+            if(!config.headless && !config.workaround_no_swapchain) {
+                deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+            }
+            #if defined(__APPLE__)
+            deviceExtensions.push_back("VK_KHR_portability_subset");
+            #endif
+            vk::DeviceCreateInfo device_info = vk::DeviceCreateInfo()
+                .setQueueCreateInfos(queueInfos)
+                .setPEnabledLayerNames(layers)
+                .setPEnabledExtensionNames(deviceExtensions)
+                .setPNext(&features2);
+            gpuFeatures.features = features;
+            gpuFeatures.vulkan12Features = vulkan12Features;
+            gpuFeatures.limits = physicalDevice.getProperties().limits;
+
+            device = physicalDevice.createDeviceUnique(device_info);
+            VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
+            graphicsQueue = device->getQueue(queueFamilyIndices.graphicsFamily.value(), 0);
+            presentQueue = device->getQueue(queueFamilyIndices.presentFamily.value(), 0);
+            if(queueFamilyIndices.transferFamily.has_value())
+            {
+                int index = queueFamilyIndices.transferFamily.value();
+                unsigned int count = std::min<unsigned int>(families[index].queueCount, desiredTransferQueues);
+                for(unsigned int i=0; i<count; i++)
+                {
+                    transferQueues.push_back(device->getQueue(index, i));
+                }
+            }
+            else
+            {
+                transferQueues.push_back(graphicsQueue);
+            }
+
+            vma::AllocatorCreateInfo allocator_info({}, physicalDevice, device.get());
+            allocator_info.setInstance(instance.get());
+            vma::VulkanFunctions functs{instance.getDispatch().vkGetInstanceProcAddr, device.getDispatch().vkGetDeviceProcAddr};
+            allocator_info.setPVulkanFunctions(&functs);
+            allocator = vma::createAllocator(allocator_info);
+            allocatorInitialized = true;
+
+            // Upload command buffers publish resources for shader and vertex reads, so keep
+            // them on the graphics family until cross-family ownership transfers are added.
+            loader = std::make_unique<resource_loader>(device.get(), allocator,
+                queueFamilyIndices.graphicsFamily.value(),
+                queueFamilyIndices.graphicsFamily.value(),
+                std::vector<vk::Queue>{graphicsQueue});
+
+            if(config.headless || config.workaround_no_swapchain) {
+                swapchainFormat = vk::SurfaceFormatKHR{
+                    (config.headless_terminal && !config.workaround_no_swapchain) ? vk::Format::eR8G8B8A8Srgb : vk::Format::eB8G8R8A8Srgb,
+                    vk::ColorSpaceKHR::eSrgbNonlinear
+                };
+                swapchainExtent = config.workaround_no_swapchain ? vk::Extent2D{window_width, window_height} : vk::Extent2D{config.width, config.height};
+                swapchainImageCount = MAX_FRAMES_IN_FLIGHT;
+                swapchainPresentMode = vk::PresentModeKHR::eImmediate;
+                swapchainFinalLayout = vk::ImageLayout::eTransferSrcOptimal;
+                spdlog::debug("Using fake swapchain with {} images of format {}, extent {}x{}",
+                    swapchainImageCount, vk::to_string(swapchainFormat.format), swapchainExtent.width, swapchainExtent.height);
+
+                swapchainImages.clear();
+                swapchainImageViews.clear();
+                swapchainImageViewsRaw.clear();
+                for(unsigned int i=0; i<swapchainImageCount; i++) {
+                    headlessTextures.emplace_back(device.get(), allocator,
+                        static_cast<int>(swapchainExtent.width), static_cast<int>(swapchainExtent.height),
+                        vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled,
+                        swapchainFormat.format, vk::SampleCountFlagBits::e1);
+                    swapchainImages.push_back(headlessTextures.back().image);
+                    vk::ImageViewCreateInfo view_info({}, swapchainImages.back(), vk::ImageViewType::e2D, swapchainFormat.format,
+                        vk::ComponentMapping{}, vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));
+                    swapchainImageViews.push_back(device->createImageViewUnique(view_info));
+                    swapchainImageViewsRaw.push_back(swapchainImageViews.back().get());
+
+                    vk::BufferCreateInfo buffer_info({}, swapchainExtent.width*swapchainExtent.height*4, vk::BufferUsageFlagBits::eTransferDst);
+                    vma::AllocationCreateInfo alloc_info({}, vma::MemoryUsage::eGpuToCpu);
+                    auto [buf, alloc] = allocator.createBufferUnique(buffer_info, alloc_info);
+                    headlessOutputBuffers.push_back(std::move(buf));
+                    headlessOutputAllocations.push_back(std::move(alloc));
+
+                    headlessFences.push_back(device->createFenceUnique(vk::FenceCreateInfo()));
+                }
+
+                vk::CommandPoolCreateInfo pool_info({}, queueFamilyIndices.graphicsFamily.value());
+                headlessCommandPool = device->createCommandPoolUnique(vk::CommandPoolCreateInfo(vk::CommandPoolCreateFlagBits::eResetCommandBuffer, queueFamilyIndices.graphicsFamily.value()));
+                headlessCommandBuffersPre = device->allocateCommandBuffers(vk::CommandBufferAllocateInfo(headlessCommandPool.get(), vk::CommandBufferLevel::ePrimary, swapchainImageCount));
+                headlessCommandBuffersPost = device->allocateCommandBuffers(vk::CommandBufferAllocateInfo(headlessCommandPool.get(), vk::CommandBufferLevel::ePrimary, swapchainImageCount));
+            } else {
+                auto formatIt = std::ranges::find_if(swapchainSupport.formats, [](auto f){
+                    return f.format == vk::Format::eB8G8R8A8Srgb && f.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;
+                });
+                swapchainFormat = formatIt == swapchainSupport.formats.end() ? swapchainSupport.formats[0] : *formatIt;
+                if(spdlog::should_log(spdlog::level::debug))
+                {
+                    auto props = physicalDevice.getFormatProperties(swapchainFormat.format);
+                    spdlog::debug("Swapchain format: {}, color space: {}, linear tiling features: {}, optimal tiling features: {}, buffer features: {}",
+                        vk::to_string(swapchainFormat.format), vk::to_string(swapchainFormat.colorSpace),
+                        vk::to_string(props.linearTilingFeatures), vk::to_string(props.optimalTilingFeatures),
+                        vk::to_string(props.bufferFeatures));
+                }
+
+                recreateSwapchain(false);
+            }
+
+            for(auto& image : swapchainImages)
+            {
+                imageAvailableSemaphores.push_back(device->createSemaphoreUnique(vk::SemaphoreCreateInfo()));
+                renderFinishedSemaphores.push_back(device->createSemaphoreUnique(vk::SemaphoreCreateInfo()));
+                fences.push_back(device->createFenceUnique(vk::FenceCreateInfo(vk::FenceCreateFlagBits::eSignaled)));
+
+                inFlightFences.push_back(fences.back().get());
+                imagesInFlight.push_back(vk::Fence());
+            }
+
+#if !defined(NDEBUG) && __linux__
+            debugName(device.get(), graphicsQueue, "Graphics Queue");
+            debugName(device.get(), presentQueue, "Present Queue");
+            for(int i=0; i<swapchainImageCount; i++)
+            {
+                debugName(device.get(), imageAvailableSemaphores[i].get(), "Image available Semaphore #"+std::to_string(i));
+                debugName(device.get(), renderFinishedSemaphores[i].get(), "Render finished Semaphore #"+std::to_string(i));
+                debugName(device.get(), fences[i].get(), "Render Fence #"+std::to_string(i));
+            }
+#endif
+
+            {
+                auto path = get_cache_dir() / config.name / "pipeline_cache.bin";
+
+                std::ifstream in(path, std::ios::binary);
+                if(in) {
+                    std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                    spdlog::debug("Loaded pipeline cache of {} bytes", data.size()*sizeof(decltype(data)::value_type));
+                    vk::PipelineCacheCreateInfo cache_info({}, data.size(), data.data());
+                    pipelineCache = device->createPipelineCacheUnique(cache_info);
+                }
+                else {
+                    spdlog::debug("No existing pipeline cache found");
+                    vk::PipelineCacheCreateInfo cache_info({}, 0, nullptr);
+                    pipelineCache = device->createPipelineCacheUnique(cache_info);
+                }
+            }
+        }
+
+        int rateDeviceSuitability(vk::PhysicalDevice phyDev) {
+            int score = 0;
+
+            auto props = phyDev.getProperties();
+            if(props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu)
+                score += 100000;
+            if(props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu)
+                score += 50000;
+            score += props.limits.maxImageDimension2D;
+
+            if(!findQueueFamilies(phyDev).isComplete())
+                score = 0;
+            if(score > 0 && !config.headless && !config.workaround_no_swapchain) {
+                auto support = querySwapChainSupport(phyDev);
+                if(support.formats.empty() || support.presentModes.empty()) {
+                    score = 0;
+                }
+            }
+
+            return score;
+        }
+        QueueFamilyIndices findQueueFamilies(vk::PhysicalDevice phyDev) {
+            QueueFamilyIndices indices{};
+
+            auto families = phyDev.getQueueFamilyProperties();
+
+            unsigned index = 0;
+            for(auto& family : families)
+            {
+                if(family.queueFlags & vk::QueueFlagBits::eGraphics)
+                    indices.graphicsFamily = index;
+                else if(family.queueFlags & vk::QueueFlagBits::eTransfer)
+                    indices.transferFamily = index;
+                if(!config.headless && !config.workaround_no_swapchain && phyDev.getSurfaceSupportKHR(index, surface.get()))
+                    indices.presentFamily = index;
+                index++;
+            }
+            if(config.headless || config.workaround_no_swapchain) {
+                indices.presentFamily = indices.graphicsFamily;
+            }
+
+            return indices;
+        }
+        SwapChainSupportDetails querySwapChainSupport(vk::PhysicalDevice phyDev) {
+            SwapChainSupportDetails details;
+            details.capabilities = phyDev.getSurfaceCapabilitiesKHR(surface.get());
+            details.formats = phyDev.getSurfaceFormatsKHR(surface.get());
+            details.presentModes = phyDev.getSurfacePresentModesKHR(surface.get());
+
+            return details;
+        }
+
+        void handle_sdl_events(bool& should_exit) {
+            /* Native providers dispatch their own display queue; SDL's is
+             * pumped by SDL_PollEvent below. */
+            if(surface_source) {
+                surface_source->pump();
+            }
+
+            sdl::Event event;
+            while(sdl::PollEvent(&event)) {
+                switch(event.type) {
+                    case sdl::EventType::SDL_QUIT:
+                        should_exit = true;
+                        return;
+                    case sdl::EventType::SDL_KEYDOWN:
+                        if(keyboard_handler)
+                            keyboard_handler->key_down(event.key.keysym);
+                        break;
+                    case sdl::EventType::SDL_KEYUP:
+                        if(keyboard_handler)
+                            keyboard_handler->key_up(event.key.keysym);
+                        break;
+                    case sdl::EventType::SDL_MOUSEWHEEL:
+                        if(keyboard_handler)
+                            keyboard_handler->mouse_wheel(event.wheel.preciseX, event.wheel.preciseY);
+                        break;
+                    case sdl::EventType::SDL_WINDOWEVENT:
+                        if(event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event.window.event == SDL_WINDOWEVENT_RESIZED) {
+                            window_width = static_cast<uint32_t>(std::max(1, event.window.data1));
+                            window_height = static_cast<uint32_t>(std::max(1, event.window.data2));
+                            swapchainDirty = true;
+                        }
+                        break;
+                    case sdl::EventType::SDL_CONTROLLERBUTTONDOWN:
+                        if(controller_handler)
+                            controller_handler->button_down(controllers[event.cbutton.which].get(),
+                                static_cast<sdl::GameControllerButton>(event.cbutton.button)
+                            );
+                        break;
+                    case sdl::EventType::SDL_CONTROLLERBUTTONUP:
+                        if(controller_handler)
+                            controller_handler->button_up(controllers[event.cbutton.which].get(),
+                                static_cast<sdl::GameControllerButton>(event.cbutton.button)
+                            );
+                        break;
+                    case sdl::EventType::SDL_CONTROLLERAXISMOTION:
+                        if(controller_handler)
+                            controller_handler->axis_motion(controllers[event.caxis.which].get(),
+                                static_cast<sdl::GameControllerAxis>(event.caxis.axis),
+                                event.caxis.value
+                            );
+                        break;
+                    case sdl::EventType::SDL_CONTROLLERDEVICEADDED:
+                        if(config.sdl_gamepads && sdl::IsGameController(event.cdevice.which)) {
+                            auto controller = sdl::GameControllerOpen(event.cdevice.which);
+                            if(controller) {
+                                sdl::JoystickID id = sdl::JoystickInstanceID(sdl::GameControllerGetJoystick(controller));
+                                controllers[id] = std::unique_ptr<sdl::GameController, sdl_controller_closer>(controller);
+                                spdlog::debug("Connected controller \"{}\" with id {}", sdl::GameControllerName(controller), id);
+                                if(controller_handler)
+                                    controller_handler->add_controller(controller);
+                            } else {
+                                spdlog::warn("Failed to open controller {}: {}", event.cdevice.which, sdl::GetError());
+                            }
+                        }
+                        break;
+                    case sdl::EventType::SDL_CONTROLLERDEVICEREMOVED:
+                        if(!config.sdl_gamepads) {
+                            break;
+                        }
+                        if(controller_handler)
+                            controller_handler->remove_controller(controllers[event.cdevice.which].get());
+                        if(controllers.contains(event.cdevice.which)) {
+                            spdlog::debug("Disconnected controller \"{}\" with id {}", sdl::GameControllerName(controllers[event.cdevice.which].get()), event.cdevice.which);
+                            controllers.erase(event.cdevice.which);
+                        }
+                }
+            }
+        }
+
+        /*
+         * True when there is a line to read, from *either* source.
+         *
+         * `input_available` selects on the raw fd, but `std::cin` has its own
+         * buffer: one read pulls everything available off the fd, so a second line
+         * already sitting in that buffer is invisible to select() and does not get
+         * processed until the *next* write arrives. For a key sent as a
+         * down/up pair that delays the release by however long the driver sleeps
+         * between keys — typically 300 ms, which is exactly the auto-repeat
+         * threshold, so a single press turned into two or three moves and any
+         * scripted navigation drifted. Check the stream buffer too.
+         */
+        static bool headless_line_ready() {
+            /* While std::cin is tied to C's stdin it keeps no buffer of its own:
+             * the waiting line sits in stdin's, and in_avail() below says 0. */
+            [[maybe_unused]] static const bool untied = std::ios::sync_with_stdio(false);
+            return std::cin.rdbuf()->in_avail() > 0 || input_available(STDIN_FILENO);
+        }
+
+        void handle_headless_commands(bool& should_exit) {
+            while(headless_line_ready() && !std::cin.eof()) {
+                std::string line;
+                std::getline(std::cin, line);
+
+                std::istringstream iss(line);
+                std::string cmd;
+                iss >> cmd;
+                if(cmd == "quit" || cmd == "exit") {
+                    should_exit = true;
+                    return;
+                } else if(cmd == "keyboard") {
+                    std::string subcmd;
+                    iss >> subcmd;
+
+                    sdl::Keysym keysym;
+                    std::underlying_type_t<decltype(keysym.scancode)> scancode{};
+                    iss >> scancode >> keysym.sym >> keysym.mod;
+                    keysym.scancode = static_cast<decltype(keysym.scancode)>(scancode);
+
+                    if(subcmd == "down") {
+                        if(keyboard_handler) {
+                            keyboard_handler->key_down(keysym);
+                        }
+                    } else if(subcmd == "up") {
+                        if(keyboard_handler) {
+                            keyboard_handler->key_up(keysym);
+                        }
+                    }
+                } else if(cmd == "axis") {
+                    /*
+                     * `axis <n> <value>` — drive one game-controller axis, so
+                     * analog-stick behaviour can be tested headless. Without this
+                     * the harness can only press keys, which leaves anything the
+                     * sticks do (a draggable window, a scroll) untestable, and
+                     * "compiles" is not "works".
+                     *
+                     * `n` is SDL's own axis number (LEFTX 0, LEFTY 1, RIGHTX 2,
+                     * RIGHTY 3) and `value` its raw -32768..32767. The controller
+                     * pointer is null because there is no device: handlers use it
+                     * only as an identity token, never dereference it.
+                     */
+                    int axis_index = 0;
+                    int value = 0;
+                    iss >> axis_index >> value;
+                    if(controller_handler) {
+                        controller_handler->axis_motion(nullptr,
+                            static_cast<sdl::GameControllerAxis>(axis_index),
+                            static_cast<int16_t>(std::clamp(value, -32768, 32767)));
+                    }
+                }
+            }
+        }
+
+        void handle_headless_terminal(bool& should_exit) {
+            const auto emulate_key = [this](sdl::Scancode scancode, sdl::KeyCode sym, sdl::Keymod mod) {
+                if(keyboard_handler) {
+                    sdl::Keysym keysym{scancode, sym, static_cast<uint16_t>(mod)};
+                    keyboard_handler->key_down(keysym);
+                    keyboard_handler->key_up(keysym);
+                }
+            };
+
+            using sdl::Scancode;
+            using sdl::KeyCode;
+            using sdl::Keymod;
+            while(headless_line_ready() && !std::cin.eof()) {
+                int c = std::cin.get();
+                if(c == '\e') {
+                    c = std::cin.get();
+                    if(c == '[') {
+                        c = std::cin.get();
+                        switch(c) {
+                            case 'A': // up
+                                emulate_key(Scancode::SDL_SCANCODE_UP, KeyCode::SDLK_UP, Keymod::KMOD_NONE);
+                                break;
+                            case 'B': // down
+                                emulate_key(Scancode::SDL_SCANCODE_DOWN, KeyCode::SDLK_DOWN, Keymod::KMOD_NONE);
+                                break;
+                            case 'C': // right
+                                emulate_key(Scancode::SDL_SCANCODE_RIGHT, KeyCode::SDLK_RIGHT, Keymod::KMOD_NONE);
+                                break;
+                            case 'D': // left
+                                emulate_key(Scancode::SDL_SCANCODE_LEFT, KeyCode::SDLK_LEFT, Keymod::KMOD_NONE);
+                                break;
+                            default:
+                                spdlog::warn("Unknown escape sequence: \\e[\\x5b{}", c);
+                                break;
+                        }
+                    } else if(c == '\x1b') {
+                        emulate_key(Scancode::SDL_SCANCODE_ESCAPE, KeyCode::SDLK_ESCAPE, Keymod::KMOD_NONE);
+                    } else {
+                        spdlog::warn("Unknown escape sequence: \\e{}", c);
+                    }
+                } else {
+                    switch(c) {
+                        case '\n': emulate_key(Scancode::SDL_SCANCODE_RETURN, KeyCode::SDLK_RETURN, Keymod::KMOD_NONE); break;
+                        case '\r': emulate_key(Scancode::SDL_SCANCODE_RETURN, KeyCode::SDLK_RETURN, Keymod::KMOD_NONE); break;
+                        case '\t': emulate_key(Scancode::SDL_SCANCODE_TAB, KeyCode::SDLK_TAB, Keymod::KMOD_NONE); break;
+                        case '\b': emulate_key(Scancode::SDL_SCANCODE_BACKSPACE, KeyCode::SDLK_BACKSPACE, Keymod::KMOD_NONE); break;
+                        default: {
+                            if(c >= 'a' && c <= 'z') {
+                                emulate_key(static_cast<Scancode>(Scancode::SDL_SCANCODE_A + c - 'a'), static_cast<KeyCode>(KeyCode::SDLK_a + c - 'a'), Keymod::KMOD_NONE);
+                            } else if(c >= 'A' && c <= 'Z') {
+                                emulate_key(static_cast<Scancode>(Scancode::SDL_SCANCODE_A + c - 'A'), static_cast<KeyCode>(KeyCode::SDLK_a + c - 'A'), Keymod::KMOD_SHIFT);
+                            } else if(c >= '0' && c <= '9') {
+                                emulate_key(static_cast<Scancode>(Scancode::SDL_SCANCODE_0 + c - '0'), static_cast<KeyCode>(KeyCode::SDLK_0 + c - '0'), Keymod::KMOD_NONE);
+                            } else if(c == ' ') {
+                                emulate_key(Scancode::SDL_SCANCODE_SPACE, KeyCode::SDLK_SPACE, Keymod::KMOD_NONE);
+                            } else {
+                                spdlog::warn("Unknown character: {}", c);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+};
+
+}

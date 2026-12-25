@@ -1,0 +1,348 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+module;
+
+#include <cstdint>
+#include <atomic>
+#include <chrono>
+#include <exception>
+#include <filesystem>
+#include <functional>
+#include <future>
+#include <mutex>
+#include <queue>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <variant>
+#include <version>
+
+export module dreamrender:resource_loader;
+
+import :texture;
+import :model;
+import :utils;
+
+import spdlog;
+import vulkan_hpp;
+import vma;
+
+namespace dreamrender {
+
+class texture;
+class model;
+
+enum class LoadType
+{
+    Texture,
+    Image,
+    Buffer,
+    Model
+};
+
+#if __cpp_lib_move_only_function >= 202110L && __linux__
+export using LoaderFunction = std::move_only_function<void(uint8_t*, size_t)>;
+#else
+export using LoaderFunction = std::function<void(uint8_t*, size_t)>;
+#endif
+export struct LoadDataView {
+    std::span<const uint8_t> data;
+    std::string type;
+
+    LoadDataView(std::span<const uint8_t> data, std::string_view type = "") : data(data), type(type) {}
+};
+/* What a camera wrote beside a JPEG; empty strings and 0 where it says nothing. */
+export struct photo_facts {
+    int orientation = 1;            // as Exif counts them, 1 to 8; textures are loaded upright
+    unsigned int width = 0;         // of the file, upright, before any shrinking
+    unsigned int height = 0;
+    std::string taken, maker, model;
+};
+export photo_facts read_photo_facts(const std::filesystem::path& path);
+
+struct LoadTask
+{
+    LoadType type;
+    std::variant<std::filesystem::path, LoaderFunction, LoadDataView> src;
+    std::variant<texture*, abstract_model*, vk::Image, vk::Buffer> dst;
+    std::promise<void> promise;
+
+    std::shared_ptr<std::atomic<loading_state>> state = {};
+    unsigned int max_extent = 0; // longest side allowed for an image, 0 for no limit
+    bool mipmaps = false;
+
+    std::string source_name() const;
+};
+
+bool load_model(
+    int index, LoadTask& task,
+    vk::Device device, vma::Allocator allocator, vma::Allocation allocation,
+    vk::CommandBuffer commandBuffer,
+    size_t stagingSize, vk::Buffer stagingBuffer);
+bool load_texture(
+    int index, LoadTask& task, std::mutex& lock,
+    vk::Device device, vma::Allocator allocator, vma::Allocation allocation,
+    vk::CommandBuffer commandBuffer,
+    uint8_t* decodeBuffer, size_t stagingSize, vk::Buffer stagingBuffer);
+
+export class resource_loader
+{
+    public:
+        resource_loader(vk::Device device, vma::Allocator allocator,
+            uint32_t transferFamily, uint32_t graphicsFamily,
+            std::vector<vk::Queue> queues) : device(device), allocator(allocator), transferFamily(transferFamily), graphicsFamily(graphicsFamily)
+        {
+            int index = 0;
+            for(auto& queue : queues)
+            {
+                threads.emplace_back(&resource_loader::loadThread, this, index, queue);
+                index++;
+            }
+        }
+
+        ~resource_loader() {
+            {
+                std::scoped_lock<std::mutex> l(lock);
+                quit = true;
+            }
+            cv.notify_all();
+            for(auto& t : threads) {
+                if(t.joinable()) {
+                    t.join();
+                }
+            }
+        }
+
+        /* `max_extent` caps the longest side of the picture, keeping its shape.
+         * A list of photographs has no use for each one at full size, and every
+         * one of them would be held in video memory at once.
+         * `mipmaps` is for art drawn at well under its own size, or at a size that
+         * changes: without them it shimmers. */
+        std::future<void> loadTexture(texture* texture, std::filesystem::path path, unsigned int max_extent = 0, bool mipmaps = false) {
+            std::future<void> f;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                loading_state state = loading_state::none;
+                if(!texture->state->compare_exchange_strong(state, loading_state::queued)) {
+                    throw std::runtime_error("Texture is in invalid state");
+                }
+
+                tasks.push(LoadTask{.type = LoadType::Texture, .src = path, .dst = texture, .promise = std::promise<void>(), .state = texture->state, .max_extent = max_extent, .mipmaps = mipmaps});
+                f = tasks.back().promise.get_future();
+            }
+            cv.notify_one();
+            return f;
+        }
+        std::future<void> loadTexture(texture* texture, LoaderFunction loader) {
+            std::future<void> f;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                loading_state state = loading_state::none;
+                if(!texture->state->compare_exchange_strong(state, loading_state::queued)) {
+                    throw std::runtime_error("Texture is in invalid state");
+                }
+
+                tasks.push(LoadTask{.type = LoadType::Texture, .src = std::move(loader), .dst = texture, .promise = std::promise<void>(), .state = texture->state});
+                f = tasks.back().promise.get_future();
+            }
+            cv.notify_one();
+            return f;
+        }
+        std::future<void> loadTexture(texture* texture, LoadDataView data) {
+            std::future<void> f;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                loading_state state = loading_state::none;
+                if(!texture->state->compare_exchange_strong(state, loading_state::queued)) {
+                    throw std::runtime_error("Texture is in invalid state");
+                }
+
+                tasks.push(LoadTask{.type = LoadType::Texture, .src = data, .dst = texture, .promise = std::promise<void>(), .state = texture->state});
+                f = tasks.back().promise.get_future();
+            }
+            cv.notify_one();
+            return f;
+        }
+
+        std::future<void> loadModel(abstract_model* model, std::filesystem::path filename) {
+            std::future<void> f;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                loading_state state = loading_state::none;
+                if(!model->state->compare_exchange_strong(state, loading_state::queued)) {
+                    throw std::runtime_error("Model is in invalid state");
+                }
+
+                tasks.push(LoadTask{.type = LoadType::Model, .src = filename, .dst = model, .promise = std::promise<void>(), .state = model->state});
+                f = tasks.back().promise.get_future();
+            }
+            cv.notify_one();
+            return f;
+        }
+        std::future<void> loadModel(abstract_model* model, LoadDataView data) {
+            std::future<void> f;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                loading_state state = loading_state::none;
+                if(!model->state->compare_exchange_strong(state, loading_state::queued)) {
+                    throw std::runtime_error("Model is in invalid state");
+                }
+
+                tasks.push(LoadTask{.type = LoadType::Model, .src = data, .dst = model, .promise = std::promise<void>(), .state = model->state});
+                f = tasks.back().promise.get_future();
+            }
+            cv.notify_one();
+            return f;
+        }
+
+        vk::Device getDevice() const { return device; }
+        vma::Allocator getAllocator() const { return allocator; }
+    private:
+        vk::Device device;
+        vma::Allocator allocator;
+
+        uint32_t transferFamily;
+        uint32_t graphicsFamily;
+
+        std::mutex lock;
+        std::vector<std::thread> threads;
+        std::queue<LoadTask> tasks;
+        std::condition_variable cv;
+        bool quit = false;
+
+        void loadThread(int index, vk::Queue queue) {
+            vk::UniqueCommandPool pool;
+            vk::UniqueCommandBuffer commandBuffer;
+            vk::UniqueFence fence;
+            vk::Buffer stagingBuffer;
+            vma::Allocation allocation;
+            {
+                std::scoped_lock<std::mutex> l(lock);
+
+                // Use transient + resettable command buffers to reduce pool-wide resets
+                pool = device.createCommandPoolUnique(
+                        vk::CommandPoolCreateInfo(vk::CommandPoolCreateFlagBits::eTransient | vk::CommandPoolCreateFlagBits::eResetCommandBuffer, transferFamily));
+                commandBuffer = std::move(device.allocateCommandBuffersUnique(
+                        vk::CommandBufferAllocateInfo(pool.get(), vk::CommandBufferLevel::ePrimary, 1)).back());
+                fence = device.createFenceUnique(vk::FenceCreateInfo());
+
+                vk::BufferCreateInfo buffer_info({}, stagingSize, vk::BufferUsageFlagBits::eTransferSrc, vk::SharingMode::eExclusive);
+                vma::AllocationCreateInfo alloc_info({}, vma::MemoryUsage::eCpuToGpu);
+                std::tie(stagingBuffer, allocation) = allocator.createBuffer(buffer_info, alloc_info);
+            }
+
+            std::unique_ptr<uint8_t[]> cpuBuffer = std::make_unique<uint8_t[]>(stagingSize);
+
+            spdlog::info("[Resource Loader {}]: Started", index);
+            std::unique_lock<std::mutex> l(lock);
+            do
+            {
+                cv.wait(l, [this]{
+                    return (tasks.size() || quit);
+                });
+
+                if(!quit && tasks.size())
+                {
+                    auto task = std::move(tasks.front());
+                    tasks.pop();
+                    l.unlock();
+
+                    if(task.state->load() != loading_state::queued) {
+                        spdlog::debug("[Resource Loader {}] Task {} is already destroyed", index, task.source_name());
+                        task.promise.set_value();
+                        l.lock();
+                        continue;
+                    }
+
+                    spdlog::debug("[Resource Loader {}] Loading {}", index,
+                        std::holds_alternative<std::filesystem::path>(task.src) ? std::get<std::filesystem::path>(task.src).string() : "dynamic resource");
+                    auto t0 = std::chrono::high_resolution_clock::now();
+                    std::exception_ptr error;
+                    bool okay = false;
+                    try {
+                        if(task.type == LoadType::Texture)
+                        {
+                            okay = load_texture(index, task, lock, device, allocator, allocation, commandBuffer.get(), cpuBuffer.get(), stagingSize, stagingBuffer);
+                        }
+                        else if(task.type == LoadType::Model)
+                        {
+                            okay = load_model(index, task, device, allocator, allocation, commandBuffer.get(), stagingSize, stagingBuffer);
+                        }
+                        if(okay) {
+                            std::array<vk::SubmitInfo, 1> submits = {
+                                vk::SubmitInfo({}, {}, commandBuffer.get(), {})
+                            };
+                            queue.submit(submits, fence.get());
+                            vk::Result result = device.waitForFences(fence.get(), true, UINT64_MAX);
+                            if(result != vk::Result::eSuccess)
+                            {
+                                spdlog::error("[Resource Loader {}] Waiting for fence failed: {}", index, vk::to_string(result));
+                            }
+                            // Reset only the command buffer and fence instead of the entire pool
+                            commandBuffer.get().reset();
+                            device.resetFences(fence.get());
+
+                            if(std::holds_alternative<texture*>(task.dst))
+                                std::get<texture*>(task.dst)->loaded.store(true, std::memory_order_release);
+                            else if(std::holds_alternative<abstract_model*>(task.dst))
+                                std::get<abstract_model*>(task.dst)->loaded = true;
+
+                            auto t1 = std::chrono::high_resolution_clock::now();
+                            auto time = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+                            spdlog::debug("[Resource Loader {}] Loaded {} into {} in {} ms", index,
+                                task.source_name(),
+                                std::holds_alternative<texture*>(task.dst) ? static_cast<void*>(std::get<texture*>(task.dst)->image) :
+                                (std::holds_alternative<abstract_model*>(task.dst) ? std::get<0>(std::get<abstract_model*>(task.dst)->get_vertex_buffer()) : nullptr),
+                                time
+                            );
+                        }
+                    } catch(const std::exception& e) {
+                        error = std::current_exception();
+                        spdlog::error("[Resource Loader {}] Failed loading {}: {}", index, task.source_name(), e.what());
+                    } catch(...) {
+                        error = std::current_exception();
+                        spdlog::error("[Resource Loader {}] Failed loading {} with unknown exception", index, task.source_name());
+                    }
+
+                    if(error) {
+                        try {
+                            commandBuffer.get().reset();
+                            device.resetFences(fence.get());
+                        } catch(...) {
+                        }
+                    }
+                    if(!okay && !error) {
+                        error = std::make_exception_ptr(std::runtime_error("Failed loading " + task.source_name()));
+                    }
+
+                    task.state->store(loading_state::loaded, std::memory_order_release);
+                    task.state->notify_all();
+
+                    if(error) {
+                        task.promise.set_exception(error);
+                    } else {
+                        task.promise.set_value();
+                    }
+
+                    l.lock();
+                }
+            } while(!quit);
+
+            allocator.destroyBuffer(stagingBuffer, allocation);
+            spdlog::info("[Resource Loader {}]: Quit", index);
+        }
+
+        constexpr static vk::DeviceSize stagingSize = 16*1024*1024;
+};
+
+}
