@@ -24,7 +24,7 @@ console itself, and the notes behind the numbers are in [`docs`](docs).
 real PS3 and stays closer to it than most, then changes things on purpose where a
 PC in 2026 deserves better: your whole game library in one column, big artwork,
 friends from Discord, a modern browser. If something differs from the console, it
-should be because it only makes sense too.
+should be because it only makes sense.
 
 > **Early days.** So far it has run on one PC. The menu over a game is tested in a
 > sandbox but not yet proven with a real game. The [roadmap](docs/ROADMAP.md) says
