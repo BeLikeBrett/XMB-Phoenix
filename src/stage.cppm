@@ -1,4 +1,4 @@
-/* XMB Phoenix — what it asks of the desktop
+/* XMB Phoenix — the one screen everything is on
  *
  * Copyright (C) 2026 Brett
  *
@@ -21,28 +21,48 @@ module;
 #include <string>
 #include <vector>
 
-export module phoenix.desktop;
+export module phoenix.stage;
 
 /*
- * What the shell asks of the desktop it runs on: which windows there are, to put
- * one in front or close it, and to start a program that outlives us. Windows are
- * known on niri and Sway; elsewhere `windows()` says nothing, and callers make do
- * with whether our own window has the focus.
+ * The one screen everything happens on.
+ *
+ * The launcher starts gamescope and the shell in it, so Steam, its store and
+ * every game are windows inside ours and none of them ever reaches the desktop.
+ * gamescope shows what it is told to; this is what tells it. A window nobody has
+ * asked for stays unseen, and when the one on screen goes, the one before it is
+ * back, down to the shell at the bottom.
+ *
+ * Without gamescope `inside()` is false, `windows()` knows nothing, and a game
+ * opens wherever the desktop puts it.
  */
-export namespace desktop {
+export namespace stage {
+
+enum class kind {
+    shell,
+    overlay,        // the XMB over a game: always on top, never listed
+    big_picture,
+    steam,          // any other window of the client's
+    game,
+};
 
 struct window {
-    long long id = 0;
+    unsigned int id = 0;
     std::string app;        // "steam", "steam_app_620"
     std::string title;
     int pid = 0;
-    bool focused = false;
+    stage::kind kind = stage::kind::game;
+    bool focused = false;   // on screen now
 };
+
+[[nodiscard]] bool inside();
+
+/* The shell's: sorts every window that turns up, from now until it ends. */
+void open();
 
 std::optional<std::vector<window>> windows();
 bool focus(const window& w);
 bool close(const window& w);
-/* Puts this shell's own window in front. */
+/* The shell itself, whatever else is open behind it. */
 bool focus_self();
 
 /* Starts a program on its own, with `extra_env` ("NAME=value") on top of ours. */

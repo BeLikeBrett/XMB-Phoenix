@@ -33,6 +33,7 @@ module;
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <signal.h>
@@ -41,7 +42,7 @@ module;
 module phoenix.session;
 
 import spdlog;
-import phoenix.desktop;
+import phoenix.stage;
 import phoenix.steam;
 
 namespace session {
@@ -52,10 +53,14 @@ std::mutex mutex;
 status current_status;
 std::filesystem::path watch_dir;
 std::chrono::steady_clock::time_point last_scan{};
+bool raise_it = false;      // ours to put on screen when its window comes
+std::optional<std::chrono::steady_clock::time_point> shop_due;
 
 /* /proc scanning is not free; once a second is plenty for "did the game start
  * or stop". */
 constexpr auto scan_interval = std::chrono::seconds(1);
+/* While something is on its way to the screen. */
+constexpr auto eager_interval = std::chrono::milliseconds(150);
 
 /* If the real process never shows up in this long, the launch failed (or the
  * user bounced off a Steam dialog) and we stop watching. */
@@ -221,22 +226,31 @@ std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool fir
     return found;
 }
 
-/*
- * Whether the game has a window up. Steam's games are named after their app id,
- * which matters because under Proton the window belongs to Xwayland's helper and
- * not to any process of the game's.
- */
-std::optional<desktop::window> window_of(const std::vector<desktop::window>& all,
+/* The game's window. Its name or its process settles it; failing that, inside the
+ * stage nothing but the game has one (Xwayland's helpers and launchers do too). */
+std::optional<stage::window> window_of(const std::vector<stage::window>& all,
     const std::string& game_id, const std::filesystem::path& dir)
 {
+    if(game_id == store_id) {
+        const auto it = std::ranges::find(all, stage::kind::big_picture, &stage::window::kind);
+        return it != all.end() ? std::optional(*it) : std::nullopt;
+    }
     const auto steam_name = game_id.starts_with("steam:") ? "steam_app_" + game_id.substr(game_id.find(':') + 1) : std::string{};
-    const auto pids = collect_processes_in(dir, false);
+    std::optional<stage::window> any;
+    std::vector<int> pids;
     for(const auto& w : all) {
+        if(w.kind != stage::kind::game) {
+            continue;
+        }
+        if(pids.empty()) {
+            pids = collect_processes_in(dir, false);
+        }
         if((!steam_name.empty() && w.app == steam_name) || std::ranges::find(pids, w.pid) != pids.end()) {
             return w;
         }
+        any = w;
     }
-    return std::nullopt;
+    return any;
 }
 
 int find_process_in(const std::filesystem::path& dir) {
@@ -254,19 +268,51 @@ bool launch(const library::game& game) {
 
     const auto args = game.src == library::source::steam
         ? steam::launch_args(game.id.substr(game.id.find(':') + 1)) : game.launch_args;
-    if(!desktop::start(args, steam::pad_env())) {
+    if(!stage::start(args, steam::pad_env())) {
         spdlog::warn("Session: failed to launch {}", game.title);
         return false;
     }
 
-    follow(game);
+    follow(game, true);
 
     spdlog::info("Session: launched {}, waiting for its process", game.title);
     return true;
 }
 
-void follow(const library::game& game) {
+void open_store() {
+    steam::open("steam://open/bigpicture");
+    follow_store(true);
+}
+
+void follow_store(bool raise) {
     std::lock_guard lock(mutex);
+    current_status = status{};
+    current_status.state = state::starting;
+    current_status.game_id = store_id;
+    current_status.title = "Steam Store";
+    current_status.started_at = std::chrono::steady_clock::now();
+    watch_dir.clear();
+    raise_it = raise;
+    last_scan = {};
+}
+
+void look_around(const std::vector<library::game>& games) {
+    if(const auto all = stage::windows()) {
+        const auto front = std::ranges::find(*all, true, &stage::window::focused);
+        if(front != all->end() && front->kind == stage::kind::game && current().game_id == store_id) {
+            clear();
+        }
+        if(front != all->end() && front->kind == stage::kind::big_picture && !busy()) {
+            follow_store();
+        }
+    }
+    poll();
+    adopt(games);
+}
+
+void follow(const library::game& game, bool raise) {
+    std::lock_guard lock(mutex);
+    raise_it = raise;
     current_status = status{};
     current_status.state = state::starting;
     current_status.game_id = game.id;
@@ -278,10 +324,10 @@ void follow(const library::game& game) {
 
 bool show_game() {
     std::lock_guard lock(mutex);
-    const auto all = desktop::windows();
+    const auto all = stage::windows();
     const auto w = all && current_status.state != state::idle
         ? window_of(*all, current_status.game_id, watch_dir) : std::nullopt;
-    return w && desktop::focus(*w);
+    return w && stage::focus(*w);
 }
 
 bool adopt(const std::vector<library::game>& games) {
@@ -316,15 +362,38 @@ void poll() {
     }
 
     auto now = std::chrono::steady_clock::now();
-    if(now - last_scan < scan_interval) {
+    if(now - last_scan < (current_status.window || !stage::inside() ? std::chrono::milliseconds(scan_interval) : eager_interval)) {
         return;
     }
     last_scan = now;
 
-    if(!current_status.window) {
-        const auto all = desktop::windows();
+    const bool store = current_status.game_id == store_id;
+    if(!current_status.window || store) {
+        const auto all = stage::windows();
         current_status.windows_known = all.has_value();
-        current_status.window = all && window_of(*all, current_status.game_id, watch_dir);
+        const auto w = all ? window_of(*all, current_status.game_id, watch_dir) : std::nullopt;
+        if(w && !current_status.window && raise_it) {
+            stage::focus(*w);
+        }
+        const bool had = std::exchange(current_status.window, w.has_value());
+        if(store) {
+            if(w) {
+                current_status.state = state::running;
+                current_status.pid = w->pid;
+                /* It opens on its home screen, and takes a moment to listen. */
+                if(raise_it && !had) {
+                    shop_due = now + std::chrono::milliseconds(1500);
+                }
+                if(shop_due && now > *shop_due) {
+                    shop_due.reset();
+                    steam::open("steam://openurl/https://store.steampowered.com/");
+                }
+            } else if(had || now - current_status.started_at > start_timeout) {
+                spdlog::info("Session: the store {}", had ? "has closed" : "did not open");
+                current_status = status{};
+            }
+            return;
+        }
     }
 
     if(current_status.state == state::starting) {
@@ -409,6 +478,9 @@ bool quit_current() {
     }
 
     spdlog::info("Session: asking {} to quit", current_status.title);
+    if(current_status.game_id == store_id) {
+        return steam::open("steam://close/bigpicture");
+    }
 
     auto targets = collect_processes_in(watch_dir, false);
     if(targets.empty() && is_pid_alive(current_status.pid)) {

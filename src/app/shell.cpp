@@ -63,7 +63,7 @@ import vma;
 import sdl2;
 import phoenix.config;
 import phoenix.session;
-import phoenix.desktop;
+import phoenix.stage;
 import phoenix.overlay;
 import phoenix.steam;
 import phoenix.constants;
@@ -2362,11 +2362,11 @@ namespace app
         }
         if(!companions_started && std::chrono::steady_clock::now() - began > std::chrono::seconds(6)) {
             companions_started = true;
-            if(config::CONFIG.ingameXmb && std::getenv("WAYLAND_DISPLAY") != nullptr) {
+            if(config::CONFIG.ingameXmb && (stage::inside() || std::getenv("WAYLAND_DISPLAY") != nullptr)) {
                 std::error_code ec;
                 const auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
                 if(!ec) {
-                    desktop::start({self.string(), "--overlay", "--with", std::to_string(::getpid())});
+                    stage::start({self.string(), "--overlay", "--with", std::to_string(::getpid())});
                 }
             }
             if(config::CONFIG.steamInBackground && steam::installed()) {
@@ -2376,7 +2376,7 @@ namespace app
         if(!companions_started) {
             return;
         }
-        pads.hold(!pads_word.empty() ? pads_word : win->focused() ? "front" : "");
+        pads.hold(!pads_word.empty() ? pads_word : stage::inside() || win->focused() ? "front" : "");
         if(pads.ps_pressed()) {
             session::show_game();
         }

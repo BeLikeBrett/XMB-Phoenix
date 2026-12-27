@@ -27,6 +27,7 @@ module;
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,16 @@ class menu_entry {
          */
         virtual float get_icon_aspect() const {
             return 0.0f;
+        }
+        /* A row of the Photo, Music or Video column: how far from the middle of its
+         * picture the name starts, in screen heights, and whether the picture is one
+         * of its own, drawn as tall as a game's, or a folder's. */
+        struct thumbnail {
+            float name_at;
+            bool own;
+        };
+        virtual std::optional<thumbnail> get_thumbnail() const {
+            return std::nullopt;
         }
         /*
          * A **full-screen backdrop** for this row, or null for the vast majority

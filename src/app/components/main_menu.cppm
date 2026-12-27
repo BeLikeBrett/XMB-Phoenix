@@ -889,6 +889,11 @@ constexpr float game_label_gap          = 69.0f/2160.0f;   // tile's right edge 
  * same proportion as a tile's. */
 constexpr float game_folder_size_selected = 264.0f/2160.0f;
 constexpr float game_folder_size          = game_folder_size_selected*80.0f/176.0f;
+/* The folders of Photo, Music and Video, all three as tall as each other: 0.0655 and
+ * 0.166 of the screen in Sony's user's guide (docs/MEDIA.md). Their art is 178 lines
+ * high, the folder in it 133. */
+constexpr float media_folder_size_selected = 0.166f*178.0f/133.0f;
+constexpr float media_folder_size          = 0.0655f*178.0f/133.0f;
 /* The firmware's folder frame, `item_tex_plain_folder` cropped to its own
  * bounds: 195x133. Taller than a game tile because of the tab. */
 constexpr float ps3_folder_icon_aspect = 1.4662f;

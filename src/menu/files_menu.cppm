@@ -32,6 +32,7 @@ module;
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -92,6 +93,7 @@ class files_menu : public simple_menu {
         const dreamrender::texture& get_icon() const override { return face.shown(icon); }
         dreamrender::texture& get_icon() { return icon; }
         std::string_view get_description() const override { return face.note(description); }
+        std::optional<thumbnail> get_thumbnail() const override;
 
         unsigned int get_submenus_count() const override;
         menu_entry& get_submenu(unsigned int index) const override;

@@ -2,7 +2,7 @@
 
 Steam has to run for its games to start. It does not have to be seen.
 `src/steam.cpp` talks to it, `src/overlay.cpp` looks after its windows and the
-controller, `src/app/components/steam_store.cpp` is the store.
+controller. That it all happens on the shell's own screen is [STAGE.md](STAGE.md).
 
 ## In the background
 
@@ -29,7 +29,7 @@ Reading a pad raw (`/dev/hidraw`) goes around that, so everything started from t
 haptics in the few games that do them over that road.
 
 Where a window knows only keyboard and mouse, the overlay types for you (`src/pad_keys.cpp`,
-through `/dev/uinput`):
+inside the shell's screen only):
 
 - **Big Picture** has a key for every controller button. The table is Steam's own, in its
   interface code: Enter and Escape for ✕ and ○, F3 and F4 for □ and △, F6 and F7 for L1 and R1,
@@ -40,19 +40,16 @@ through `/dev/uinput`):
 
 ## The store
 
-PlayStation Network > Steam Store fades to black, opens Big Picture and sends it to the shop
-front. The PS button closes it again. Steam then opens its ordinary window, which is closed, and
-the shell comes back out of black.
+Game > Steam Store, or PlayStation Network > Steam Store. The screen goes black, Big Picture opens
+in it and is sent to the shop front. The PS button brings the XMB up over it, and "Quit Steam
+Store" there closes it, as with a game. Steam then opens its ordinary window, which is closed
+unseen.
 
 ## The XMB over a game
 
 The shell starts its own overlay and takes it along when it quits (Settings > Game Settings >
-In-Game XMB). `scripts/install-overlay-service.sh` is for having the overlay without the shell.
-The PS button: over a game, the XMB; in the XMB, back to the game; in the store, back to the
-shell; in the shell with a game behind it, to the game.
-
-Knowing which window is in front takes niri or Sway. Elsewhere games and the overlay work, and
-the store opens, but its windows are not looked after.
+In-Game XMB). `scripts/install-overlay-service.sh` is for having it on the desktop without the
+shell.
 
 ## Proven, and not
 

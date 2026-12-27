@@ -47,6 +47,7 @@ import phoenix.messages;
 import phoenix.library;
 import phoenix.overlay;
 import phoenix.session;
+import phoenix.stage;
 
 
 #undef main
@@ -84,6 +85,8 @@ int main(int argc, char *argv[])
         .metavar("N")
         .scan<'i', int>()
         .default_value(0);
+    program.add_argument("--screen").flag()
+        .help("Print the size and refresh rate of the display, and quit");
     program.add_argument("--no-fullscreen").flag()
         .help("Do not start in fullscreen mode");
     program.add_argument("--background-only").flag()
@@ -276,6 +279,16 @@ int main(int argc, char *argv[])
 
     SDL_SetMainReady();
 
+    /* For the launcher, which has to tell gamescope: "2560 1440 165". */
+    if(program.get<bool>("--screen")) {
+        SDL_DisplayMode mode{};
+        if(SDL_Init(SDL_INIT_VIDEO) != 0 || SDL_GetDesktopDisplayMode(program.get<int>("--display"), &mode) != 0) {
+            return 1;
+        }
+        std::cout << mode.w << ' ' << mode.h << ' ' << mode.refresh_rate << std::endl;
+        return 0;
+    }
+
     dreamrender::window_config window_config;
     window_config.name = "XMB Phoenix";
     window_config.title = "XMB Phoenix";
@@ -309,10 +322,20 @@ int main(int argc, char *argv[])
          : config::CONFIG.fullscreenMode == "off" ? dreamrender::fullscreen_mode::windowed
                                                   : dreamrender::fullscreen_mode::borderless);
 
+    if(stage::inside()) {
+        window_config.width = window_config.height = static_cast<unsigned int>(-1);     // all of it
+        window_config.fullscreen = dreamrender::fullscreen_mode::borderless;
+        if(!resident) {
+            stage::open();
+        }
+    }
+
     dreamrender::window window{window_config};
 
 #ifdef DREAMRENDER_HAVE_WAYLAND
-    if(resident || program.get<bool>("--layer-shell")) {
+    if(resident && stage::inside()) {
+        window.set_surface_provider(std::make_unique<dreamrender::gamescope_surface_provider>());
+    } else if(resident || program.get<bool>("--layer-shell")) {
         if(!dreamrender::wayland_surface_provider::available()) {
             spdlog::error("--layer-shell needs a Wayland compositor, but WAYLAND_DISPLAY is not set");
             return 1;
@@ -380,8 +403,7 @@ int main(int argc, char *argv[])
             shell->release_input();
             if(open) {
                 /* Whatever is running now, however it was started. */
-                session::poll();
-                session::adopt(library::load_cache());
+                session::look_around(library::load_cache());
                 if(session::current().state != session::state::idle) {
                     shell->show_running_game();
                 }
@@ -415,6 +437,10 @@ int main(int argc, char *argv[])
                     case overlay::command::show:   if(!open) { set_open(true); } break;
                     case overlay::command::hide:   if(open) { set_open(false); } break;
                     case overlay::command::launched: {
+                        if(control->launched_game() == session::store_id) {
+                            session::follow_store();
+                            break;
+                        }
                         const auto games = library::load_cache();
                         if(const auto it = std::ranges::find(games, control->launched_game(), &library::game::id);
                             it != games.end())

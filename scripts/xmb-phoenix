@@ -65,6 +65,24 @@ case "${1:-}" in
     ctl|--overlay) exec "$BUILD_DIR/xmb-phoenix.bin" "$@" ;;
 esac
 
+# The one screen: gamescope, with the shell in it, so that Steam and every game
+# open inside the shell and not on the desktop beside it (docs/STAGE.md).
+# PHOENIX_NO_STAGE=1 goes without.
+if [ "${1:-}" = "--inside" ]; then
+    shift
+    status=0
+    "$BUILD_DIR/xmb-phoenix.bin" "$@" || status=$?
+    # Steam lives in here with us. Give it the chance to close properly.
+    client=$(cat "$HOME/.steam/steam.pid" 2>/dev/null || echo 0)
+    if [ "$client" -gt 0 ] 2>/dev/null && tr '\0' '\n' < "/proc/$client/environ" 2>/dev/null \
+        | grep -qx "PHOENIX_STAGE=$PHOENIX_STAGE"; then
+        steam -shutdown >/dev/null 2>&1 &
+        n=0
+        while kill -0 "$client" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.2; n=$((n + 1)); done
+    fi
+    exit "$status"
+fi
+
 fullscreen=0
 args=""
 for arg in "$@"; do
@@ -74,9 +92,19 @@ for arg in "$@"; do
     esac
 done
 
-if [ "$fullscreen" -eq 1 ]; then
+if [ -z "${PHOENIX_STAGE:-}" ] && [ -z "${PHOENIX_NO_STAGE:-}" ] && command -v gamescope >/dev/null 2>&1; then
     # shellcheck disable=SC2086
-    exec "$BUILD_DIR/xmb-phoenix.bin" $args
+    if size=$("$BUILD_DIR/xmb-phoenix.bin" $args --screen 2>/dev/null | tail -n 1) && [ -n "$size" ]; then
+        # shellcheck disable=SC2086
+        set -- $size
+        self=$(readlink -f "$0")
+        export PHOENIX_STAGE=$$
+        [ "$fullscreen" -eq 1 ] && full=-f || full=
+        # -e is what lets the shell say which window is shown.
+        # shellcheck disable=SC2086
+        exec gamescope -e $full -W "$1" -H "$2" -w "$1" -h "$2" -r "$3" -- "$self" --inside $args
+    fi
 fi
+[ "$fullscreen" -eq 1 ] || args="--no-fullscreen $args"
 # shellcheck disable=SC2086
-exec "$BUILD_DIR/xmb-phoenix.bin" --no-fullscreen $args
+exec "$BUILD_DIR/xmb-phoenix.bin" $args

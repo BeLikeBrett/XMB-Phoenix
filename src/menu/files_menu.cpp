@@ -469,8 +469,20 @@ namespace menu {
             files_menu::art art;
             const dreamrender::texture& get_icon() const override { return art.shown(icon); }
             std::string_view get_description() const override { return art.note(description); }
+            std::optional<thumbnail> beside;
+            std::optional<thumbnail> get_thumbnail() const override { return beside; }
     };
+
+    /* Read off the pictures of the three columns in Sony's user's guide (docs/MEDIA.md). */
+    std::optional<menu_entry::thumbnail> thumbnail_in(const std::string& column, bool own) {
+        if(column == "photo") { return menu_entry::thumbnail{0.133f, own}; }
+        if(column == "music") { return menu_entry::thumbnail{0.109f, own}; }
+        if(column == "video") { return menu_entry::thumbnail{0.181f, own}; }
+        return std::nullopt;
     }
+    }
+
+    std::optional<menu_entry::thumbnail> files_menu::get_thumbnail() const { return thumbnail_in(column_name(), false); }
 
     files_menu::art& files_menu::art_of(std::size_t row) {
         if(auto* folder = dynamic_cast<files_menu*>(entries[row].get())) {
@@ -595,6 +607,9 @@ namespace menu {
                     kind_of(info, column) == media_art::kind::photo ? date_text(info.modification_time) : std::string{}
                 );
                 file->art.motif = icon;
+                if(const auto kind = kind_of(info, column)) {
+                    file->beside = thumbnail_in(*kind == media_art::kind::photo ? "photo" : *kind == media_art::kind::music ? "music" : "video", true);
+                }
                 entries.push_back(std::move(file));
             }
         }

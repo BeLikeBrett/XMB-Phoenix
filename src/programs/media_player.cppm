@@ -20,30 +20,19 @@ module;
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
-#include <clocale>
-#include <condition_variable>
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
-#include <cstring>
+#include <filesystem>
 #include <functional>
 #include <future>
-#include <map>
-#include <filesystem>
-#include <initializer_list>
 #include <memory>
-#include <mutex>
-#include <stdexcept>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
-
-#include <mpv/client.h>
-#include <mpv/render.h>
 
 export module phoenix.app:media_player;
 
@@ -54,13 +43,14 @@ import vulkan_hpp;
 import vma;
 import i18n;
 import phoenix.config;
+import phoenix.playback;
 import phoenix.utils;
 import :component;
 import :programs;
 import :choice_overlay;
 import :message_overlay;
-import :control_panel;
 import :media_art;
+import :main_menu;
 import phoenix.app;
 
 namespace programs {
@@ -69,64 +59,40 @@ using namespace app;
 using namespace mfk::i18n::literals;
 
 /*
- * The video player is the console's: its control panel, its status icons and its
- * speeds (`videoplayer_plugin.rco`, docs/MEDIA.md). Two things are ours. Left and
- * right jump 15 seconds, which is the panel's Instant Replay and Advance; the
- * console has fast reverse and forward there as well as on L2 and R2. And (down)
- * opens Scene Search without the way through the panel.
+ * Films and songs. One screen, one bar and no modes (docs/MEDIA.md):
  *
- * Plays films and music through libmpv, which brings what a player is made of:
- * sound, sync, hardware decoding, seeking, subtitles, cover art.
+ *   left, right      ten seconds; held, the place runs, faster the longer
+ *   right stick      the same, as fast as it is pushed
+ *   mouse            press or drag anywhere on the bar
  *
- * mpv draws into plain memory on a thread of its own, at the size it is shown,
- * and the shell uploads the newest finished picture. The shell never waits for
- * a decoder, so a stutter in the film is not a stutter in the menus.
+ * All three move the one place, `playback::position()`, which is where the line is
+ * from the moment of the press. While it runs the film shows the nearest picture
+ * that is quick to reach; let go, it plays from exactly there.
+ *
+ * The bar is Sony's, the way it works is not.
  */
-export class media_player : public component, public action_receiver, public event_receiver, public mouse_receiver
+export class media_player : public component, public action_receiver, public event_receiver
 {
         using clock = std::chrono::steady_clock;
-        static constexpr double jump = 15.0;
-        static constexpr std::array<double, 5> speeds{1.0, 1.5, 10.0, 30.0, 120.0};
-        static constexpr std::array<double, 8> intervals{2, 5, 10, 30, 60, 120, 300, 600};
-        static constexpr auto controls_linger = std::chrono::seconds(4);
-        static constexpr uint32_t art_size = 720;
+        using strings = std::vector<std::string>;
+        static constexpr double tap = 10.0, leap = 60.0;
+        static constexpr auto bar_linger = std::chrono::milliseconds(2500);
+        static constexpr float bar_x = 0.12f, bar_w = 0.76f, bar_y = 0.855f, bar_h = 14.0f/1080.0f;
+        static constexpr std::uint32_t art_size = 720;
 
     public:
         media_player(std::filesystem::path path, dreamrender::resource_loader& loader)
-            : device(loader.getDevice()), allocator(loader.getAllocator()),
+            : device(loader.getDevice()), allocator(loader.getAllocator()), loader(&loader),
               music(mime_type_for(path).starts_with("audio/")),
               files(siblings_of(path, music ? "audio/" : "video/")),
-              loader(&loader),
-              no_art(loader.getDevice(), loader.getAllocator()),
-              panel(loader, "video", {"scene_search", "audio", "subtitle", "volume", "screen_mode", "change_icon", "delete", "display",
-                  "prev", "next", "search_b", "search_f", "play", "pause", "stop", "flash_b", "flash_f", "slow_f", "step_b", "step", "repeat"},
-                  {"key_l1", "key_r1", "key_l2", "key_r2", "key_select", "key_start", "i_flash_b", "i_flash_f", "i_search_b", "i_search_f",
-                   "i_15", "i_10", "i_30", "i_120", "i_f15", "i_f30", "i_f45", "i_f60", "i_f75", "i_f90", "i_f105", "i_f120", "i_f135",
-                   "i_f150", "i_f165", "i_f180"}),
-              bar_art{load("bar"), load("bar_in"), load("under"), load("upper")}
-        {
-            panel.at = {1, 4};
-            index = static_cast<std::size_t>(std::ranges::find(files, path) - files.begin());
-            loader.loadTexture(&no_art, config::CONFIG.asset_directory / "icons/icon_files_music.png");
-        }
+              first(static_cast<std::size_t>(std::ranges::find(files, path) - files.begin())),
+              no_art(load("icon_files_music")), bar(load("video/bar")), bar_in(load("video/bar_in")),
+              play_sign(load("video/play")), pause_sign(load("video/pause"))
+        {}
 
         ~media_player() override {
             leave_file(false);
-            {
-                std::lock_guard l(lock);
-                quit = true;
-            }
-            wake.notify_all();
-            if(drawer.joinable()) {
-                drawer.join();
-            }
-            // In this order: mpv wants its renderer gone before the player.
-            if(render_context) {
-                mpv_render_context_free(render_context);
-            }
-            if(mpv) {
-                mpv_terminate_destroy(mpv);
-            }
+            player.reset();
             device.waitIdle();      // a frame in flight may still be drawing any of it
             if(shell_ref) {
                 shell_ref->set_media_playing(false);
@@ -134,63 +100,48 @@ export class media_player : public component, public action_receiver, public eve
         }
 
         result tick(shell* xmb) override {
-            if(!mpv) {
+            if(!player) {
                 try {
                     start(xmb);
                 } catch(const std::exception& e) {
                     return fail(xmb, e.what());
                 }
             }
-            while(true) {
-                const mpv_event* event = mpv_wait_event(mpv, 0);
-                if(event->event_id == MPV_EVENT_NONE) {
-                    break;
-                }
-                if(event->event_id == MPV_EVENT_SHUTDOWN) {
-                    return result::close;
-                }
-                if(event->event_id == MPV_EVENT_FILE_LOADED) {
-                    ever_loaded = true;
-                    show_controls();
-                    enter_file();
-                    spdlog::info("Player: playing {}", text("path"));
-                }
-                if(event->event_id == MPV_EVENT_END_FILE) {
-                    const auto* end = static_cast<const mpv_event_end_file*>(event->data);
-                    leave_file(end->reason == MPV_END_FILE_REASON_EOF);
-                    if(end->reason == MPV_END_FILE_REASON_ERROR) {
-                        error = mpv_error_string(end->error);
-                        spdlog::error("Player: {}", error);
-                    }
-                    // One video and back to the list, as on the console; songs go on.
-                    if(!music && end->reason == MPV_END_FILE_REASON_EOF) {
-                        return result::close;
-                    }
-                    if(!music && end->reason == MPV_END_FILE_REASON_ERROR) {
-                        return fail(xmb, error);
-                    }
-                }
-                if(event->event_id == MPV_EVENT_COMMAND_REPLY && event->error < 0) {
-                    spdlog::warn("Player: a command failed: {}", mpv_error_string(event->error));
-                }
-                if(event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
-                    on_property(*static_cast<const mpv_event_property*>(event->data));
+            for(auto e = player->next_event(); e != playback::event::none; e = player->next_event()) {
+                switch(e) {
+                    case playback::event::loaded: enter_file(); break;
+                    case playback::event::ended:
+                        leave_file(true);
+                        if(!music) { return result::close; }    // one film and back to the list; songs go on
+                        break;
+                    case playback::event::failed:
+                        if(!music) { return fail(xmb, player->error()); }
+                        break;
+                    case playback::event::finished:
+                        return seen_file.empty() && !player->error().empty() ? fail(xmb, player->error()) : result::close;
+                    default: break;
                 }
             }
-            if(finished) {
-                return ever_loaded ? result::close : fail(xmb, error);
+            if(gone) {
+                return result::close;
             }
             const auto now = clock::now();
             const float dt = std::min(0.1f, std::chrono::duration<float>(now - ticked).count());
             ticked = now;
-            panel.tick(dt);
-            strip.tick(dt);
-            search_on(now);
-            look_after_scenes(now);
-            controls += ((controls_visible() ? 1.0f : 0.0f) - controls)*(1.0f - std::exp(-dt/0.06f));
+            if(resume_at > 0.0 && player->duration() > 0.0) {
+                player->seek(resume_at);
+                say("Resumed at"_() + std::string{" "} + media_art::time_text(resume_at));
+                resume_at = 0.0;
+            }
+            run(now, dt);
+            if(!seen_file.empty() && player->duration() > 0.0) {
+                seen_at = player->position();
+                seen_length = player->duration();
+            }
+            shown += ((bar_wanted(now) ? 1.0f : 0.0f) - shown)*(1.0f - std::exp(-dt/0.06f));
             if(icon_made.valid() && icon_made.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 const bool done = icon_made.get();
-                panel.note("change_icon", done ? "The icon has been changed."_() : "The icon could not be created."_());
+                say(done ? "The icon has been changed."_() : "The icon could not be created."_());
                 if(done) {
                     note_change();
                 }
@@ -199,16 +150,8 @@ export class media_player : public component, public action_receiver, public eve
         }
 
         void prerender(vk::CommandBuffer cmd, int frame, shell* xmb) override {
-            if(!image || frame < 0 || static_cast<std::size_t>(frame) >= staging.size()) {
+            if(!image || frame < 0 || static_cast<std::size_t>(frame) >= staging.size() || !player->take_picture(showing)) {
                 return;
-            }
-            {
-                std::lock_guard l(lock);
-                if(!fresh) {
-                    return;
-                }
-                fresh = false;
-                std::swap(ready, showing);
             }
             allocator.copyMemoryToAllocation(showing.data(), staging_memory[frame].get(), 0, showing.size());
 
@@ -229,63 +172,104 @@ export class media_player : public component, public action_receiver, public eve
 
         void render(dreamrender::gui_renderer& renderer, class shell* xmb) override {
             if(music) {
-                render_music(renderer);
+                render_song(renderer);
             } else {
                 renderer.draw_rect(glm::vec2(0.0f), glm::vec2(1.0f), glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
                 if(has_picture) {
                     renderer.draw_image(view.get(), 0.0f, 0.0f, static_cast<float>(renderer.aspect_ratio), 1.0f);
                 }
             }
-            if(music) {
-                render_progress(renderer);
-                const std::string play = paused ? "Play"_() : "Pause"_(), before = "Previous"_(), after = "Next"_(), leave = "Back"_();
-                render_controller_buttons(xmb, renderer, std::array{
-                    std::pair{action::ok, std::string_view{play}},
-                    std::pair{action::page_left, std::string_view{before}},
-                    std::pair{action::page_right, std::string_view{after}},
-                    std::pair{action::cancel, std::string_view{leave}},
-                });
+            if(shown <= 0.004f || !player) {
                 return;
             }
-            render_video(renderer, xmb);
-        }
-
-        result on_action(action action) override {
-            if(action == action::cancel && !panel.open && !strip.open) {
-                return result::close;
-            }
-            if(!mpv) {
-                return result::unsupported;
-            }
             if(!music) {
-                return on_video_action(action);
+                shade(renderer, 0.0f, 0.20f, 0.60f*shown, 0.0f);
+                shade(renderer, 0.60f, 1.0f, 0.0f, 0.80f*shown);
+                renderer.draw_text(name(), 0.05f, 0.045f, 0.044f, white(shown));
+                if(const auto place = place_in_folder(); !place.empty()) {
+                    renderer.draw_text(place, 0.95f - renderer.measure_text(place, 0.040f).x, 0.047f, 0.040f, white(0.75f*shown));
+                }
             }
-            switch(action) {
-                case action::ok:
-                case action::start_button:
-                    command({"cycle", "pause"});
-                    return result::success | result::ok_sound;
-                case action::left: return seek_by(-jump);
-                case action::right: return seek_by(jump);
-                case action::page_left: return step(-1);
-                case action::page_right: return step(1);
-                case action::options:
-                    show_music_options();
-                    return result::success;
-                default:
-                    return result::unsupported;
+            render_bar(renderer);
+            if(bar_wanted(clock::now())) {
+                const std::string play = still() ? "Play"_() : "Pause"_(), more = "Options"_(), leave = "Back"_();
+                render_controller_buttons(xmb, renderer, std::array{std::pair{action::ok, std::string_view{play}},
+                    std::pair{action::options, std::string_view{more}}, std::pair{action::cancel, std::string_view{leave}}});
             }
         }
 
-        result on_mouse_move(float, float) override {
-            show_controls();
-            return result::success;
-        }
         result on_event(const event& event) override {
-            if(auto* d = event.get<events::mouse_move>()) {
-                return on_mouse_move(d->x, d->y);
+            if(!player) {
+                return event.action == action::cancel ? result::close | result::cancel_sound : result::unsupported;
+            }
+            if(event.get<events::key_up>() || event.get<events::controller_button_up>()) {
+                let_go();
+                return result::success;
+            }
+            if(const auto* d = event.get<events::joystick_axis>()) {
+                if(d->index == events::logical_joystick_index::right) {
+                    // Squared, so a little is slow and all the way is quick.
+                    const float push = std::clamp((std::abs(d->x) - 0.2f)/0.8f, 0.0f, 1.0f);
+                    stick = std::copysign(push*push, d->x);
+                    return result::success;
+                }
+                if(event.action == action::none) {
+                    if(std::abs(d->x) < 0.3f) { let_go(); }
+                    return result::success;
+                }
+            }
+            if(const auto* d = event.get<events::mouse_move>()) {
+                pointer = {d->x, d->y};
+                show_bar();
+                return result::success;
+            }
+            if(const auto* d = event.get<events::mouse_button_down>()) {
+                if(d->button != events::logical_mouse_button::left) {
+                    return result::unsupported;
+                }
+                show_bar();
+                if(over_bar()) {
+                    dragging = true;
+                    return result::success;
+                }
+                return play_or_pause();
+            }
+            if(event.get<events::mouse_button_up>()) {
+                dragging = false;
+                return result::success;
+            }
+            if(const auto* d = event.get<events::mouse_scroll>()) {
+                return louder(d->x > 0.0f ? 1 : -1);
             }
             return on_action(event.action);
+        }
+
+        result on_action(action a) override {
+            if(a == action::cancel) {
+                return result::close | result::cancel_sound;
+            }
+            if(!player || a == action::none) {
+                return result::unsupported;
+            }
+            show_bar();
+            switch(a) {
+                case action::ok:
+                case action::start_button: return play_or_pause();
+                case action::left: return press(-1);
+                case action::right: return press(1);
+                case action::up: return louder(1);
+                case action::down: return louder(-1);
+                case action::l2: return jump(-leap);
+                case action::r2: return jump(leap);
+                case action::page_left: return step(-1);
+                case action::page_right: return step(1);
+                case action::options: return show_options();
+                case action::select_button:
+                    pinned = !pinned;
+                    if(!pinned) { bar_until = {}; }
+                    return result::success;
+                default: return result::unsupported;
+            }
         }
 
         [[nodiscard]] bool is_opaque() const override { return true; }
@@ -297,66 +281,15 @@ export class media_player : public component, public action_receiver, public eve
             const auto extent = xmb->get_window()->swapchainExtent;
             image_width = music ? art_size : extent.width;
             image_height = music ? art_size : extent.height;
-
-            std::setlocale(LC_NUMERIC, "C"); // mpv refuses to start under any other
-            mpv = mpv_create();
-            if(!mpv) {
-                throw std::runtime_error("mpv could not start");
-            }
-            option("vo", "libmpv");
-            option("hwdec", "auto-copy-safe");
-            option("idle", "yes");
-            option("audio-client-name", "XMB Phoenix");
-            option("audio-display", music ? "embedded-first" : "no");
-            option("volume-max", "150");     // the console goes four steps above normal too
-            // A frame dump or a muted run has nobody listening.
-            const char* driver = std::getenv("SDL_AUDIODRIVER");
-            if(std::getenv("DREAMRENDER_HEADLESS") || (driver && std::string_view{driver} == "dummy")) {
-                option("ao", "null");
-            }
-            check(mpv_initialize(mpv));
-
-            int advanced = 0;
-            std::array<mpv_render_param, 3> params{{
-                {MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_SW)},
-                {MPV_RENDER_PARAM_ADVANCED_CONTROL, &advanced},
-                {MPV_RENDER_PARAM_INVALID, nullptr},
-            }};
-            check(mpv_render_context_create(&render_context, mpv, params.data()));
-
             create_image(xmb->get_window()->swapchainImageCount);
-            mpv_render_context_set_update_callback(render_context, [](void* self) {
-                auto* player = static_cast<media_player*>(self);
-                {
-                    std::lock_guard l(player->lock);
-                    player->due = true;
-                }
-                player->wake.notify_all();
-            }, this);
-            drawer = std::thread([this] { draw_loop(); });
-
-            mpv_observe_property(mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
-            mpv_observe_property(mpv, 0, "duration", MPV_FORMAT_DOUBLE);
-            mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG);
-            mpv_observe_property(mpv, 0, "playlist-pos", MPV_FORMAT_INT64);
-            mpv_observe_property(mpv, 0, "media-title", MPV_FORMAT_STRING);
-            mpv_observe_property(mpv, 0, "metadata/by-key/artist", MPV_FORMAT_STRING);
-            mpv_observe_property(mpv, 0, "metadata/by-key/album", MPV_FORMAT_STRING);
-            mpv_observe_property(mpv, 0, "vid", MPV_FORMAT_STRING);
-
-            for(const auto& file : files) {
-                command({"loadfile", file.c_str(), "append"});
-            }
-            command({"playlist-play-index", std::to_string(index).c_str()});
+            player = std::make_unique<playback>(files, first, music, static_cast<int>(image_width), static_cast<int>(image_height));
+            player->volume(volume);
             xmb->set_media_playing(true);
-            show_controls();
+            show_bar();
         }
-
         void create_image(std::size_t frames) {
-            const vk::DeviceSize size = static_cast<vk::DeviceSize>(image_width) * image_height * 4;
-            for(auto* buffer : {&drawing, &ready, &showing}) {
-                buffer->resize(size);
-            }
+            const vk::DeviceSize size = static_cast<vk::DeviceSize>(image_width)*image_height*4;
+            showing.resize(size);
             const vk::ImageCreateInfo image_info({}, vk::ImageType::e2D, vk::Format::eR8G8B8A8Srgb,
                 vk::Extent3D(image_width, image_height, 1), 1, 1, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
                 vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst);
@@ -376,449 +309,226 @@ export class media_player : public component, public action_receiver, public eve
             }
         }
 
-        // The only thing this thread may call is the render API.
-        void draw_loop() {
-            while(true) {
-                {
-                    std::unique_lock l(lock);
-                    wake.wait(l, [this] { return due || quit; });
-                    if(quit) {
-                        return;
-                    }
-                    due = false;
-                }
-                if(!(mpv_render_context_update(render_context) & MPV_RENDER_UPDATE_FRAME)) {
-                    continue;
-                }
-                std::array<int, 2> size{static_cast<int>(image_width), static_cast<int>(image_height)};
-                std::size_t stride = static_cast<std::size_t>(image_width) * 4;
-                std::array<mpv_render_param, 5> params{{
-                    {MPV_RENDER_PARAM_SW_SIZE, size.data()},
-                    {MPV_RENDER_PARAM_SW_FORMAT, const_cast<char*>("rgb0")},
-                    {MPV_RENDER_PARAM_SW_STRIDE, &stride},
-                    {MPV_RENDER_PARAM_SW_POINTER, drawing.data()},
-                    {MPV_RENDER_PARAM_INVALID, nullptr},
-                }};
-                if(mpv_render_context_render(render_context, params.data()) < 0) {
-                    continue;
-                }
-                std::lock_guard l(lock);
-                std::swap(drawing, ready);
-                fresh = true;
-            }
-        }
+        // ---- where we are
 
-        void on_property(const mpv_event_property& p) {
-            const std::string_view name = p.name;
-            const bool known = p.format != MPV_FORMAT_NONE && p.data;
-            const auto string = [&] { return known ? std::string{*static_cast<char**>(p.data)} : std::string{}; };
-            if(name == "time-pos") {
-                position = known ? *static_cast<double*>(p.data) : 0.0;
-                if(known && !seen_file.empty()) {
-                    seen_at = position;
-                    duration_seen = duration;
+        /* The place running along: held left or right, the stick, or the mouse on the bar. */
+        void run(clock::time_point now, float dt) {
+            if(held != 0 && now - held_seen > std::chrono::milliseconds(400)) {
+                held = 0;
+            }
+            const double length = player->duration();
+            const bool moving = held != 0 || stick != 0.0f || dragging;
+            if(!moving || length <= 0.0) {
+                if(running) {
+                    running = false;
+                    player->seek(place);
+                    player->pause(was_paused);
                 }
-            } else if(name == "duration") {
-                duration = known ? *static_cast<double*>(p.data) : 0.0;
-            } else if(name == "pause") {
-                paused = known && *static_cast<int*>(p.data) != 0;
-            } else if(name == "media-title") {
-                title = string();
-            } else if(name == "metadata/by-key/artist") {
-                artist = string();
-            } else if(name == "metadata/by-key/album") {
-                album = string();
-            } else if(name == "vid") {
-                has_art = known && string() != "no";
-            } else if(name == "playlist-pos" && known) {
-                const auto at = *static_cast<int64_t*>(p.data);
-                if(at >= 0) {
-                    index = static_cast<std::size_t>(at);
-                    begun = true;
-                } else if(begun) {
-                    finished = true; // ran off the end of the list
-                }
-            }
-        }
-
-        void render_music(dreamrender::gui_renderer& renderer) {
-            constexpr float side = 0.36f; // of the screen's height
-            const float width = side / renderer.aspect_ratio;
-            const glm::vec2 at{0.14f, 0.5f - side / 2.0f};
-            if(has_art && has_picture) {
-                renderer.draw_image(view.get(), at.x, at.y, side, side);
-            } else if(no_art.loaded) {
-                renderer.draw_image(no_art.imageView.get(), at.x, at.y, side, side);
-            }
-            const float x = at.x + width + 0.035f;
-            constexpr glm::vec4 dim{1.0f, 1.0f, 1.0f, 0.75f};
-            renderer.draw_text(title, x, 0.40f, 0.055f);
-            renderer.draw_text(artist, x, 0.48f, 0.04f, dim);
-            renderer.draw_text(album, x, 0.54f, 0.04f, dim);
-            if(files.size() > 1) {
-                renderer.draw_text(std::to_string(index + 1) + " / " + std::to_string(files.size()), x, 0.62f, 0.035f, dim);
-            }
-        }
-
-        void render_progress(dreamrender::gui_renderer& renderer) {
-            constexpr glm::vec2 at{0.14f, 0.775f};
-            constexpr glm::vec2 size{0.72f, 0.006f};
-            renderer.draw_rect(at, size, glm::vec4(1.0f, 1.0f, 1.0f, 0.25f));
-            renderer.draw_rect(at, glm::vec2(size.x * done(), size.y), glm::vec4(1.0f, 1.0f, 1.0f, 0.95f));
-            renderer.draw_text(time_text(position) + " / " + time_text(duration), at.x, at.y - 0.05f, 0.035f);
-        }
-        [[nodiscard]] float done() const {
-            return duration > 0.0 ? static_cast<float>(std::clamp(position / duration, 0.0, 1.0)) : 0.0f;
-        }
-        static std::string time_text(double seconds) { return media_art::time_text(seconds); }
-
-        // ---- the video player
-
-        void render_video(dreamrender::gui_renderer& renderer, shell* xmb) {
-            const float aspect = static_cast<float>(renderer.aspect_ratio);
-            const float k = controls*(1.0f - strip.shown());
-            if(k > 0.004f) {
-                const glm::vec4 light(1.0f, 1.0f, 1.0f, k);
-                // Sony's shades along both edges, 200 lines high
-                renderer.draw_image(*bar_art[3], 0.0f, 0.0f, aspect, 0.185f, light);
-                const float up = panel.shown()*0.215f, y = 0.850f - up;
-                renderer.draw_image(*bar_art[2], 0.0f, 0.785f - up, aspect, 0.215f + up, light);
-                constexpr float scale = 0.040f, x = 0.05f, wide = 0.90f, high = 20.0f/1080.0f;
-                const std::string place = files.size() > 1 ? std::to_string(index + 1) + " / " + std::to_string(files.size()) : std::string{};
-                const float place_w = renderer.measure_text(place, scale).x;
-                renderer.draw_text(control_panel::shortened(renderer, name(), scale, wide - place_w - 0.03f), x, 0.045f, scale, light);
-                renderer.draw_text(place, x + wide - place_w, 0.045f, scale, glm::vec4(1.0f, 1.0f, 1.0f, 0.75f*k));
-                renderer.draw_image_hslice(*bar_art[0], x, y, wide, high, 0.4f, light);
-                if(done() > 0.0f) {
-                    renderer.draw_image_hslice(*bar_art[1], x, y, std::max(wide*done(), high/aspect), high, 0.4f, light);
-                }
-                const std::string now = time_text(position), whole = time_text(duration);
-                renderer.draw_text(now, x, y - 0.042f, scale, light);
-                renderer.draw_text(whole, x + wide - renderer.measure_text(whole, scale).x, y - 0.042f, scale, light);
-            }
-            render_status(renderer, aspect);
-            panel.render_note(renderer);
-            strip.render(renderer, scene_count(), [this](std::size_t i) {
-                const auto it = scenes.find(i);
-                return picture_strip::cell{it != scenes.end() ? it->second.texture.get() : nullptr, time_text(static_cast<double>(i)*interval())};
-            }, "Scene Search"_(), interval() >= 60.0 ? std::to_string(static_cast<int>(interval()/60.0)) + " " + "min."_()
-                : std::to_string(static_cast<int>(interval())) + " " + "sec."_());
-            panel.render(renderer, buttons());
-            if(strip.open) {
-                const std::string pick = "Play"_(), leave = "Back"_(), span = "Interval"_();
-                render_controller_buttons(xmb, renderer, std::array{std::pair{action::ok, std::string_view{pick}},
-                    std::pair{action::up, std::string_view{span}}, std::pair{action::cancel, std::string_view{leave}}});
-            } else if(!panel.open && controls_visible()) {
-                const std::string play = paused || searching ? "Play"_() : "Pause"_(), scene = "Scene Search"_(),
-                    more = "Control Panel"_(), leave = "Back"_();
-                render_controller_buttons(xmb, renderer, std::array{std::pair{action::ok, std::string_view{play}},
-                    std::pair{action::down, std::string_view{scene}}, std::pair{action::options, std::string_view{more}},
-                    std::pair{action::cancel, std::string_view{leave}}});
-            }
-        }
-        /* What it is doing other than playing, top left, in the console's own signs. */
-        void render_status(dreamrender::gui_renderer& renderer, float aspect) {
-            const float x = 0.085f, y = 0.165f;
-            const auto pair = [&](const std::string& sign, const std::string& number, float k) {
-                panel.draw_art(renderer, sign, x, y, k);
-                panel.draw_art(renderer, number, x + 0.072f/aspect, y, k);
-            };
-            if(searching != 0) {
-                constexpr std::array names{"", "i_15", "i_10", "i_30", "i_120"};
-                pair(searching < 0 ? "i_search_b" : "i_search_f", names[static_cast<std::size_t>(std::abs(searching))], 1.0f);
                 return;
             }
-            const float t = std::chrono::duration<float>(clock::now() - jumped_at).count();
-            if(const float k = std::clamp((1.2f - t)/0.3f, 0.0f, 1.0f); jumped != 0 && k > 0.0f) {
-                pair(jumped < 0 ? "i_flash_b" : "i_flash_f", "i_f" + std::to_string(std::min(180, std::abs(jumped))), k);
+            if(!running) {
+                running = true;
+                run_since = now;
+                place = player->position();
+                was_paused = player->paused();
+                player->pause(true);        // no shreds of sound on the way
             }
+            /* Quickest, the whole of it takes eight seconds. */
+            const double quickest = std::max(4.0, length/8.0);
+            if(dragging) {
+                place = length*std::clamp((pointer.x - bar_x)/bar_w, 0.0f, 1.0f);
+            } else if(stick != 0.0f) {
+                place += stick*quickest*dt;
+            } else {
+                const double t = std::chrono::duration<double>(now - run_since).count();
+                place += held*std::min(quickest, 12.0*std::exp(1.1*t))*dt;
+            }
+            place = std::clamp(place, 0.0, std::max(0.0, length - 1.0));
+            player->seek(place, true);
+            show_bar();
         }
+        [[nodiscard]] bool still() const { return running ? was_paused : player->paused(); }
+        [[nodiscard]] double position() const { return running ? place : player->position(); }
 
-        result on_video_action(action a) {
-            if(a == action::cancel) {       // only reached with something open
-                panel.open = strip.open = false;
-                return result::success;
-            }
-            show_controls();
-            if(strip.open) {
-                return on_strip_action(a);
-            }
-            switch(a) {
-                case action::options:
-                    panel.open = !panel.open;
-                    if(panel.open) {
-                        panel.at = {1, paused || searching != 0 ? 4 : 5};       // Play or Pause, whichever it can do
-                    }
-                    return result::success | result::ok_sound;
-                case action::start_button: return play_or_pause();
-                case action::page_left: return step(-1);
-                case action::page_right: return step(1);
-                case action::l2: return search(-1);
-                case action::r2: return search(1);
-                case action::select_button: return toggle_display();
-                default: break;
-            }
-            if(panel.open) {
-                return panel.on_action(a, buttons());
-            }
-            switch(a) {
-                case action::ok: return play_or_pause();
-                case action::left: return flash(-1);
-                case action::right: return flash(1);
-                case action::down: return open_scenes();
-                case action::up: return result::success;       // the bar once more
-                default: return result::unsupported;
-            }
+        /* A press is ten seconds. Pressed again without having come up, it is the shell
+         * repeating a button that is held (after 300 ms, then every 50): the place runs. */
+        void let_go() {
+            held = 0;
+            down = false;
         }
-        result on_strip_action(action a) {
-            const auto move = [this](std::ptrdiff_t by) {
-                const auto to = std::clamp<std::ptrdiff_t>(static_cast<std::ptrdiff_t>(strip.at) + by, 0, static_cast<std::ptrdiff_t>(scene_count()) - 1);
-                if(to == static_cast<std::ptrdiff_t>(strip.at)) {
-                    return result::unsupported | result::error_rumble;
-                }
-                strip.at = static_cast<std::size_t>(to);
-                return result::success;
-            };
-            switch(a) {
-                case action::left: return move(-1);
-                case action::right: return move(1);
-                case action::page_left: return move(-10);
-                case action::page_right: return move(10);
-                case action::up:
-                case action::down: {        // the console's: the time between two pictures
-                    const auto to = interval_at + (a == action::up ? 1 : static_cast<std::size_t>(-1));
-                    if(to >= intervals.size() || intervals[to]*2.0 > duration) {
-                        return result::unsupported | result::error_rumble;
-                    }
-                    const double here = static_cast<double>(strip.at)*interval();
-                    interval_at = to;
-                    drop_scenes();
-                    strip.at = std::min(scene_count() - 1, static_cast<std::size_t>(std::lround(here/interval())));
-                    return result::success;
-                }
-                case action::ok: {
-                    const double to = static_cast<double>(strip.at)*interval();
-                    strip.open = false;
-                    end_search();
-                    command({"seek", std::to_string(to).c_str(), "absolute+exact"});
-                    command({"set", "pause", "no"});
-                    return result::success | result::ok_sound;
-                }
-                default: return result::unsupported;
-            }
-        }
-
-        control_panel::rows buttons() {
-            const auto did = result::success | result::ok_sound;
-            const bool still = paused && searching == 0;
-            return {
-                {{"scene_search", "Scene Search"_(), [this] { panel.open = false; return open_scenes(); }, duration >= 4.0},
-                 {"audio", "Audio Options"_(), [this] { return choose_track("audio", "aid"); }},
-                 {"subtitle", "Subtitle Options"_(), [this] { return choose_track("sub", "sid"); }},
-                 {"volume", "Volume Control"_(), [this] { return choose_volume(); }},
-                 {"screen_mode", "Screen Mode"_(), [this, did] {
-                    mode = (mode + 1)%3;
-                    command({"set", "keepaspect", mode == 2 ? "no" : "yes"});
-                    command({"set", "panscan", mode == 1 ? "1" : "0"});
-                    panel.note("screen_mode", std::array{"Normal"_(), "Zoom"_(), "Full Screen"_()}[static_cast<std::size_t>(mode)]);
-                    return did;
-                 }},
-                 {"change_icon", "Change Icon"_(), [this, did] {
-                    if(!icon_made.valid()) {
-                        icon_made = std::async(std::launch::async, [file = files[index], at = position] { return media_art::set_icon(file, at); });
-                    }
-                    return did;
-                 }, !icon_made.valid()},
-                 {"delete", "Delete"_(), [this, did] { ask_delete(); return did; }},
-                 {"display", "Display"_(), [this] { return toggle_display(); }, true, "key_select"}},
-                {{"prev", position > 3.0 || index == 0 ? "Return to Beginning"_() : "Previous"_(), [this] { return step(-1); }, true, "key_l1"},
-                 {"next", "Next"_(), [this] { return step(1); }, index + 1 < files.size(), "key_r1"},
-                 {"search_b", "Fast Reverse"_(), [this] { return search(-1); }, true, "key_l2"},
-                 {"search_f", "Fast Forward"_(), [this] { return search(1); }, true, "key_r2"},
-                 {"play", "Play"_(), [this] { return play_or_pause(); }, paused || searching != 0, "key_start"},
-                 {"pause", "Pause"_(), [this] { return play_or_pause(); }, !paused && searching == 0, "key_start"},
-                 {"stop", "Stop"_(), [] { return result::close | result::cancel_sound; }}},
-                {{"flash_b", "Instant Replay"_(), [this] { return flash(-1); }},
-                 {"flash_f", "Instant Advance"_(), [this] { return flash(1); }},
-                 {"slow_f", "Slow (Forward)"_(), [this, did] {
-                    end_search();
-                    slow = !slow;
-                    command({"set", "speed", slow ? "0.5" : "1"});
-                    command({"set", "pause", "no"});
-                    panel.note("slow_f", slow ? "Slow (Forward)"_() : "Play"_());
-                    return did;
-                 }},
-                 {"step_b", "Frame Reverse"_(), [this] { command({"frame-back-step"}); return result::success; }, still},
-                 {"step", "Frame Advance"_(), [this] { command({"frame-step"}); return result::success; }, still},
-                 {"repeat", "Repeat"_(), [this, did] {
-                    repeat = !repeat;
-                    command({"set", "loop-file", repeat ? "inf" : "no"});
-                    panel.note("repeat", repeat ? "Repeat On"_() : "Repeat Off"_());
-                    return did;
-                 }}},
-            };
-        }
-
-        result play_or_pause() {
-            if(searching != 0) {
-                end_search();
-                command({"set", "pause", "no"});
-                return result::success | result::ok_sound;
-            }
-            if(slow) {
-                slow = false;
-                command({"set", "speed", "1"});
-            }
-            command({"cycle", "pause"});
-            return result::success | result::ok_sound;
-        }
-        result seek_by(double seconds) {
-            show_controls();
-            command({"seek", std::to_string(seconds).c_str(), "relative+exact"});
-            return result::success;
-        }
-        /* Instant Replay and Advance. Pressed again soon, the sign counts on, up to
-         * the 180 there is art for. */
-        result flash(int way) {
+        result press(int way) {
             const auto now = clock::now();
-            const bool on = jumped*way > 0 && now - jumped_at < std::chrono::milliseconds(1200);
-            jumped = (on ? jumped : 0) + way*static_cast<int>(jump);
-            jumped_at = now;
-            end_search();
-            return seek_by(way*jump);
+            const bool on = down && way == pressed_way && now - pressed_at < std::chrono::milliseconds(400);
+            down = true;
+            pressed_way = way;
+            pressed_at = now;
+            if(on) {
+                held = way;
+                held_seen = now;
+                return result::success;
+            }
+            return jump(way*tap);
         }
-        /* Each press one speed faster, the other way round slower, as on the console. */
-        result search(int way) {
-            if(duration <= 0.0) {
-                return result::unsupported | result::error_rumble;
+        result jump(double by) {
+            const double length = player->duration();
+            if(length <= 0.0 || running) {
+                return result::unsupported;
             }
-            const int most = static_cast<int>(speeds.size()) - 1;
-            int next = searching*way < 0 ? way : searching == way*most ? searching : searching + way;
-            if(next == -1) {
-                next = -2;      // mpv has no ×1.5 backwards
-            }
-            const bool started = searching == 0;
-            if(next != 1 && (started || searching == 1)) {
-                searched = position;
-                command({"set", "speed", "1"});
-                command({"set", "pause", "yes"});       // silence, and only the frames asked for
-            }
-            if(next == 1) {
-                command({"set", "speed", "1.5"});
-                command({"set", "pause", "no"});
-            }
-            slow = false;
-            searching = next;
-            searched_at = clock::now();
-            show_controls();
+            const double from = player->position();
+            const double to = std::clamp(from + by, 0.0, std::max(0.0, length - 1.0));
+            player->seek(to);
+            const auto now = clock::now();
+            jumped = (jumped*by > 0.0 && now - said_at < std::chrono::milliseconds(1000) ? jumped : 0.0) + by;
+            const auto sum = static_cast<int>(std::abs(jumped));
+            say((by < 0.0 ? "-" : "+") + (sum < 60 ? std::to_string(sum) + " s" : media_art::time_text(sum)), true);
             return result::success;
-        }
-        void search_on(clock::time_point now) {
-            if(searching == 0 || searching == 1 || now - searched_at < std::chrono::milliseconds(150)) {
-                return;
-            }
-            const double passed = std::chrono::duration<double>(now - searched_at).count();
-            searched_at = now;
-            searched += passed*speeds[static_cast<std::size_t>(std::abs(searching))]*(searching < 0 ? -1.0 : 1.0);
-            show_controls();
-            const bool end = searched <= 0.0 || searched >= duration - 1.0;
-            searched = std::clamp(searched, 0.0, std::max(0.0, duration - 1.0));
-            command({"seek", std::to_string(searched).c_str(), "absolute+keyframes"});
-            if(end) {
-                end_search();
-                command({"set", "pause", "no"});
-            }
-        }
-        void end_search() {
-            if(searching != 0) {
-                searching = 0;
-                command({"set", "speed", "1"});
-            }
         }
         /* As every player does it: back to the start first, then back a file. */
         result step(int by) {
-            show_controls();
-            if(by < 0 && (position > 3.0 || index == 0)) {
-                end_search();
-                command({"seek", "0", "absolute"});
+            if(by < 0 && position() > 3.0) {
+                player->seek(0.0);
                 return result::success;
             }
-            if(by > 0 && index + 1 >= files.size()) {
-                return result::unsupported | result::error_rumble;
+            return player->step(by) ? result::success : result::unsupported | result::error_rumble;
+        }
+        result play_or_pause() {
+            if(running) {
+                was_paused = !was_paused;
+            } else {
+                player->pause(!player->paused());
             }
-            end_search();
-            command({by < 0 ? "playlist-prev" : "playlist-next"});
             return result::success;
         }
-        result toggle_display() {
-            display = !display;
-            controls_until = {};
+        result louder(int way) {
+            volume = std::clamp(volume + way*5, 0, 100);
+            player->volume(volume);
+            show_bar();
+            say("Volume"_() + std::string{" "} + std::to_string(volume));
             return result::success;
         }
 
-        result choose_track(const std::string& type, const char* property) {
-            struct found { std::string id, name; };
-            std::vector<found> tracks;
-            const std::string count = text("track-list/count");
-            unsigned int chosen = 0;
-            if(type == "sub") {
-                tracks.push_back({"no", "Off"_()});
+        // ---- the list on triangle
+
+        struct choice {
+            std::string label;
+            std::function<void()> run;
+        };
+        void choose(std::vector<choice> list, unsigned int at = 0) {
+            strings names;
+            for(const auto& c : list) { names.push_back(c.label); }
+            auto* overlay = shell_ref->emplace_overlay<app::choice_overlay>(names, at,
+                [this, list = std::move(list), alive = std::weak_ptr{exists}](unsigned int n) {
+                    if(!alive.expired() && n < list.size()) {      // the film may have ended while it was open
+                        list[n].run();
+                    }
+                });
+            if(!music) {
+                overlay->set_shade(0.65f);
             }
-            for(int i = 0; i < std::atoi(count.c_str()); i++) {
-                const std::string at = "track-list/" + std::to_string(i) + "/";
-                if(text((at + "type").c_str()) != type) {
+        }
+        result show_options() {
+            let_go();
+            std::vector<choice> list{{"Play from Beginning"_(), [this] { player->seek(0.0); player->pause(false); }}};
+            if(music) {
+                list.push_back({shuffled ? "Shuffle Off"_() : "Shuffle On"_(), [this] {
+                    shuffled = !shuffled;
+                    player->shuffle(shuffled);
+                    say(shuffled ? "Shuffle On"_() : "Shuffle Off"_());
+                }});
+                list.push_back({"Repeat"_(), [this] { choose_repeat(); }});
+            } else {
+                list.push_back({"Subtitle Options"_(), [this] { choose_track("sub", "sid"); }});
+                list.push_back({"Audio Options"_(), [this] { choose_track("audio", "aid"); }});
+                list.push_back({"Speed"_(), [this] { choose_speed(); }});
+                list.push_back({"Screen Mode"_(), [this] { choose_shape(); }});
+                list.push_back({repeat ? "Repeat Off"_() : "Repeat On"_(), [this] {
+                    repeat = repeat ? 0 : 1;
+                    player->set("loop-file", repeat ? "inf" : "no");
+                    say(repeat ? "Repeat On"_() : "Repeat Off"_());
+                }});
+                if(!icon_made.valid()) {
+                    list.push_back({"Change Icon"_(), [this] {
+                        icon_made = std::async(std::launch::async,
+                            [file = files[player->index()], at = position()] { return media_art::set_icon(file, at); });
+                    }});
+                }
+                list.push_back({"Delete"_(), [this] { ask_delete(); }});
+            }
+            choose(std::move(list));
+            return result::success | result::ok_sound;
+        }
+        void choose_repeat() {
+            const auto set = [this](int to, const char* all, const char* one) {
+                return [this, to, all, one] {
+                    repeat = to;
+                    player->set("loop-playlist", all);
+                    player->set("loop-file", one);
+                };
+            };
+            choose({{"Off"_(), set(0, "no", "no")}, {"All"_(), set(1, "inf", "no")}, {"This Song"_(), set(2, "no", "inf")}},
+                static_cast<unsigned int>(repeat));
+        }
+        void choose_speed() {
+            std::vector<choice> list;
+            unsigned int at = 0;
+            for(const char* s : {"0.5", "0.75", "1", "1.25", "1.5", "2"}) {
+                if(speed == s) { at = static_cast<unsigned int>(list.size()); }
+                list.push_back({std::string{s} + "x", [this, s] { speed = s; player->set("speed", s); }});
+            }
+            choose(std::move(list), at);
+        }
+        void choose_shape() {
+            const auto set = [this](unsigned int to) {
+                return [this, to] {
+                    shape = to;
+                    player->set("keepaspect", to == 2 ? "no" : "yes");
+                    player->set("panscan", to == 1 ? "1" : "0");
+                };
+            };
+            choose({{"Normal"_(), set(0)}, {"Zoom"_(), set(1)}, {"Full Screen"_(), set(2)}}, shape);
+        }
+        void choose_track(const std::string& type, const char* property) {
+            std::vector<choice> list;
+            unsigned int at = 0;
+            const auto add = [&](const std::string& id, std::string label) {
+                list.push_back({std::move(label), [this, id, property] { player->set(property, id); }});
+            };
+            if(type == "sub") {
+                add("no", "Off"_());
+            }
+            const int count = std::atoi(player->get("track-list/count").c_str());
+            for(int i = 0; i < count; i++) {
+                const auto get = [&](const char* what) { return player->get(("track-list/" + std::to_string(i) + "/" + what).c_str()); };
+                if(get("type") != type) {
                     continue;
                 }
-                const auto lang = text((at + "lang").c_str()), label = text((at + "title").c_str());
-                if(text((at + "selected").c_str()) == "yes") {
-                    chosen = static_cast<unsigned int>(tracks.size());
+                if(get("selected") == "yes") {
+                    at = static_cast<unsigned int>(list.size());
                 }
-                const auto id = text((at + "id").c_str());
-                tracks.push_back({id, label.empty() ? lang.empty() ? id : lang : lang.empty() ? label : label + " (" + lang + ")"});
+                const auto id = get("id"), lang = get("lang"), title = get("title");
+                add(id, title.empty() ? (lang.empty() ? id : lang) : (lang.empty() ? title : title + " (" + lang + ")"));
             }
-            if(tracks.size() < (type == "sub" ? 2u : 1u)) {
-                panel.note(type == "sub" ? "subtitle" : "audio",
-                    type == "sub" ? "There are no subtitle options available."_() : "There is no audio."_());
-                return result::unsupported | result::error_rumble;
+            if(list.size() < (type == "sub" ? 2u : 1u)) {
+                say(type == "sub" ? "There are no subtitle options available."_() : "There is no audio."_());
+                return;
             }
-            std::vector<std::string> names;
-            for(const auto& t : tracks) { names.push_back(t.name); }
-            shell_ref->emplace_overlay<app::choice_overlay>(names, chosen,
-                [this, tracks, property, alive = std::weak_ptr{exists}](unsigned int choice) {
-                    if(!alive.expired() && choice < tracks.size()) {
-                        command({"set", property, tracks[choice].id.c_str()});
-                    }
-                });
-            return result::success;
-        }
-        /* The console's nine levels. */
-        result choose_volume() {
-            std::vector<std::string> names;
-            for(int level = 4; level >= -4; level--) { names.push_back((level > 0 ? "+" : "") + std::to_string(level)); }
-            shell_ref->emplace_overlay<app::choice_overlay>(names, static_cast<unsigned int>(4 - volume),
-                [this, alive = std::weak_ptr{exists}](unsigned int choice) {
-                    if(!alive.expired()) {
-                        volume = 4 - static_cast<int>(choice);
-                        command({"set", "volume", std::to_string(100 + volume*(volume < 0 ? 20 : 12)).c_str()});
-                    }
-                });
-            return result::success;
+            choose(std::move(list), at);
         }
         void ask_delete() {
-            panel.open = false;
-            command({"set", "pause", "yes"});
+            player->pause(true);
             shell_ref->emplace_overlay<app::message_overlay>("Delete"_(),
                 "The title that is currently playing will be moved to the trash.\nAre you sure you want to continue?"_(),
-                std::vector<std::string>{"Yes"_(), "No"_()},
-                [this, alive = std::weak_ptr{exists}](unsigned int choice) {
-                    if(choice != 0 || alive.expired()) {
+                strings{"Yes"_(), "No"_()},
+                [this, alive = std::weak_ptr{exists}](unsigned int n) {
+                    if(n != 0 || alive.expired()) {
                         return;
                     }
-                    if(move_to_trash(files[index])) {
-                        seen_at = 0.0;
-                        finished = true;
+                    if(move_to_trash(files[player->index()])) {
+                        media_art::remember_place(seen_file, 0.0);
+                        seen_file.clear();
+                        gone = true;
                     } else {
-                        panel.note("delete", "An error occurred during the delete operation."_());
+                        say("An error occurred during the delete operation."_());
                     }
                 }, true, [] {}, 1);     // starts on No
         }
@@ -826,196 +536,183 @@ export class media_player : public component, public action_receiver, public eve
         // ---- where one was
 
         void enter_file() {
-            const auto path = text("path");
-            if(const auto it = std::ranges::find(files, std::filesystem::path{path}); it != files.end()) {
-                index = static_cast<std::size_t>(it - files.begin());
-            }
-            seen_file = files[index];
-            seen_at = 0.0;
-            note_viewed(files[index]);
-            drop_scenes();
-            scene_source.reset();
-            strip.open = false;
+            leave_file(false);
+            seen_file = files[player->index()];
+            seen_at = seen_length = 0.0;
+            let_go();
+            dragging = running = false;
+            note_viewed(seen_file);
+            show_bar();
             if(music) {
+                title = player->get("media-title");
+                artist = player->get("metadata/by-key/artist");
+                album = player->get("metadata/by-key/album");
+                const auto cover = player->get("vid");
+                has_cover = !cover.empty() && cover != "no";
+                const std::filesystem::path after = player->coming_up();
+                next_song = after.empty() ? std::string{} : after.stem().string();
                 return;
             }
-            if(const double at = media_art::place_in(files[index]); at > 0.0) {
-                spdlog::info("Player: Resuming at {}", time_text(at));
-                command({"seek", std::to_string(at).c_str(), "absolute+exact"});
-                panel.note("play", "Resumed at"_() + std::string{" "} + time_text(at));
+            if(const double at = media_art::place_in(seen_file); at > 0.0) {
+                spdlog::info("Player: Resuming at {}", media_art::time_text(at));
+                resume_at = at;
             }
         }
         void leave_file(bool ended) {
             if(music || seen_file.empty()) {
                 return;
             }
-            const bool worth = !ended && seen_at > 20.0 && seen_at < duration_seen - std::max(10.0, 0.03*duration_seen);
+            if(player) {
+                spdlog::info("Player: {} pictures were late", player->get("frame-drop-count"));
+            }
+            const bool worth = !ended && seen_at > 20.0 && seen_at < seen_length - std::max(10.0, 0.03*seen_length);
             if(worth || media_art::place_in(seen_file) > 0.0) {
                 media_art::remember_place(seen_file, worth ? seen_at : 0.0);
             }
             seen_file.clear();
         }
 
-        // ---- Scene Search
+        // ---- drawing
 
-        struct shown_scene { std::shared_ptr<media_art::scene> wanted; std::shared_ptr<dreamrender::texture> texture; };
-        [[nodiscard]] double interval() const { return intervals[interval_at]; }
-        [[nodiscard]] std::size_t scene_count() const { return static_cast<std::size_t>(std::max(0.0, duration)/interval()) + 1; }
-        result open_scenes() {
-            if(duration < 4.0) {
-                return result::unsupported | result::error_rumble;
+        void render_song(dreamrender::gui_renderer& renderer) {
+            constexpr float side = 0.42f, y = 0.24f;    // of the screen's height
+            if(has_cover && has_picture) {
+                renderer.draw_image(view.get(), bar_x, y, side, side);
+            } else if(no_art->loaded) {
+                renderer.draw_image(*no_art, bar_x, y, side, side);
             }
-            end_search();
-            interval_at = 0;
-            while(interval_at + 1 < intervals.size() && duration/interval() > 30.0) { interval_at++; }
-            drop_scenes();
-            strip.at = std::min(scene_count() - 1, static_cast<std::size_t>(position/interval()));
-            strip.open = true;
-            panel.open = false;
-            return result::success | result::ok_sound;
+            const float x = bar_x + side/static_cast<float>(renderer.aspect_ratio) + 0.035f;
+            const auto line = [&](const std::string& text, float at, float size, float k) {
+                draw_text_shadow(renderer, text, x, at, size, k);
+                renderer.draw_text(text, x, at, size, white(k));
+            };
+            line(title.empty() ? name() : title, 0.33f, 0.062f, 1.0f);
+            line(artist, 0.41f, 0.044f, 0.85f);
+            line(album, 0.465f, 0.044f, 0.85f);
+            if(!next_song.empty()) {
+                line("Next"_() + std::string{":  "} + next_song, 0.60f, 0.036f, 0.65f);
+            }
         }
-        void drop_scenes() {
-            for(auto& s : scenes) { retired.emplace_back(clock::now(), std::move(s.second.texture)); }
-            scenes.clear();
-        }
-        void look_after_scenes(clock::time_point now) {
-            std::erase_if(retired, [&](const auto& r) { return now - r.first > std::chrono::seconds(1); });
-            if(!strip.open) {
-                return;
-            }
-            if(!scene_source) {
-                scene_source = std::make_unique<media_art::scene_reader>(files[index]);
-            }
-            constexpr std::size_t reach = picture_strip::reach + 3;
-            for(std::size_t away = reach + 1; away-- > 0;) {
-                for(const std::size_t i : {strip.at - away, strip.at + away}) {
-                    if(i >= scene_count()) {
-                        continue;       // below 0 it wraps to far above
-                    }
-                    auto& s = scenes[i];
-                    if(!s.wanted) {
-                        s.wanted = scene_source->request(static_cast<double>(i)*interval());
-                    } else if(!s.texture && s.wanted->done && !s.wanted->pixels.empty()) {
-                        s.texture = std::make_shared<dreamrender::texture>(device, allocator, s.wanted->w, s.wanted->h);
-                        loader->loadTexture(s.texture.get(), dreamrender::LoaderFunction{[from = s.wanted](uint8_t* to, std::size_t room) {
-                            std::memcpy(to, from->pixels.data(), std::min(room, from->pixels.size()));
-                        }});
-                    }
-                }
-            }
-            std::erase_if(scenes, [&](auto& s) {
-                const bool far = s.first + 2*reach < strip.at || s.first > strip.at + 2*reach;
-                if(far && s.second.texture) { retired.emplace_back(now, std::move(s.second.texture)); }
-                return far;
-            });
-        }
+        void render_bar(dreamrender::gui_renderer& renderer) {
+            const float aspect = static_cast<float>(renderer.aspect_ratio), k = shown;
+            const double at = position(), length = player->duration();
+            const float done = length > 0.0 ? static_cast<float>(std::clamp(at/length, 0.0, 1.0)) : 0.0f;
+            const float middle = bar_y + bar_h*0.5f;
+            constexpr float text = 0.040f;
 
-        void show_music_options() {
-            shell_ref->emplace_overlay<app::choice_overlay>(std::vector<std::string>{
-                paused ? "Play"_() : "Pause"_(),
-                "Play from Beginning"_(),
-            }, 0, [this, alive = std::weak_ptr{exists}](unsigned int choice) {
-                if(!alive.expired()) {      // the song may have ended while the list was open
-                    choice == 0 ? command({"cycle", "pause"}) : command({"seek", "0", "absolute"});
-                }
-            });
+            const auto& sign = still() ? *pause_sign : *play_sign;
+            constexpr float sign_side = 58.0f/1080.0f;
+            renderer.draw_image(sign, 0.062f, middle - sign_side*0.5f, sign_side, sign_side, white(k));
+
+            renderer.draw_image_hslice(*bar, bar_x, bar_y, bar_w, bar_h, 0.4f, white(k));
+            if(done > 0.0f) {
+                renderer.draw_image_hslice(*bar_in, bar_x, bar_y, std::max(bar_w*done, bar_h/aspect), bar_h, 0.4f, white(k));
+            }
+            // The knob, larger while it is being moved
+            const float x = bar_x + bar_w*done, r = (running ? 17.0f : 12.0f)/1080.0f;
+            dreamrender::simple_renderer::params round{};
+            round.border_radius = {0.5f, 0.5f, 0.5f, 0.5f};
+            renderer.draw_rect({x - r/aspect, middle - r}, {2.0f*r/aspect, 2.0f*r}, white(k), round);
+
+            // The time stands over the knob and goes along with it.
+            const std::string now = media_art::time_text(at), whole = media_art::time_text(length);
+            const float size = running ? 0.056f : text, now_w = renderer.measure_text(now, size).x;
+            renderer.draw_text(now, std::clamp(x - now_w*0.5f, bar_x, bar_x + bar_w - now_w), bar_y - 0.016f - size, size, white(k));
+            renderer.draw_text(whole, bar_x + bar_w + 0.012f, middle - 0.5f*cap_height*text*0.72f + 0.002f, text, white(0.8f*k));
+
+            const float t = std::chrono::duration<float>(clock::now() - said_at).count();
+            if(const float s = k*std::clamp((1.8f - t)/0.3f, 0.0f, 1.0f); !said.empty() && s > 0.0f && !running) {
+                const float y = music ? 0.735f : 0.745f;
+                renderer.draw_text(said, 0.5f - renderer.measure_text(said, 0.046f).x*0.5f, y, 0.046f, white(s));
+            }
         }
 
-        [[nodiscard]] std::string name() const { return files[std::min(index, files.size() - 1)].stem().string(); }
-        std::shared_ptr<dreamrender::texture> load(const std::string& picture) {
-            auto t = std::make_shared<dreamrender::texture>(device, allocator);
-            loader->loadTexture(t.get(), config::CONFIG.asset_directory / "icons/video" / (picture + ".png"));
+        /* Black from `top` to `bottom`, as strong as said at either end. */
+        static void shade(dreamrender::gui_renderer& renderer, float top, float bottom, float from, float to) {
+            using vertex = dreamrender::simple_renderer::vertex_data;
+            const glm::vec4 a{0.0f, 0.0f, 0.0f, from}, b{0.0f, 0.0f, 0.0f, to};
+            renderer.draw_quad(std::array{vertex{{0.0f, top}, a, {0.0f, 0.0f}}, vertex{{1.0f, top}, a, {1.0f, 0.0f}},
+                vertex{{0.0f, bottom}, b, {0.0f, 1.0f}}, vertex{{1.0f, bottom}, b, {1.0f, 1.0f}}});
+        }
+        static glm::vec4 white(float a) { return {1.0f, 1.0f, 1.0f, a}; }
+        [[nodiscard]] std::string name() const { return files[player ? player->index() : first].stem().string(); }
+        [[nodiscard]] std::string place_in_folder() const {
+            return files.size() > 1 ? std::to_string(player->index() + 1) + " / " + std::to_string(files.size()) : std::string{};
+        }
+        /* Easier to hit than it is to see. */
+        [[nodiscard]] bool over_bar() const {
+            return pointer.x > bar_x - 0.015f && pointer.x < bar_x + bar_w + 0.015f && std::abs(pointer.y - bar_y) < 0.045f;
+        }
+        std::unique_ptr<dreamrender::texture> load(const std::string& picture) {
+            auto t = std::make_unique<dreamrender::texture>(device, allocator);
+            loader->loadTexture(t.get(), config::CONFIG.asset_directory/"icons"/(picture + ".png"));
             return t;
         }
-
-        void show_controls() { controls_until = clock::now() + controls_linger; }
-        [[nodiscard]] bool controls_visible() const {
-            return display || panel.open || paused || searching != 0 || clock::now() < controls_until;
+        void say(std::string what, bool jump = false) {
+            said = std::move(what);
+            said_at = clock::now();
+            if(!jump) { jumped = 0.0; }
+            show_bar();
+        }
+        void show_bar() { bar_until = clock::now() + bar_linger; }
+        [[nodiscard]] bool bar_wanted(clock::time_point now) const {
+            return music || pinned || running || (player && player->paused()) || now < bar_until;
         }
 
         result fail(shell* xmb, const std::string& why) {
             xmb->emplace_overlay<app::message_overlay>(
                 music ? "Failed to play music"_() : "Failed to open video"_(),
-                files[std::min(index, files.size() - 1)].filename().string() + (why.empty() ? "" : "\n" + why),
-                std::vector<std::string>{"OK"_()});
+                files[player ? player->index() : first].filename().string() + (why.empty() ? "" : "\n" + why), strings{"OK"_()});
             return result::close;
-        }
-
-        static void check(int status) {
-            if(status < 0) {
-                throw std::runtime_error(mpv_error_string(status));
-            }
-        }
-        void option(const char* name, const char* value) { check(mpv_set_option_string(mpv, name, value)); }
-        void command(std::initializer_list<const char*> words) {
-            std::vector<const char*> args(words);
-            args.push_back(nullptr);
-            if(const int status = mpv_command_async(mpv, 0, args.data()); status < 0) {
-                spdlog::warn("Player: {} failed: {}", args[0], mpv_error_string(status));
-            }
-        }
-        std::string text(const char* property) {
-            char* value = mpv_get_property_string(mpv, property);
-            std::string copy = value ? value : "";
-            mpv_free(value);
-            return copy;
         }
 
         vk::Device device;
         vma::Allocator allocator;
+        dreamrender::resource_loader* loader;
         const bool music;
         const std::vector<std::filesystem::path> files;
-        dreamrender::resource_loader* loader;
-        std::size_t index = 0;
+        const std::size_t first;
+        const std::unique_ptr<dreamrender::texture> no_art, bar, bar_in, play_sign, pause_sign;
         shell* shell_ref = nullptr;
-
-        mpv_handle* mpv = nullptr;
-        mpv_render_context* render_context = nullptr;
-        std::thread drawer;
-        std::mutex lock; // guards the four below, and which buffer is `ready`
-        std::condition_variable wake;
-        bool due = false;
-        bool quit = false;
-        bool fresh = false;
-        std::vector<uint8_t> drawing, ready, showing;
+        std::unique_ptr<playback> player;
 
         vma::UniqueImage image;
         vma::UniqueAllocation image_memory;
         vk::UniqueImageView view;
         std::vector<vma::UniqueBuffer> staging;
         std::vector<vma::UniqueAllocation> staging_memory;
-        uint32_t image_width = 0, image_height = 0;
-        dreamrender::texture no_art;
-        bool has_picture = false;
-        bool has_art = false;
+        std::vector<std::uint8_t> showing;
+        std::uint32_t image_width = 0, image_height = 0;
+        bool has_picture = false, has_cover = false;
+        std::string title, artist, album, next_song;
 
-        double position = 0.0;
-        double duration = 0.0;
-        bool paused = false;
-        bool begun = false;
-        bool finished = false;
-        bool ever_loaded = false;
-        std::string title, artist, album, error;
-        clock::time_point controls_until{}, ticked = clock::now();
-        float controls = 0.0f;                  // how far in the bars are
+        // Moving along
+        double place = 0.0;             // while `running`
+        bool down = false, running = false, was_paused = false, dragging = false;
+        clock::time_point run_since{}, held_seen{}, pressed_at{};
+        int held = 0, pressed_way = 0;
+        float stick = 0.0f;
+        glm::vec2 pointer{0.0f};
+        double jumped = 0.0;            // what the presses so far add up to
 
-        control_panel panel;
-        picture_strip strip;
-        std::array<std::shared_ptr<dreamrender::texture>, 4> bar_art;
-        bool display = false, slow = false, repeat = false;
-        int mode = 0, volume = 0;
-        int searching = 0;                      // into `speeds`, below 0 for backwards
-        double searched = 0.0;
-        clock::time_point searched_at{}, jumped_at{};
-        int jumped = 0;                         // seconds, both ways
+        // The bar and what it says
+        clock::time_point bar_until{}, ticked = clock::now(), said_at{};
+        float shown = 0.0f;
+        bool pinned = false;
+        std::string said;
+
+        // Chosen
+        static inline int volume = 100;     // stays for the next film
+        int repeat = 0;                     // songs: off, all, one
+        bool shuffled = false;
+        std::string speed = "1";
+        unsigned int shape = 0;
+
         std::future<bool> icon_made;
-        std::filesystem::path seen_file;        // what leave_file() is to remember, and where
-        double seen_at = 0.0, duration_seen = 0.0;
-
-        std::size_t interval_at = 0;
-        std::unique_ptr<media_art::scene_reader> scene_source;
-        std::map<std::size_t, shown_scene> scenes;
-        std::vector<std::pair<clock::time_point, std::shared_ptr<dreamrender::texture>>> retired;
+        bool gone = false;
+        std::filesystem::path seen_file;    // what leave_file() is to remember, and where
+        double seen_at = 0.0, seen_length = 0.0;
+        double resume_at = 0.0;
         std::shared_ptr<bool> exists = std::make_shared<bool>(true);
 };
 

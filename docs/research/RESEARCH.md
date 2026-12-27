@@ -120,6 +120,9 @@ drawn on top of a separate, already-running game. That whole axis is new work.
 
 ## 4. The in-game overlay — architecture decision
 
+> **Superseded on 2026-12-27.** The shell is now the parent of what it starts, in a gamescope
+> of its own (`docs/STAGE.md`). The layer-shell overlay below is still what runs without the shell.
+
 This is the hard part and the reason the fork exists. Four candidate designs
 were evaluated.
 

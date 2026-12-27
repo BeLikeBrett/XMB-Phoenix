@@ -64,22 +64,4 @@ bool set_icon(const std::filesystem::path& video, double seconds);
 void remember_place(const std::filesystem::path& video, double seconds);
 double place_in(const std::filesystem::path& video);
 
-/* Small frames of one video, for Scene Search. */
-struct scene {
-    std::atomic<bool> done = false;
-    double seconds = 0.0;
-    int w = 0, h = 0;
-    std::vector<std::uint8_t> pixels;   // RGBA; empty if it could not be read
-};
-class scene_reader {
-    public:
-        explicit scene_reader(std::filesystem::path video);
-        ~scene_reader();
-        /* The latest asked for first, as above. */
-        std::shared_ptr<scene> request(double seconds);
-    private:
-        struct impl;
-        std::shared_ptr<impl> self;
-};
-
 }

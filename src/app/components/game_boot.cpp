@@ -20,7 +20,10 @@ module;
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <optional>
+#include <string>
+#include <vector>
 
 module phoenix.app;
 import :game_boot;
@@ -28,9 +31,15 @@ import :game_boot;
 import dreamrender;
 import glm;
 import spdlog;
+import i18n;
+import phoenix.overlay;
+import phoenix.steam;
 import phoenix.session;
 import :component;
 import :main_menu;
+import :message_overlay;
+
+using namespace mfk::i18n::literals;
 
 namespace app {
 
@@ -72,7 +81,7 @@ result game_boot::tick(app::shell* xmb) {
 
     const auto game = session::current();
     /* Steam may have a question first, and needs the pad to be answered. */
-    xmb->hold_pads(game_id.starts_with("steam:") && !window_since && !running_since ? "steam start" : "");
+    xmb->hold_pads(game_id.starts_with("steam") && !window_since && !running_since ? "steam" : "");
     const bool alive = game.state != session::state::idle && game.game_id == game_id;
     const bool focused = xmb->get_window()->focused();
     const auto seconds = [now](clock::time_point t) { return std::chrono::duration<float>(now - t).count(); };
@@ -148,6 +157,35 @@ result game_boot::on_action(action a) {
         return result::success | result::back_sound;
     }
     return result::success;
+}
+
+void with_steam(app::shell* xmb, std::function<void()> then) {
+    if(!steam::elsewhere()) {
+        then();
+        return;
+    }
+    xmb->emplace_overlay<message_overlay>("Steam"_(),
+        "Steam is open on the desktop.\nIt has to close and open again in here, and anything running from it closes too.\nDo you want to continue?"_(),
+        std::vector<std::string>{"Yes"_(), "No"_()},
+        [then = std::move(then)](unsigned int choice) { if(choice == 0) { then(); } }, true);
+}
+
+result open_store(app::shell* xmb) {
+    const auto now = session::current();
+    if(now.game_id == session::store_id && session::show_game()) {
+        return result::success | result::ok_sound;
+    }
+    if(now.state != session::state::idle) {
+        xmb->emplace_overlay<message_overlay>("Steam Store"_(),
+            "Quit the game that is running first."_(), std::vector<std::string>{"OK"_()}, [](unsigned int) {});
+        return result::failure;
+    }
+    with_steam(xmb, [xmb] {
+        session::open_store();
+        overlay::link::tell(std::string{"launched "} + session::store_id);
+        xmb->emplace_overlay<game_boot>("Steam Store"_(), session::store_id);
+    });
+    return result::success | result::ok_sound;
 }
 
 }

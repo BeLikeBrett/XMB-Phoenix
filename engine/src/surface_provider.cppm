@@ -147,6 +147,8 @@ struct surface_provider {
     virtual bool can_hide() const { return false; }
     virtual void hide() {}
     virtual surface_geometry show() { return drawable_size(); }
+    /* A picture has been handed over. */
+    virtual void presented() {}
 
     /* Blits a CPU-side frame when there is no swapchain. Returns false if the
      * provider cannot present that way. */
@@ -159,7 +161,7 @@ struct surface_provider {
  * The default provider: an ordinary SDL window, exactly as dreamrender always
  * created one.
  */
-class sdl_surface_provider final : public surface_provider {
+class sdl_surface_provider : public surface_provider {
     public:
         surface_geometry create(const surface_config& config) override {
             sdl::Rect rect;
@@ -289,6 +291,7 @@ class sdl_surface_provider final : public surface_provider {
             return true;
         }
 
+    protected:
         sdl::unique_window win;
 };
 

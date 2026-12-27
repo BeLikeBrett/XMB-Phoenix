@@ -19,6 +19,7 @@
 module;
 
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -79,5 +80,10 @@ export class game_boot : public component, public action_receiver {
         static constexpr float busy_after_seconds = 2.5f;
         static constexpr float untracked_seconds = 8.0f;
 };
+
+/* Steam's store, on this screen like a game. */
+export result open_store(app::shell* xmb);
+/* Runs `then`, asking first where that takes Steam off the desktop. */
+export void with_steam(app::shell* xmb, std::function<void()> then);
 
 }

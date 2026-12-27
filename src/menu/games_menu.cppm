@@ -74,35 +74,31 @@ class game_row : public wide_action_menu_entry {
         std::string id;
 
         /*
-         * The disc in the drive. It turns for a moment while it is read, and only
-         * then has a name, a picture and a backdrop.
+         * The disc in the drive: a disc, never the title's picture. Its backdrop
+         * comes once the cursor has rested on it, as the console has to read the
+         * disc for it.
          */
         bool disc = false;
         std::shared_ptr<dreamrender::texture> disc_art;
         std::chrono::steady_clock::time_point disc_since{};
-        static constexpr float disc_reads_for = 1.6f;    // seconds; ours, a drive takes longer
+        bool read = false;
 
-        [[nodiscard]] bool reading() const { return disc && get_disc_progress() < 1.0f; }
+        const dreamrender::texture* get_disc() const override {
+            return disc_art && disc_art->loaded ? disc_art.get() : nullptr;
+        }
+        /* How far in it is, for a disc that has just gone in. */
         float get_disc_progress() const override {
             return std::min(1.0f, std::chrono::duration<float>(
-                std::chrono::steady_clock::now() - disc_since).count()/disc_reads_for);
-        }
-        const dreamrender::texture* get_disc() const override {
-            return reading() && disc_art && disc_art->loaded ? disc_art.get() : nullptr;
-        }
-        std::string_view get_name() const override {
-            return reading() ? std::string_view{} : wide_action_menu_entry::get_name();
-        }
-        std::string_view get_description() const override {
-            return reading() ? std::string_view{} : wide_action_menu_entry::get_description();
-        }
-        std::string_view get_format_badge() const override {
-            return reading() ? std::string_view{} : wide_action_menu_entry::get_format_badge();
+                std::chrono::steady_clock::now() - disc_since).count()/0.35f);
         }
         const std::filesystem::path& get_backdrop() const override {
-            return reading() ? menu_entry::get_backdrop() : wide_action_menu_entry::get_backdrop();
+            return disc && !read ? menu_entry::get_backdrop() : wide_action_menu_entry::get_backdrop();
         }
 };
+
+/* The two rows that are not titles. */
+class quit_row : public action_menu_entry { public: using action_menu_entry::action_menu_entry; };
+class store_row : public action_menu_entry { public: using action_menu_entry::action_menu_entry; };
 
 class game_folder : public simple_menu {
     public:
@@ -206,6 +202,10 @@ class games_menu : public simple_menu {
         std::shared_ptr<dreamrender::texture> disc_art;
         std::chrono::steady_clock::time_point disc_since{};
         bool disc_changed = false;
+        void read_disc();
+        std::chrono::steady_clock::time_point resting_since{}, ticked{};
+        /* The first row that is a title, where the cursor starts. */
+        [[nodiscard]] unsigned int first_title() const;
         /* The tile a title's row draws, shared by every row that shows it: the
          * list is rebuilt whenever a game starts or stops, and loading sixty
          * pictures again each time left the column blank for a moment. */

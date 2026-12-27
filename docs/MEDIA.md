@@ -1,12 +1,12 @@
 # Photos, music and videos
 
 `src/menu/files_menu.cpp` is the three columns, `src/media_art.cpp` their pictures,
-`src/programs/image_viewer.cppm` and `media_player.cppm` the two viewers, and
-`src/app/components/control_panel.cpp` what those share.
+`src/programs/image_viewer.cppm` the photo viewer, `media_player.cppm` the player for videos and
+music, and `src/playback.cpp` what that plays with (libmpv).
 
-Art, names, order and buttons of the control panels are Sony's, from `photoviewer_plugin.rco`
-and `videoplayer_plugin.rco` (`tools/ps3-assets/plugin-icons.py`). What a button does follows
-Sony's own user's guide, the pages "Using the control panel" for Photo and Video. Where a panel
+Art, names, order and buttons of the photo viewer's control panel are Sony's, from
+`photoviewer_plugin.rco` (`tools/ps3-assets/plugin-icons.py`). What a button does follows
+Sony's own user's guide, the page "Using the control panel" for Photo. Where the panel
 sits on the screen is in the firmware's code, not in those files, so that is **inferred**.
 
 ## The columns
@@ -25,6 +25,13 @@ the folder goes there, twice the console's size. For videos the console has only
 the motif, so laying a frame over it is **ours**. Which picture it takes is not known either:
 here a `folder.jpg` or `cover.jpg` (music and videos), else the first file by name, else what is
 in the folders inside.
+
+**Sizes** are read off the pictures of the three columns in Sony's user's guide (`photo001.jpg`,
+`music001.jpg`, `video001.jpg`, `xmb002.jpg`; screens 171 lines high, so to about 1/170). In parts
+of the screen's height: a picture is as tall as a game's, 0.074, and 0.163 under the cursor (the
+guide shows only the first; the second is the game's); a folder 0.066 and 0.166; a disc 0.09 under
+the cursor. The name starts 0.181 from the picture's middle for videos, 0.133 for photos, 0.109
+for music. In an opened folder the same: **inferred**, the guide has no picture of one.
 
 **A video's picture** is the poster inside the file, else a frame a tenth of the way in; if
 that is black or plain, a quarter, 40 % or 60 %. Change Icon in the player picks another.
@@ -51,29 +58,37 @@ next, play, pause, stop, repeat. **Left out:** Trimming, Add to Playlist, Print.
 
 Photos stand upright: phones save them lying down with a note to turn them.
 
-## Video player
+## Videos and music
 
-| Button | Does |
-| --- | --- |
-| ✕ or START | play, pause |
-| ← → | 15 s back or on; pressed again it counts up |
-| L2 R2 | fast reverse and forward: x1.5 (forward only), x10, x30, x120 |
-| L1 R1 | to the beginning, then the previous video; the next one |
-| ↓ | Scene Search; ↑ ↓ change the time between two pictures |
-| SELECT | keep the time on screen |
-| △ | control panel |
+Not the console's: one line, no modes, and the same for both. The line itself is Sony's art.
 
-On the console ← → are fast reverse and forward too. The 15 s jumps are its Instant Replay and
-Instant Advance, which it has only in the panel.
+| Button | Keyboard | Does |
+| --- | --- | --- |
+| ✕ or START | Enter, F4 | play, pause |
+| ← → | ← → | 10 s back or on, adding up. Held: runs along, faster the longer |
+| right stick | | runs along, as fast as it is pushed |
+| ↑ ↓ | ↑ ↓, wheel | volume |
+| L2 R2 | F1 F2 | a minute back or on |
+| L1 R1 | Q E | to the beginning, then the one before; the next one |
+| △ | Tab | options |
+| SELECT | F3 | keep the line on the screen |
+| ○ | Escape | back to the list |
 
-**Panel.** Scene Search, Audio Options, Subtitle Options, Volume Control (nine levels), Screen
-Mode (Normal, Zoom, Full Screen), Change Icon, Delete, Display; Previous, Next, Fast Reverse and
-Forward, Play, Pause, Stop; Instant Replay and Advance, Slow, frame by frame, Repeat.
-**Left out:** Go To, AV Settings, Slow (Reverse), Help.
+With the mouse: press or drag anywhere on the line; press anywhere else for play and pause.
+
+**Options.** Videos: Play from Beginning, Subtitle Options, Audio Options, Speed, Screen Mode,
+Repeat, Change Icon, Delete. Music: Play from Beginning, Shuffle, Repeat.
+
+**The line is where you put it.** A jump in a large film takes a few tenths of a second and
+presses come faster than that. So the line shows the place asked for from the moment it is asked,
+one jump is under way at a time, and the newest wish replaces the ones before it. While the place
+runs along, the film shows the nearest picture that is quick to reach; let go, it plays from
+exactly there.
 
 A video goes on where it was left (`~/.local/share/xmb-phoenix/video-places.json`), unless that
 is in its first 20 seconds or its last 3 %.
 
 Delete goes to the desktop's trash (`gio trash`) and starts on No.
 
-Test: `tests/media-columns-test.py`, on files made on the spot.
+Tests: `tests/media-columns-test.py`, on files made on the spot, and `tests/player-test.py`, with a
+film whose every picture tells its own time.

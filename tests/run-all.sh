@@ -21,6 +21,7 @@ jobs=(                          # the longest first
     "media-columns python3 tests/media-columns-test.py"
     "overlay python3 tests/overlay-test.py"
     "steam python3 tests/steam-test.py"
+    "player python3 tests/player-test.py"
     "pointer python3 tests/pointer-test.py $PHOENIX_BUILD_DIR"
     "startup python3 tests/startup-test.py $PHOENIX_BUILD_DIR"
     "wave python3 tests/wave-test.py $PHOENIX_BUILD_DIR"

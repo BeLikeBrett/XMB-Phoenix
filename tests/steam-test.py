@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""Steam behind the shell, end to end, with a pretend Steam in a private sway.
+"""The one screen: Steam, its store and a game inside the shell's own window.
 
-The pretend one keeps a client running, writes down what it is asked, and puts up
-windows named like the real one's: Big Picture, the ordinary window it leaves
-behind, "Launching...", a question, a game. The shell runs for real, starts its own
-overlay, and is worked with a made-up controller. What the controller types into
-Steam goes to a file (PHOENIX_KEYS_LOG), never to the real desktop.
+Starts the real launcher in a private sway, so gamescope with the shell in it, next
+to a pretend Steam that keeps a client running, writes down what it is asked and
+puts up windows named like the real one's. Worked with a made-up controller. The
+pretend windows write down every key and click that reaches them, so what is checked
+is what Steam would get. Nothing touches the real desktop.
 
-What only the real Steam can show, this cannot: docs/STEAM.md lists it.
-Needs what overlay-test.py needs, and wtype. About 40 seconds.
+What only the real Steam can show, this cannot: docs/STAGE.md lists it.
+Needs what overlay-test.py needs, and gamescope, wtype and python-xlib. ~50 seconds.
 """
 import importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from evdev import InputDevice, ecodes as e
+from PIL import Image, ImageStat
+from Xlib import X, display
+from Xlib.ext import xtest
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = Path(os.environ.get("PHOENIX_BUILD_DIR", ROOT / "build/dev")).resolve()
@@ -24,20 +27,20 @@ spec.loader.exec_module(common)
 wait = common.wait
 
 WINDOW = '''
-import ctypes, os, signal, sys
-app, title, full = sys.argv[1:4]
-os.environ["SDL_VIDEO_WAYLAND_WMCLASS"] = os.environ["SDL_APP_ID"] = app
-os.environ["SDL_VIDEODRIVER"] = "wayland"
-sdl = ctypes.CDLL("libSDL2-2.0.so.0")
-sdl.SDL_CreateWindow.restype = sdl.SDL_GetWindowSurface.restype = ctypes.c_void_p
-sdl.SDL_Init(0x20)
-w = ctypes.c_void_p(sdl.SDL_CreateWindow(title.encode(), 0, 0, 640, 360, 0x1001 if full == "full" else 0))
-s = sdl.SDL_GetWindowSurface(w)
-event = (ctypes.c_uint32*32)()
+import os, sys
+from Xlib import X, Xatom, display
+app, title, colour, notes = sys.argv[1:5]
+d = display.Display(); s = d.screen(); quit_ = d.intern_atom("WM_DELETE_WINDOW")
+w = s.root.create_window(0, 0, s.width_in_pixels, s.height_in_pixels, 0, s.root_depth, X.InputOutput, X.CopyFromParent,
+    background_pixel=int(colour, 16), event_mask=X.KeyPressMask | X.KeyReleaseMask | X.ButtonPressMask | X.PointerMotionMask)
+w.set_wm_class(app, app); w.set_wm_name(title); w.set_wm_protocols([quit_]); w.map(); d.sync()
 while True:
-    sdl.SDL_UpdateWindowSurface(w)
-    while sdl.SDL_WaitEventTimeout(event, 50):
-        if event[0] == 0x100: sys.exit()
+    e = d.next_event()
+    if e.type == X.ClientMessage and e.data[1][0] == quit_: sys.exit()
+    kind = {X.KeyPress: "down", X.KeyRelease: "up", X.ButtonPress: "click", X.MotionNotify: "move"}.get(e.type)
+    if kind:
+        with open(notes, "a") as f: print(title, kind, e.detail - 8 if "Key" in type(e).__name__ else e.detail, file=f)
+        if kind == "down" and e.detail - 8 == 28 and "Big Picture" in title: open(os.environ["HOME"] + "/requests/1", "w").write("-applaunch\\n999999")
 '''
 
 STEAM = '''#!/usr/bin/python3
@@ -53,29 +56,31 @@ ctypes.CDLL(None).prctl(15, b"steam", 0, 0, 0)
 pid.write_text(str(os.getpid()))
 (home / "env").write_text("\\n".join(f"{k}={v}" for k, v in os.environ.items()))
 open_ = {}
-def window(name, app, title, full="", cwd=None):
+def window(name, app, title, colour, cwd=None):
     with open(home / "opened", "a") as f: print(title, file=f)
-    open_[name] = subprocess.Popen([sys.executable, str(home / "window.py"), app, title, full], cwd=cwd)
+    open_[name] = subprocess.Popen([sys.executable, str(home / "window.py"), app, title, colour, str(home / "keys")], cwd=cwd)
 def shut(name):
     p = open_.pop(name, None)
     if p: p.terminate(); p.wait()
 later = []
 def do(asks):
     if "steam://open/bigpicture" in asks:
-        later.append((time.time() + 0.6, lambda: window("bpm", "steam", "Steam Big Picture Mode", "full")))
+        later.append((time.time() + 1.5, lambda: window("bpm", "steam", "Steam Big Picture Mode", "2050a0")))
     if "steam://close/bigpicture" in asks:
-        shut("bpm"); later.append((time.time() + 0.5, lambda: window("client", "steam", "Steam")))
+        shut("bpm"); later.append((time.time() + 0.5, lambda: window("client", "steam", "Steam", "ff00ff")))
+    if "-shutdown" in asks:
+        for n in list(open_): shut(n)
+        pid.unlink(); sys.exit()
     if "-applaunch" in asks:
-        kind = (home / "kind").read_text()
-        window("launching", "steam", "Launching...")
+        window("launching", "steam", "Launching...", "ffff00")
         def game():
             shut("launching")
-            window("game", "steam_app_999999", "Fake Game", "full", home / ".steam/steam/steamapps/common/FakeGame")
-        later.append((time.time() + (9 if kind == "question" else 2), game))
+            window("game", "steam_app_999999", "Fake Game", "108030", home / ".steam/steam/steamapps/common/FakeGame")
+        later.append((time.time() + (9 if (home / "kind").read_text() == "question" else 2), game))
 do(asks)
 while True:
     for r in sorted((home / "requests").iterdir()):
-        if r.suffix != ".new": do(r.read_text().split("\\n")); r.unlink()
+        if r.suffix != ".new": q = r.read_text().split("\\n"); r.unlink(); do(q)
     for when, what in list(later):
         if time.time() > when: later.remove((when, what)); what()
     for p in open_.values(): p.poll()
@@ -86,7 +91,8 @@ makes_pads = threading.Lock()
 
 
 class Rig:
-    def __init__(self, box, kind, column):
+    def __init__(self, box, kind, column, files=None):
+        """`files` fills a folder, and the column shows that."""
         self.kind, self.said, self.failed = kind, [], 0
         self.home = home = box / kind
         self.run = Path(tempfile.mkdtemp(prefix="xf-", dir=os.environ.get("XDG_RUNTIME_DIR", "/tmp")))
@@ -100,7 +106,11 @@ class Rig:
         (home / "cfg/xmb-phoenix/config.json").write_text(json.dumps({
             "friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "sound": {"background-music": False},
             "shell": {"background-type": "classic", "game-discs": False}}))
-        (home / "layout.json").write_text(json.dumps({"columns": [{"id": column, "type": column}]}))
+        (home / "layout.json").write_text(json.dumps({"columns": [
+            {"id": column, "type": "files", "path": str(home / "media")} if files else {"id": column, "type": column}]}))
+        if files:
+            (home / "media").mkdir()
+            files(home / "media")
         (home / "kind").write_text(kind)
         (home / "window.py").write_text(WINDOW)
         (home / "bin/steam").write_text(STEAM)
@@ -114,10 +124,11 @@ class Rig:
         self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY", "SWAYSOCK", "NIRI_SOCKET")} | {
             "XDG_RUNTIME_DIR": str(self.run), "WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "HOME": str(home),
             "PATH": f"{home / 'bin'}:/usr/bin:/bin", "XDG_CONFIG_HOME": str(home / "cfg"), "XDG_CACHE_HOME": str(home / "cache"),
-            "XDG_DATA_HOME": str(home / "data"), "SDL_VIDEODRIVER": "wayland", "SDL_AUDIODRIVER": "dummy",
-            "PHOENIX_NO_ART_DOWNLOAD": "1", "PHOENIX_PAD_FILTER": self.name, "PHOENIX_KEYS_LOG": str(home / "keys"),
-            "PHOENIX_LAYOUT": str(home / "layout.json"), "PHOENIX_ASSET_DIR": str(BUILD / "share/xmb-phoenix"),
-            "PHOENIX_LOCALE_DIR": str(BUILD / "locales")}
+            "XDG_DATA_HOME": str(home / "data"), "SDL_AUDIODRIVER": "dummy",
+            "PHOENIX_NO_ART_DOWNLOAD": "1", "PHOENIX_PAD_FILTER": self.name, "PHOENIX_ROOT": str(ROOT),
+            "PHOENIX_LAYOUT": str(home / "layout.json")}
+        for k in ("PHOENIX_STAGE", "GAMESCOPE_WAYLAND_DISPLAY"):
+            self.env.pop(k, None)
         self.sway = subprocess.Popen(["sway", "-c", str(home / "sway.conf")], env=self.env,
                                      stdout=open(home / "sway.log", "w"), stderr=subprocess.STDOUT)
         wait(lambda: list(self.run.glob("wayland-*")) and list(self.run.glob("sway-ipc.*")), 10)
@@ -125,8 +136,31 @@ class Rig:
                      "SWAYSOCK": str(next(self.run.glob("sway-ipc.*")))}
         # Without a keyboard no window ever has the focus, and wtype's goes when it does.
         self.keyboard = subprocess.Popen(["wtype", "-s", "120000"], env=self.env)
-        self.shell = subprocess.Popen([str(BUILD / "xmb-phoenix.bin"), "--no-fullscreen"], cwd=BUILD, env=self.env,
+        if kind == "outside":
+            self.old = subprocess.Popen([str(home / "bin/steam")], env=self.env)
+            wait((home / "env").exists, 5)
+            time.sleep(0.2)
+            (home / "asked").write_text("")
+        self.shell = subprocess.Popen([str(ROOT / "scripts/xmb-phoenix")], env=self.env,
                                       stdout=open(home / "log", "w"), stderr=subprocess.STDOUT)
+        self.most = 0
+        self.x = None
+        wait(self.connect, 15)
+
+    def connect(self):
+        """To the X display inside, which the shell's process knows the name of."""
+        for p in Path("/proc").glob("[0-9]*"):
+            try:
+                if (p / "comm").read_text().strip() != "xmb-phoenix.bin":
+                    continue
+                env = dict(l.split("=", 1) for l in (p / "environ").read_text().split("\0") if "=" in l)
+                if env.get("HOME") == str(self.home) and env.get("PHOENIX_STAGE"):
+                    self.pid = int(p.name)
+                    self.x = display.Display(env["DISPLAY"])
+                    return True
+            except (OSError, ValueError):
+                pass
+        return False
 
     def check(self, what, good, detail=""):
         self.said.append(f"  {'ok  ' if good else 'FAIL'}  {self.kind}: {what}{'' if good else '  ' + str(detail)}")
@@ -140,30 +174,45 @@ class Rig:
         return f.read_text().splitlines() if f.exists() else []
 
     def windows(self):
-        out = []
-
-        def walk(n):
-            if n.get("pid"):
-                out.append((n.get("app_id"), n.get("name"), n.get("focused")))
-            for c in n.get("nodes", []) + n.get("floating_nodes", []):
-                walk(c)
-        walk(json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=self.env, capture_output=True, text=True, timeout=5).stdout))
+        """What is inside, and what the desktop has: that has to stay one window."""
+        def count(n):
+            return bool(n.get("pid")) + sum(map(count, n.get("nodes", []) + n.get("floating_nodes", [])))
+        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=self.env, capture_output=True, text=True, timeout=5).stdout)
+        self.most = max(self.most, count(tree))
+        root, out = self.x.screen().root, []
+        front = root.get_full_property(self.x.intern_atom("GAMESCOPE_FOCUSED_WINDOW"), 0)
+        for w in root.query_tree().children:
+            try:
+                if w.get_attributes().map_state == X.IsViewable and w.get_wm_class():
+                    name = w.get_wm_name() or w.get_full_property(self.x.intern_atom("_NET_WM_NAME"), 0).value
+                    out.append((name if isinstance(name, str) else name.decode(), bool(front and w.id in front.value)))
+            except Exception:      # noqa: BLE001 -- gone while we looked
+                pass
         return out
 
     def front(self):
-        return next((t for a, t, f in self.windows() if f), None)
+        return next((t for t, f in self.windows() if f), None)
 
     def has(self, title):
-        return any(t == title for a, t, f in self.windows())
+        return any(t == title for t, f in self.windows())
+
+    def colour(self):
+        """Of the whole screen, as the desktop shows it."""
+        self.shot("now")
+        return [round(v) for v in ImageStat.Stat(Image.open(self.home / "now.png").convert("RGB")).mean]
 
     def key(self, *names):
         for n in names:
-            subprocess.run(["wtype", "-k", n], env=self.env, check=True, timeout=5)
-            time.sleep(0.5)
+            # Not wtype: gamescope takes the key numbers, and wtype makes up its own.
+            code = {"Up": e.KEY_UP, "Down": e.KEY_DOWN, "Return": e.KEY_ENTER}[n] + 8
+            for kind in (X.KeyPress, X.KeyRelease):
+                xtest.fake_input(self.x, kind, code)
+                self.x.sync()
+                time.sleep(0.05)
+            time.sleep(0.45)
 
     def shot(self, name):
-        if os.environ.get("PHOENIX_TEST_OUT_DIR"):
-            subprocess.run(["grim", str(self.home / f"{name}.png")], env=self.env, timeout=10)
+        subprocess.run(["grim", str(self.home / f"{name}.png")], env=self.env, timeout=10)
 
     def tap(self, code):
         for v in (1, 0):
@@ -176,8 +225,9 @@ class Rig:
         self.pad.syn()
 
     def typed(self):
+        """What reached the pretend windows, as (title, what, code)."""
         f = self.home / "keys"
-        return [tuple(map(int, l.split())) for l in f.read_text().splitlines()] if f.exists() else []
+        return [(a, b, int(c)) for a, b, c in (l.rsplit(" ", 2) for l in f.read_text().splitlines())] if f.exists() else []
 
     def heard(self):
         time.sleep(0.1)
@@ -200,16 +250,17 @@ class Rig:
         time.sleep(1.5)
 
     def close(self):
-        pids = [self.shell, self.sway]
-        client = self.home / ".steam/steam.pid"
-        for p in pids[:1]:
-            p.terminate()
-            try:
-                p.wait(8)
-            except subprocess.TimeoutExpired:
-                p.kill()
+        os.kill(self.pid, 15)
+        try:
+            self.shell.wait(15)
+        except subprocess.TimeoutExpired:
+            self.shell.kill()
+            self.check("it ends when asked", False)
         self.check("the overlay ends with the shell", wait(lambda: self.overlay() == "", 6))
-        if client.exists():
+        self.check("Steam is closed properly, not cut off", "-shutdown" in self.asked()
+                   and wait(lambda: not (self.home / ".steam/steam.pid").exists(), 5), self.asked()[-2:])
+        self.check("the desktop only ever saw one window", self.most == 1, self.most)
+        if (client := self.home / ".steam/steam.pid").exists():
             os.kill(int(client.read_text()), 15)
         self.keyboard.terminate()
         self.keyboard.wait(5)
@@ -220,41 +271,85 @@ class Rig:
         shutil.rmtree(self.run, ignore_errors=True)
 
 
+BPM, SHELL, GAME = "Steam Big Picture Mode", "XMB Phoenix", "Fake Game"
+
+
 def store(r):
     r.up()
     r.tap(e.BTN_MODE)
     time.sleep(0.4)
     r.check("the PS button does not put an XMB over the XMB", r.overlay() == "closed")
-    r.key("Down")
+    r.shot("column")
+    r.key("Up")
     r.shot("store-row")
     r.key("Return")
-    r.check("Steam Store brings up Big Picture", wait(lambda: r.front() == "Steam Big Picture Mode", 10), r.windows())
+    time.sleep(0.7)
+    r.check("the screen goes black first", max(r.colour()) < 12, r.colour())
+    r.check("then the store is on it", wait(lambda: r.front() == BPM, 10), r.windows())
+    time.sleep(0.5)
+    r.check("and can be seen", r.colour()[2] > 120, r.colour())
     r.check("on the shop", wait(lambda: r.asked()[-1:] == ["steam://openurl/https://store.steampowered.com/"], 6), r.asked())
     time.sleep(0.6)
     r.heard()
-    for code in (e.BTN_SOUTH, e.BTN_EAST, e.BTN_WEST, e.BTN_NORTH, e.BTN_TL):
+    for code in (e.BTN_EAST, e.BTN_WEST, e.BTN_NORTH, e.BTN_TL):
         r.tap(code)
     r.stick(e.ABS_X, 255); time.sleep(0.1); r.stick(e.ABS_X, 128)
     r.stick(e.ABS_RZ, 255); time.sleep(0.1); r.stick(e.ABS_RZ, 0)
-    time.sleep(0.2)
-    pressed = [c for t, c, v in r.typed() if t == e.EV_KEY and v == 1]
-    wanted = [e.KEY_ENTER, e.KEY_ESC, e.KEY_F3, e.KEY_F4, e.KEY_F6, e.KEY_RIGHT, e.KEY_LEFTSHIFT, e.KEY_F7]
+    time.sleep(0.3)
+    pressed = [c for t, what, c in r.typed() if what == "down"]
+    wanted = [e.KEY_ESC, e.KEY_F3, e.KEY_F4, e.KEY_F6, e.KEY_RIGHT, e.KEY_LEFTSHIFT, e.KEY_F7]
     r.check("the controller works it", pressed == wanted, pressed)
     r.check("and nothing else hears the controller", r.heard() == [])
     r.tap(e.BTN_MODE)
-    r.check("the PS button leaves the shop", wait(lambda: not r.has("Steam Big Picture Mode"), 6), r.asked()[-2:])
-    r.check("Steam's ordinary window is put away", wait(lambda: "Steam\n" in (r.home / "opened").read_text(), 4)
-            and time.sleep(1) is None and not r.has("Steam"), r.windows())
-    r.check("and the shell is in front", wait(lambda: r.front() == "XMB Phoenix", 5), r.windows())
+    r.check("the PS button brings the XMB up over the store", wait(lambda: r.overlay() == "open", 4))
     time.sleep(1.2)
+    r.shot("over-store")
+    dim = r.colour()
+    r.check("which is still there under it", r.front() == BPM and 8 < dim[2] < 120 and dim[2] > 1.5*dim[0], dim)
+    before = len(r.typed())
+    r.tap(e.BTN_DPAD_DOWN)
+    r.check("and hears nothing meanwhile", len(r.typed()) == before, r.typed()[before:])
+    r.tap(e.BTN_MODE)
+    r.check("the PS button goes back to it", wait(lambda: r.overlay() == "closed", 4) and r.front() == BPM)
+    time.sleep(1.2)
+    r.check("as it was", r.colour()[2] > 120, r.colour())
+    # A game bought there and started there
+    r.tap(e.BTN_SOUTH)
+    r.check("a game started in the store takes its place", wait(lambda: r.front() == GAME, 8), r.windows())
+    time.sleep(1)
+    r.heard()
+    r.tap(e.BTN_SOUTH)
+    r.check("and has the controller to itself", (e.EV_KEY, e.BTN_SOUTH, 1) in r.heard())
+    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "open", 4)
+    time.sleep(1.5)
+    r.shot("over-its-game")
+    r.tap(e.BTN_SOUTH)
+    r.check("quit, it leaves the store", wait(lambda: not r.has(GAME) and r.front() == BPM, 6), r.windows())
+    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "closed", 4)
+    time.sleep(1)
+    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "open", 4)
+    time.sleep(1.5)
+    r.shot("quit-store")
+    r.tap(e.BTN_SOUTH)
+    r.check("which is quit the same way", wait(lambda: not r.has(BPM), 6), r.asked()[-2:])
+    r.check("Steam's ordinary window is never seen", wait(lambda: "Steam" in (r.home / "opened").read_text().splitlines(), 4)
+            and r.front() == SHELL and wait(lambda: not r.has("Steam"), 4), r.windows())
+    if r.overlay() == "open":
+        r.tap(e.BTN_MODE)
+    time.sleep(2)
+    r.shot("after")
+    r.check("and the shell is back out of black", r.front() == SHELL and max(r.colour()) > 25, r.colour())
     r.heard()
     r.tap(e.BTN_SOUTH)
     r.check("the controller is let go of", (e.EV_KEY, e.BTN_SOUTH, 1) in r.heard())
     held = {}
-    for t, c, v in r.typed():
-        if t == e.EV_KEY:
-            held[c] = v
-    r.check("no key is left pressed", not any(held.values()), held)
+    for t, what, c in r.typed():
+        if what in ("down", "up"):
+            held[c] = what
+    r.check("no key is left pressed", "down" not in held.values(), held)
 
 
 def game(r):
@@ -264,13 +359,14 @@ def game(r):
     r.key("Return")
     r.check("the running Steam starts the game", wait(lambda: r.asked()[-1:] == ["-applaunch 999999"], 4), r.asked())
     wait(lambda: r.has("Launching..."), 4)
-    time.sleep(0.7)
-    r.check("its Launching window stays behind", r.front() == "XMB Phoenix", r.windows())
-    r.check("the game comes to the front", wait(lambda: r.front() == "Fake Game", 8), r.windows())
-    time.sleep(2)
+    r.check("its Launching window stays out of sight", r.front() == SHELL, r.windows())
+    r.check("the game comes up", wait(lambda: r.front() == GAME, 8), r.windows())
+    time.sleep(1.5)
+    r.check("and fills the screen", r.colour() == [16, 128, 48], r.colour())
     r.heard()
     r.tap(e.BTN_SOUTH)
-    r.check("and has the controller to itself", (e.EV_KEY, e.BTN_SOUTH, 1) in r.heard() and not r.typed(), r.typed())
+    r.check("with the controller to itself", (e.EV_KEY, e.BTN_SOUTH, 1) in r.heard()
+            and not any(what != "move" for t, what, c in r.typed()), r.typed())
     r.tap(e.BTN_MODE)
     r.check("the PS button brings the XMB up over it", wait(lambda: r.overlay() == "open", 4))
     time.sleep(1.2)
@@ -282,36 +378,56 @@ def game(r):
     r.check("choosing the mouse goes back to the game", wait(lambda: r.overlay() == "closed", 4))
     time.sleep(1)
     r.heard()
+    r.stick(e.ABS_X, 255); time.sleep(0.2); r.stick(e.ABS_X, 128)
     r.tap(e.BTN_SOUTH)
-    r.check("where the controller now is one", (e.EV_KEY, e.BTN_LEFT, 1) in r.typed() and not r.heard(), r.typed())
+    time.sleep(0.2)
+    r.check("where the controller now is one", (GAME, "click", 1) in r.typed() and (GAME, "move", 0) in r.typed()
+            and not any(t == e.EV_KEY for t, c, v in r.heard()), r.typed()[-4:])
     r.tap(e.BTN_MODE)
     wait(lambda: r.overlay() == "open", 4)
     time.sleep(1.5)
     r.tap(e.BTN_SOUTH)
-    r.check("on the row that quits it", wait(lambda: not r.has("Fake Game"), 6), r.log()[-900:])
+    r.check("on the row that quits it", wait(lambda: not r.has(GAME), 6), r.log()[-900:])
     r.tap(e.BTN_MODE)
-    r.check("and the shell is there again", wait(lambda: r.overlay() == "closed" and r.front() == "XMB Phoenix", 5), r.windows())
+    time.sleep(1.5)
+    r.check("and the shell is there again", r.overlay() == "closed" and r.front() == SHELL and max(r.colour()) > 25, r.windows())
 
 
 def question(r):
     r.up()
     r.key("Return")
-    r.check("a question of Steam's comes to the front", wait(lambda: r.front() == "Launching...", 9), r.windows())
+    r.check("a question of Steam's is shown", wait(lambda: r.front() == "Launching...", 9), r.windows())
     time.sleep(0.6)
     r.stick(e.ABS_X, 255); time.sleep(0.4); r.stick(e.ABS_X, 128)
     r.tap(e.BTN_SOUTH)
+    time.sleep(0.2)
     typed = r.typed()
-    r.check("the controller is a mouse on it", sum(v for t, c, v in typed if (t, c) == (e.EV_REL, e.REL_X)) > 100
-            and (e.EV_KEY, e.BTN_LEFT, 1) in typed, typed[-5:])
-    r.check("and the game follows", wait(lambda: r.front() == "Fake Game", 12), r.windows())
+    r.check("the controller is a mouse on it", ("Launching...", "move", 0) in typed and ("Launching...", "click", 1) in typed, typed[-5:])
+    r.check("and the game follows", wait(lambda: r.front() == GAME, 12), r.windows())
 
 
-def main():
-    box = Path(tempfile.mkdtemp(prefix="xf-steam-", dir=os.environ.get("TMPDIR")))
+def outside(r):
+    """Steam was open on the desktop before the shell was."""
+    wait(lambda: r.overlay() == "closed", 25)
+    time.sleep(1.5)
+    r.check("a Steam on the desktop is left alone", r.asked() == [""] or not r.asked(), r.asked())
+    r.key("Return")
+    time.sleep(0.6)
+    r.shot("asks")
+    r.check("a game asks before touching it", "-shutdown" not in r.asked() and r.old.poll() is None, r.asked())
+    r.key("Up", "Return")
+    r.check("then it is closed and opened again in here", wait(lambda: r.old.poll() is not None and r.asked()[-1:] == ["-silent -nofriendsui -nojoy -applaunch 999999"], 8), r.asked())
+    r.old.wait(5)
+    r.check("with the game", wait(lambda: r.front() == GAME, 8), r.windows())
+
+
+def main(parts):
+    """Each part is (what it does, the column it is on, the files in it), all at the same time."""
+    box = Path(tempfile.mkdtemp(prefix="xf-stage-", dir=os.environ.get("TMPDIR")))
     failed = 0
 
-    def one(what, column):
-        r = Rig(box, what.__name__, column)
+    def one(what, column, files=None):
+        r = Rig(box, what.__name__, column, files)
         try:
             what(r)
             bad = [l for l in r.log().splitlines() if "[error]" in l or "[critical]" in l]
@@ -320,10 +436,11 @@ def main():
             r.check("ran through", False, repr(x))
         finally:
             r.close()
+            r.check("no crash", "critical" not in r.log(), r.log()[-600:])
         return r
     try:
-        with ThreadPoolExecutor(3) as pool:
-            for job in [pool.submit(one, w, c) for w, c in ((store, "psn"), (game, "games"), (question, "games"))]:
+        with ThreadPoolExecutor(4) as pool:
+            for job in [pool.submit(one, *p) for p in parts]:
                 r = job.result()
                 print("\n".join(r.said), flush=True)
                 failed += r.failed
@@ -336,4 +453,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main([(store, "games"), (game, "games"), (question, "games"), (outside, "games")]))

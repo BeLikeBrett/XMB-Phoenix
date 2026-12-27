@@ -48,6 +48,8 @@ export class choice_overlay : public component, public action_receiver {
         );
         // Optional colour swatches to display next to each choice (same length as choices or empty)
         void set_colour_swatches(const std::vector<glm::vec3>& cols) { swatches = cols; }
+        /* For over a film, where nobody knows how bright it is behind the words. */
+        void set_shade(float k) { shade = k; }
 
         void render(dreamrender::gui_renderer& renderer, class shell* xmb) override;
         result on_action(action action) override;
@@ -95,6 +97,7 @@ export class choice_overlay : public component, public action_receiver {
         unsigned int first_visible = 0;
 
         std::vector<glm::vec3> swatches;
+        float shade = 0.0f;
 };
 
 }

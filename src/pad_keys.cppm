@@ -22,6 +22,8 @@ module;
 #include <set>
 #include <vector>
 
+struct xcb_connection_t;
+
 export module phoenix.pad_keys;
 
 /*
@@ -44,7 +46,7 @@ export class pad_keys {
         pad_keys(const pad_keys&) = delete;
         pad_keys& operator=(const pad_keys&) = delete;
 
-        /* Lets go of everything held before changing. False without /dev/uinput. */
+        /* Lets go of everything held before changing. False outside the stage. */
         bool set_mode(mode m);
         [[nodiscard]] mode current() const { return now; }
 
@@ -64,8 +66,8 @@ export class pad_keys {
         void direction(int stick, int code, bool on);
 
         mode now = mode::off;
-        int fd = -1;
-        bool to_file = false;
+        int fd = -1;                    // the tests' file instead of an X server
+        xcb_connection_t* server = nullptr;
         std::map<int, chord> held;      // button -> what it pressed
         std::set<int> leaning;          // directions a stick is pushed in
         float x = 0.0f, y = 0.0f, scroll = 0.0f;

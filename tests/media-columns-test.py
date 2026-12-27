@@ -89,7 +89,7 @@ def run(tmp, name, folder, *steps, size=(640, 360)):
                 if isinstance(step, (int, float)):
                     time.sleep(step)
                     continue
-                p.stdin.write(f"keyboard down {KEYS[step]} 0\nkeyboard up {KEYS[step]} 0\n")
+                p.stdin.write(f"{step}\n" if step.startswith("axis") else f"keyboard down {KEYS[step]} 0\nkeyboard up {KEYS[step]} 0\n")
                 p.stdin.flush()
                 time.sleep(0.4)
             time.sleep(1.2)
@@ -153,7 +153,7 @@ def main():
             "closer": ("Phone", "ok", 1, "ok", 0.3, "down", "down", "down", "down", 1),
             "follow": ("Album/Pictures", "down", "ok", 1, "right", 1, "back", 1, "ok", 1),
             "list slides": ("Phone", 1, "start", 7),
-            "scenes": ("Marks", "ok", 1, "down", 0.6, *["right"]*10, "ok", 1),
+            "stick": ("Marks", "ok", 1, "axis 2 32767", 2.8, "axis 2 0", 1),
             "resume": ("Marks", "ok", 1, "right", "right", 0.6, "back", 1, "ok", 1),
             "beyond": ("Marks", "ok", 1, "r1", 1.2),
         }
@@ -195,7 +195,7 @@ def main():
               (mid("closer", 320, 90), mid("closer", 130, 180)))
         check("the list is on the photo one left", near(mid("follow", 320, 180), GREEN), mid("follow", 320, 180))
         check("START plays the photos from the list", near(mid("list slides", 320, 180), BLUE), mid("list slides", 320, 180))
-        check("Scene Search plays from the scene chosen", near(mid("scenes", 320, 180), RED), mid("scenes", 320, 180))
+        check("the right stick moves along in a video", near(mid("stick", 320, 180), RED), mid("stick", 320, 180))
         check("a video goes on where it was left", near(mid("resume", 320, 180), RED)
               and "Resuming" in got["resume"][1], mid("resume", 320, 180))
         check("R1 goes to the next video", near(mid("beyond", 320, 180), BLUE), mid("beyond", 320, 180))

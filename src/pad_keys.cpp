@@ -18,27 +18,28 @@
 module;
 
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
 #include <utility>
 
 #include <fcntl.h>
-#include <linux/uinput.h>
-#include <sys/ioctl.h>
+#include <linux/input.h>
 #include <unistd.h>
+
+#include <xcb/xcb.h>
+#include <xcb/xtest.h>
 
 #include <SDL2/SDL_gamecontroller.h>
 
 module phoenix.pad_keys;
 
 import spdlog;
+import phoenix.stage;
 
 namespace {
 
@@ -104,66 +105,63 @@ pad_keys::chord pad_keys::key_for(int code) const {
 pad_keys::~pad_keys() {
     set_mode(mode::off);
     if(fd >= 0) {
-        if(!to_file) {
-            ::ioctl(fd, UI_DEV_DESTROY);
-        }
         ::close(fd);
+    }
+    if(server) {
+        xcb_disconnect(server);
     }
 }
 
 bool pad_keys::open() {
-    if(fd >= 0) {
+    if(fd >= 0 || server) {
         return true;
     }
     /* For the tests: what would be typed goes to a file, not to the desktop. */
     if(const char* file = std::getenv("PHOENIX_KEYS_LOG")) {
         fd = ::open(file, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
-        to_file = true;
         return fd >= 0;
     }
-    fd = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
-    if(fd < 0) {
-        spdlog::warn("Controller as keyboard: no /dev/uinput: {}", std::strerror(errno));
-        return false;
+    if(!stage::inside()) {
+        return false;       // it would land in whatever the desktop has in front
     }
-    ::ioctl(fd, UI_SET_EVBIT, EV_KEY);
-    for(int key : {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESC, KEY_ENTER, KEY_TAB, KEY_F3, KEY_F4, KEY_F6, KEY_F7,
-        KEY_F8, KEY_F9, KEY_LEFTSHIFT, KEY_LEFTCTRL, BTN_LEFT, BTN_RIGHT})
-    {
-        ::ioctl(fd, UI_SET_KEYBIT, key);
-    }
-    ::ioctl(fd, UI_SET_EVBIT, EV_REL);
-    for(int axis : {REL_X, REL_Y, REL_WHEEL, REL_WHEEL_HI_RES}) {
-        ::ioctl(fd, UI_SET_RELBIT, axis);
-    }
-    uinput_setup setup{};
-    setup.id.bustype = BUS_VIRTUAL;
-    std::snprintf(setup.name, sizeof(setup.name), "XMB Phoenix controller keys");
-    if(::ioctl(fd, UI_DEV_SETUP, &setup) < 0 || ::ioctl(fd, UI_DEV_CREATE) < 0) {
-        spdlog::warn("Controller as keyboard: {}", std::strerror(errno));
-        ::close(fd);
-        fd = -1;
+    server = xcb_connect(nullptr, nullptr);
+    if(xcb_connection_has_error(server)) {
+        spdlog::warn("Controller as keyboard: no X display");
+        xcb_disconnect(std::exchange(server, nullptr));
         return false;
     }
     return true;
 }
 
 void pad_keys::send(int type, int code, int value) {
-    if(fd < 0) {
-        return;
-    }
-    if(to_file) {
+    if(fd >= 0) {
         if(type != EV_SYN) {
             const auto line = std::to_string(type) + " " + std::to_string(code) + " " + std::to_string(value) + "\n";
             [[maybe_unused]] auto n = ::write(fd, line.data(), line.size());
         }
         return;
     }
-    input_event e{};
-    e.type = static_cast<std::uint16_t>(type);
-    e.code = static_cast<std::uint16_t>(code);
-    e.value = value;
-    [[maybe_unused]] auto n = ::write(fd, &e, sizeof(e));
+    if(!server) {
+        return;
+    }
+    const auto fake = [this](int kind, int detail, int dx = 0, int dy = 0) {
+        xcb_test_fake_input(server, static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(detail), XCB_CURRENT_TIME,
+            XCB_NONE, static_cast<std::int16_t>(dx), static_cast<std::int16_t>(dy), 0);
+    };
+    if(type == EV_SYN) {
+        xcb_flush(server);
+    } else if(type == EV_REL && (code == REL_X || code == REL_Y)) {
+        fake(XCB_MOTION_NOTIFY, 1, code == REL_X ? value : 0, code == REL_Y ? value : 0);     // 1: by, not to
+    } else if(type == EV_REL) {
+        for(int i = 0; i < std::abs(value); i++) {      // X has the wheel as two buttons
+            fake(XCB_BUTTON_PRESS, value > 0 ? 4 : 5);
+            fake(XCB_BUTTON_RELEASE, value > 0 ? 4 : 5);
+        }
+    } else if(code == BTN_LEFT || code == BTN_RIGHT) {
+        fake(value != 0 ? XCB_BUTTON_PRESS : XCB_BUTTON_RELEASE, code == BTN_LEFT ? 1 : 3);
+    } else {
+        fake(value != 0 ? XCB_KEY_PRESS : XCB_KEY_RELEASE, code + 8);     // X counts the kernel's codes from 8
+    }
 }
 
 bool pad_keys::set_mode(mode m) {
@@ -265,9 +263,9 @@ void pad_keys::tick() {
         return static_cast<int>(w);
     };
     const int mx = whole(dx, x*pointer_speed*dt), my = whole(dy, y*pointer_speed*dt);
-    const int notch = whole(wheel, -scroll*wheel_speed*120.0f*dt);     // in 1/120 of a notch
+    const int notch = whole(wheel, -scroll*wheel_speed*dt);
     if(mx != 0) { send(EV_REL, REL_X, mx); }
     if(my != 0) { send(EV_REL, REL_Y, my); }
-    if(notch != 0) { send(EV_REL, REL_WHEEL_HI_RES, notch); }
+    if(notch != 0) { send(EV_REL, REL_WHEEL, notch); }
     if(mx != 0 || my != 0 || notch != 0) { send(EV_SYN, SYN_REPORT, 0); }
 }

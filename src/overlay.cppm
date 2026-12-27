@@ -83,11 +83,10 @@ class control {
 /*
  * The shell's line to its overlay, held open for as long as something is true:
  *
- *   front          the shell itself is what is on screen. The PS button is then
- *                  passed to it instead of opening the overlay.
- *   steam store    Steam has been brought up for the store. The pad works Big
- *   steam start    Picture, or a dialog of Steam's while a game starts, and the
- *                  PS button comes back from it.
+ *   front          the shell is there. While it is what is on screen the PS button
+ *                  is passed to it instead of opening the overlay.
+ *   steam          it is waiting for Steam to do something, so a window of Steam's
+ *                  that will not go away is worth showing.
  *
  * Held open rather than switched on and off, so that a shell that dies does not
  * leave the pad taken.

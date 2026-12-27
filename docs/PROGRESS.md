@@ -6,6 +6,34 @@ happened.
 
 ---
 
+## 2026-12-27 — everything inside, a player that listens, and a disc that is one
+
+**One screen** (`docs/STAGE.md`). The shell now runs in its own gamescope and is the parent of what
+it starts: the store, Steam's windows and games open inside it after a moment of black, and the PS
+button brings the XMB up over any of them, the store too. Before, the store was a second window on
+the desktop beside the shell. Steam Store is in the Game column, and still under PlayStation
+Network. The code for asking niri and Sway about windows is gone.
+
+**Media player**, written again (`src/playback.cpp`, `media_player.cppm`, `docs/MEDIA.md`). One line
+and no modes, the same for videos and music: ← → jump, held they run, so does the right stick, and
+the line can be dragged with the mouse. The line and the film no longer disagree: it used to follow
+the decoder, so it lagged a press and then jumped. Gone: fast forward at four speeds, Scene Search,
+the control panel. 1440p at 60 plays without a late picture.
+
+**The disc stays a disc.** It lies in its own row above the games and starts the game; rested on, it
+brings up the backdrop. It no longer turns or changes into the game's picture, and is the size of
+the console's.
+
+**Sizes in Photo, Music and Video.** Pictures were squeezed into a square, so a video was barely half
+as tall as it should be, and in an opened folder the chosen one did not grow. Folders were too
+small too. Now read off Sony's guide.
+
+**Fixed:** a window resize at the wrong moment ended the shell (`ErrorOutOfDateKHR`).
+
+Tests: `steam-test.py` (rewritten: the real launcher and gamescope, a pretend Steam),
+`player-test.py` (new), `disc-test.py`. Not yet seen: the real Steam and a real controller in there,
+and what gamescope costs a game in latency.
+
 ## 2026-12-27 — Steam behind the shell, and a store
 
 `docs/STEAM.md` has all of it.

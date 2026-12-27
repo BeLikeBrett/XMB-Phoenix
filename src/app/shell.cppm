@@ -52,7 +52,6 @@ import :component;
 import :browser_view;
 import :choice_overlay;
 import :game_boot;
-import :steam_store;
 import phoenix.overlay;
 import :main_menu;
 import :message_overlay;

@@ -32,14 +32,14 @@ import spdlog;
 import dreamrender;
 import i18n;
 import phoenix.config;
-import phoenix.friends;
 import phoenix.steam;
+import phoenix.friends;
 import phoenix.utils;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
 import :message_overlay;
-import :steam_store;
+import :game_boot;
 import :psn_menu;
 
 using namespace mfk::i18n::literals;
@@ -132,14 +132,11 @@ void psn_menu::rebuild_entries() {
     const auto was = selected_submenu;
     entries.clear();
     entries.push_back(std::move(row));
-    if(steam::installed()) {
+    if(steam::installed() && !xmb->get_ingame_mode()) {
         /* The console's own shopping bag, `item_tex_ps_store`. */
         entries.push_back(make_simple<action_menu_entry>("Steam Store"_(),
             config::CONFIG.asset_directory / "icons/icon_psn_store.png", loader,
-            [this]() {
-                xmb->emplace_overlay<app::steam_store>();
-                return result::success | result::ok_sound;
-            }));
+            [this]() { return app::open_store(xmb); }));
     }
     selected_submenu = was < entries.size() ? was : 0;
 }
@@ -150,7 +147,7 @@ void psn_menu::get_button_actions(std::vector<std::pair<action, std::string>>& v
     }
     /* Sign In has nothing behind △. Only Account Management offers the prompt,
      * and it is the same row test rebuild_entries used to build it. */
-    if(!::friends::current().signed_in()) {
+    if(selected_submenu != 0 || !::friends::current().signed_in()) {
         return;
     }
     v.emplace_back(action::options, "Options");

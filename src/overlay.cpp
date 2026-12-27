@@ -58,7 +58,7 @@ module;
 module phoenix.overlay;
 
 import spdlog;
-import phoenix.desktop;
+import phoenix.stage;
 import phoenix.pad_keys;
 import phoenix.steam;
 
@@ -211,24 +211,13 @@ struct control::impl {
     std::vector<line> lines;
     [[nodiscard]] const std::string* line_word() const { return lines.empty() ? nullptr : &lines.back().word; }
 
-    /* What is known of Steam's windows while it has been brought up. */
+    /* What is on screen inside the stage, looked at a few times a second. */
     pad_keys keys;
     clock::time_point last_look{};
-    bool shell_in_front = false;
-    bool big_picture_in_front = false;
-    bool big_picture_seen = false;
-    clock::time_point leaving{};
-    std::map<long long, clock::time_point> dialogs;     // when each turned up
-    std::set<long long> dealt_with;
-    /* Its ordinary window can turn up when the shell is long back. */
-    static constexpr auto leaving_time = std::chrono::seconds(8);
-    [[nodiscard]] bool watching_steam() const {
-        const auto* word = line_word();
-        return (word && word->starts_with("steam"))
-            || (leaving != clock::time_point{} && clock::now() - leaving < leaving_time);
-    }
-    void look_at_steam();
-    void back_to_shell(const std::vector<desktop::window>& all);
+    stage::kind front = stage::kind::shell;
+    std::map<unsigned int, clock::time_point> steam_windows;    // when each turned up
+    std::set<unsigned int> dealt_with;
+    void look();
     void ps_button();
     [[nodiscard]] bool wants_pads() const { return open || keys.current() != pad_keys::mode::off; }
     std::string launched;
@@ -460,18 +449,11 @@ void control::impl::serve() {
     else if(word == "show")   { push(command::show); }
     else if(word == "hide")   { push(command::hide); }
     else if(word == "quit")   { push(command::quit); }
-    else if(word == "front" || word.starts_with("steam ")) {
+    else if(word == "front" || word == "steam") {
         ::send(client, "ok\n", 3, MSG_NOSIGNAL);
         ::fcntl(client, F_SETFL, O_NONBLOCK);
         lines.push_back({client, word});
         last_look = {};
-        if(word == "front") {
-            return;     // Steam may still be putting its windows away
-        }
-        big_picture_seen = big_picture_in_front = shell_in_front = false;
-        leaving = {};
-        dialogs.clear();
-        dealt_with.clear();
         return;
     } else if(word.starts_with("launched ")) {
         {
@@ -487,46 +469,32 @@ void control::impl::serve() {
 }
 
 /*
- * The PS button belongs to whatever is on screen: over a game it opens the XMB,
- * in the XMB it goes back to the game, and in Steam it goes back to the XMB.
+ * The PS button brings the XMB up over whatever is on screen and takes it away
+ * again. Where the shell itself is on screen it is passed on to that.
  */
 void control::impl::ps_button() {
+    last_look = {};
+    look();
     const auto* word = line_word();
-    if(open || !word) {
-        push(command::toggle);
-    } else if(*word == "front") {
+    if(!open && word && (stage::inside() ? front == stage::kind::shell : *word == "front")) {
         ::send(lines.back().fd, "ps\n", 3, MSG_NOSIGNAL);
-    } else if(big_picture_in_front) {
-        steam::open("steam://close/bigpicture");
-        leaving = clock::now();
-    } else if(!shell_in_front) {
-        if(keys.current() == pad_keys::mode::off) {
-            push(command::toggle);      // a game started from the store
-        } else if(const auto all = desktop::windows()) {
-            back_to_shell(*all);        // a dialog; it stays, behind the shell
-        }
-    }
-}
-
-void control::impl::back_to_shell(const std::vector<desktop::window>& all) {
-    const auto shell = std::ranges::find(all, shell_pid, &desktop::window::pid);
-    if(shell != all.end() && !shell->focused) {
-        desktop::focus(*shell);
+    } else {
+        push(command::toggle);
     }
 }
 
 /*
- * While the shell has Steam up: which of its windows is in front decides what the
- * pad does, and the ones nobody asked for are kept off the screen.
+ * What is on screen decides what the pad is: itself for a game, Big Picture's
+ * keys for the store, a mouse for any other window of Steam's.
  *
- * Starting a game puts up a small "Launching" window that goes by itself. It is
- * given a few seconds behind the shell, and only one that is still there after
- * that has a question to ask. Leaving Big Picture opens the client's ordinary
- * window; closing it is what sends it to the background.
+ * Those others are out of sight until we show them (stage.cpp). "Launching" comes
+ * up before every game and goes by itself, so only one still there after a few
+ * seconds, with the shell waiting for Steam, has a question to ask. The client's
+ * ordinary window opens when Big Picture closes; closing it is what sends it to
+ * the background.
  */
-void control::impl::look_at_steam() {
-    if(!watching_steam()) {
-        keys.set_mode(as_mouse && !open ? pad_keys::mode::mouse : pad_keys::mode::off);
+void control::impl::look() {
+    if(!stage::inside()) {
         return;
     }
     const auto now = clock::now();
@@ -534,56 +502,39 @@ void control::impl::look_at_steam() {
         return;
     }
     last_look = now;
-    const auto all = desktop::windows();
+    const auto all = stage::windows();
     if(!all) {
         return;
     }
-    const auto front = std::ranges::find(*all, true, &desktop::window::focused);
-    const bool big = std::ranges::any_of(*all, steam::is_big_picture);
-    shell_in_front = front != all->end() && front->pid == shell_pid;
-    big_picture_in_front = front != all->end() && steam::is_big_picture(*front);
-
-    auto mode = pad_keys::mode::off;
-    if(big) {
-        big_picture_seen = true;
-        dialogs.clear();
-        if(!big_picture_in_front && shell_in_front && leaving == clock::time_point{}) {
-            desktop::focus(*std::ranges::find_if(*all, steam::is_big_picture));
+    const auto on = std::ranges::find(*all, true, &stage::window::focused);
+    front = on != all->end() ? on->kind : stage::kind::shell;
+    const auto* word = line_word();
+    const bool waiting = word && *word == "steam" && front == stage::kind::shell;
+    for(const auto& w : *all) {
+        if(w.kind != stage::kind::steam) {
+            continue;
         }
-        /* A client we did not start reads the pad itself. */
-        if(big_picture_in_front && steam::leaves_pads_alone()) {
-            mode = pad_keys::mode::big_picture;
-        }
-    } else if(big_picture_seen) {
-        if(leaving == clock::time_point{}) {
-            leaving = now;
-        }
-        if(now - leaving < leaving_time) {
-            bool any = false;
-            for(const auto& w : *all) {
-                if(steam::is_window(w)) {
-                    any = true;
-                    if(dealt_with.insert(w.id).second) { desktop::close(w); }
-                }
-            }
-            if(any || front == all->end()) { back_to_shell(*all); }
-        }
-    } else {
-        for(const auto& w : *all) {
-            if(!steam::is_window(w)) {
-                continue;
-            }
-            const auto up = now - dialogs.try_emplace(w.id, now).first->second;
-            if(up < std::chrono::seconds(4)) {
-                if(w.focused) { back_to_shell(*all); }
-            } else if(shell_in_front && dealt_with.insert(w.id).second) {
-                desktop::focus(w);
-            } else if(w.focused) {
-                mode = pad_keys::mode::mouse;
-            }
+        const auto up = now - steam_windows.try_emplace(w.id, now).first->second;
+        if(w.title == "Steam") {
+            if(up > std::chrono::milliseconds(500) && dealt_with.insert(w.id).second) { stage::close(w); }
+        } else if(waiting && up > std::chrono::seconds(4) && dealt_with.insert(w.id).second) {
+            stage::focus(w);
         }
     }
-    keys.set_mode(mode);
+    std::erase_if(steam_windows, [&](const auto& w) {
+        const bool gone = std::ranges::find(*all, w.first, &stage::window::id) == all->end();
+        if(gone) { dealt_with.erase(w.first); }
+        return gone;
+    });
+    auto mode = pad_keys::mode::off;
+    switch(front) {
+        /* A client we did not start reads the pad itself. */
+        case stage::kind::big_picture: mode = steam::leaves_pads_alone() ? pad_keys::mode::big_picture : mode; break;
+        case stage::kind::steam: mode = pad_keys::mode::mouse; break;
+        case stage::kind::game: mode = as_mouse ? pad_keys::mode::mouse : mode; break;
+        default: break;
+    }
+    keys.set_mode(open ? pad_keys::mode::off : mode);
 }
 
 /* Brings the grab into line with whether the pads are ours just now. */
@@ -614,12 +565,6 @@ void control::impl::settle() {
     }
     holding = false;
     releasing_since = {};
-    /* A game quit from up here leaves nothing with the focus. */
-    if(shell_pid > 0) {
-        if(const auto all = desktop::windows(); all && std::ranges::none_of(*all, &desktop::window::focused)) {
-            back_to_shell(*all);
-        }
-    }
 }
 
 void control::impl::run() {
@@ -627,7 +572,7 @@ void control::impl::run() {
         if(clock::now() - last_scan >= rescan_interval) {
             scan();
         }
-        look_at_steam();
+        look();
         settle();
         keys.tick();
 
@@ -643,11 +588,13 @@ void control::impl::run() {
         if(shell_fd >= 0) {
             fds.push_back({shell_fd, POLLIN, 0});
         }
-        const int timeout = keys.moving() ? 8 : holding && !wants_pads() ? 10 : watching_steam() ? 250 : 2000;
+        const int timeout = keys.moving() ? 8 : holding && !wants_pads() ? 10
+            : stage::inside() && front != stage::kind::game ? 250 : 1000;
         if(::poll(fds.data(), fds.size(), timeout) <= 0) {
             continue;
         }
         if(fds[0].revents & POLLIN) {
+            last_look = {};
             std::uint64_t count{};
             [[maybe_unused]] auto n = ::read(wake_fd, &count, sizeof(count));
         }

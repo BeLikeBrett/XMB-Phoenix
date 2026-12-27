@@ -69,8 +69,18 @@ struct status {
  */
 bool launch(const library::game& game);
 
-/* Supervises a game that another of our processes has just launched. */
-void follow(const library::game& game);
+/* Supervises a game that another of our processes has just launched, and puts it
+ * on screen once it has a window, unless that other process does. */
+void follow(const library::game& game, bool raise = false);
+
+/* Steam's store is something that runs, like a game: on screen, under the
+ * overlay, and quit from there. */
+constexpr const char* store_id = "steam-store";
+void open_store();
+void follow_store(bool raise = false);
+/* For the overlay, about to open: a game may have been started from the store, or
+ * have ended and left it. */
+void look_around(const std::vector<library::game>& games);
 
 /* Puts the running game's window in front. False where that cannot be asked. */
 bool show_game();

@@ -12,9 +12,12 @@ if(NOT WAYLAND_PROTOCOLS_DIR)
   message(FATAL_ERROR "wayland-protocols is needed to build the overlay.")
 endif()
 set(DREAMRENDER_HAVE_WAYLAND ON)
+# The overlay inside gamescope is an X window.
+pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 
 set(SOURCES
   implementations.cpp
+  gamescope_surface_provider.cpp
   phase.cpp
   resource_loader.cpp
   shaders.cpp
@@ -32,6 +35,7 @@ set(MODULE_SOURCES
   texture.cppm
   utils.cppm
   surface_provider.cppm
+  gamescope_surface_provider.cppm
   window.cppm
 
   components/font_renderer.cppm
@@ -90,7 +94,7 @@ target_link_libraries(dreamrender PUBLIC
   ${PROJECT_NAME}_VulkanHppModule
   ${PROJECT_NAME}_vmaModule
 )
-target_link_libraries(dreamrender PUBLIC Freetype::Freetype)
+target_link_libraries(dreamrender PUBLIC Freetype::Freetype PRIVATE PkgConfig::XCB)
 
 if(DREAMRENDER_HAVE_WAYLAND)
   target_link_libraries(dreamrender PUBLIC dreamrender_wayland_protocols)

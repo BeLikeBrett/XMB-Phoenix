@@ -39,10 +39,12 @@ import dreamrender;
 import phoenix.config;
 import phoenix.library;
 import phoenix.session;
+import phoenix.steam;
 import phoenix.overlay;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
+import :message_overlay;
 import :game_boot;
 import :games_menu;
 
@@ -74,7 +76,7 @@ games_menu::~games_menu() {
 void games_menu::show_running() {
     running_game_id = session::current().game_id;
     rebuild_entries();
-    selected_submenu = 0;
+    selected_submenu = 0;       // the row that quits it
 }
 
 void games_menu::insert_disc(std::string id) {
@@ -89,6 +91,26 @@ bool games_menu::on_disc() const {
     const auto* row = selected_submenu < entries.size()
         ? dynamic_cast<const game_row*>(entries[selected_submenu].get()) : nullptr;
     return row != nullptr && row->disc;
+}
+
+unsigned int games_menu::first_title() const {
+    const auto it = std::ranges::find_if(entries, [](const auto& e) {
+        return !dynamic_cast<const quit_row*>(e.get()) && !dynamic_cast<const store_row*>(e.get());
+    });
+    return it != entries.end() ? static_cast<unsigned int>(it - entries.begin()) : 0;
+}
+
+void games_menu::read_disc() {
+    const auto now = std::chrono::steady_clock::now();
+    const bool away = now - std::exchange(ticked, now) > std::chrono::milliseconds(500);    // in another column
+    if(!on_disc() || away) {
+        resting_since = now;
+    }
+    for(auto& e : entries) {
+        if(auto* row = dynamic_cast<game_row*>(e.get()); row && row->disc) {
+            row->read = now - resting_since > std::chrono::milliseconds(1500);
+        }
+    }
 }
 
 void games_menu::start_scan() {
@@ -147,6 +169,8 @@ void games_menu::tick() {
             selected_submenu = static_cast<unsigned int>(disc - entries.begin());
         }
     }
+
+    read_disc();
 
     /* Not out from under an open folder: what it shows would be gone. */
     rebuild_wanted = rebuild_wanted || running_changed;
@@ -387,7 +411,7 @@ std::unique_ptr<action_menu_entry> games_menu::make_quit_entry(const session::st
         ? "Quit "_() + status.title
         : "Starting "_() + status.title + "...";
 
-    auto entry = std::make_unique<action_menu_entry>(std::move(label), std::move(texture),
+    auto entry = std::make_unique<quit_row>(std::move(label), std::move(texture),
         std::function<result()>{},
         [this](action a) {
             if(a == action::options && xmb->make_pad_mouse) {
@@ -515,10 +539,12 @@ const library::game* games_menu::selected_game() const {
  */
 void games_menu::rebuild_entries() {
     const auto has_quit = [this] {
-        return !entries.empty() && !dynamic_cast<const game_row*>(entries.front().get())
-            && !dynamic_cast<const game_folder*>(entries.front().get());
+        return !entries.empty() && dynamic_cast<const quit_row*>(entries.front().get());
     };
+    const auto is_store = [](const std::unique_ptr<menu_entry>& e) { return dynamic_cast<const store_row*>(e.get()) != nullptr; };
     const bool had_quit = has_quit();
+    /* Before the library is in there is only the store to stand on. */
+    const bool bare = std::ranges::all_of(entries, is_store);
     std::string was;
     std::unique_ptr<menu_entry> kept;
     if(selected_submenu < entries.size()) {
@@ -526,6 +552,8 @@ void games_menu::rebuild_entries() {
             was = (row->disc ? "disc " : "game ") + row->id;
         } else if(const auto* folder = dynamic_cast<const game_folder*>(entries[selected_submenu].get())) {
             was = "folder " + folder->key;
+        } else if(is_store(entries[selected_submenu])) {
+            was = "store";
         }
     }
     for(auto it = entries.begin(); it != entries.end(); ++it) {
@@ -544,6 +572,10 @@ void games_menu::rebuild_entries() {
     }
 
     fill_entries();
+    if(bare) {
+        was.clear();
+        selected_submenu = first_title();
+    }
 
     for(std::size_t i = 0; i < entries.size(); i++) {
         auto* row = dynamic_cast<game_row*>(entries[i].get());
@@ -555,6 +587,9 @@ void games_menu::rebuild_entries() {
         }
         if((row && was == (row->disc ? "disc " : "game ") + row->id)
            || (folder && was == "folder " + static_cast<game_folder&>(*entries[i]).key)) {
+            selected_submenu = static_cast<unsigned int>(i);
+        }
+        if(was == "store" && is_store(entries[i])) {
             selected_submenu = static_cast<unsigned int>(i);
         }
     }
@@ -588,6 +623,14 @@ void games_menu::fill_entries() {
      * so quitting it is always one press away. */
     if(auto status = session::current(); status.state != session::state::idle) {
         entries.push_back(make_quit_entry(status));
+    }
+
+    /* Not over a game: the store is a thing to run, and one runs at a time. */
+    if(steam::installed() && !xmb->get_ingame_mode()) {
+        auto icon = dreamrender::texture(loader.getDevice(), loader.getAllocator());
+        auto row = std::make_unique<store_row>("Steam Store"_(), std::move(icon), [this] { return app::open_store(xmb); });
+        loader.loadTexture(&row->get_icon(), config::CONFIG.asset_directory / "icons/icon_psn_store.png");
+        entries.push_back(std::move(row));
     }
 
     /* The disc comes next, above the list, as in the console's column. */
@@ -667,16 +710,23 @@ result games_menu::launch(const library::game& game) {
         return result::failure;
     }
 
-    spdlog::info("Games: launching {} ({})", game.title, library::source_name(game.src));
-    if(!session::launch(game)) {
-        return result::failure;
+    const auto go = [xmb = xmb, game] {
+        spdlog::info("Games: launching {} ({})", game.title, library::source_name(game.src));
+        if(!session::launch(game)) {
+            return result::failure;
+        }
+        /* The overlay has to know what it will be over. */
+        if(!xmb->get_ingame_mode()) {
+            overlay::link::tell("launched " + game.id);
+        }
+        xmb->emplace_overlay<app::game_boot>(game.title, game.id);
+        return result::success;
+    };
+    if(game.src == library::source::steam && steam::elsewhere()) {
+        app::with_steam(xmb, [go] { go(); });
+        return result::success;
     }
-    /* The overlay has to know what it will be over. */
-    if(!xmb->get_ingame_mode()) {
-        overlay::link::tell("launched " + game.id);
-    }
-    xmb->emplace_overlay<app::game_boot>(game.title, game.id);
-    return result::success;
+    return go();
 }
 
 /*
@@ -766,9 +816,9 @@ void games_menu::show_information() {
 result games_menu::activate(action a) {
     if(a == action::extra) {
         group = static_cast<grouping>((static_cast<int>(group) + 1) % 2);
-        selected_submenu = 0;
         sort_games();
         rebuild_entries();
+        selected_submenu = first_title();
 
         /* No banner: the console gives none either. The column re-forming into
          * folders, or back into a flat list, *is* the feedback. */

@@ -112,7 +112,8 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `tests/startup-test.py` | Buttons pressed while the screen is still black do nothing, and the black lifts gradually. |
 | `tests/wave-test.py` | The background against colours recorded from a real console at eight hours of the day, sparkles on and off, and that it moves. **Run this after touching anything in `src/render`.** |
 | `tests/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
-| `tests/steam-test.py` | Steam in the background, the store, a game and a question of Steam's, in a private sway with a pretend Steam. **Run this after touching `steam`, `overlay`, `pad_keys` or `desktop`.** |
+| `tests/steam-test.py` | The one screen: the real launcher with gamescope in a private sway, and a pretend Steam. The store, the XMB over it, a game, a question of Steam's, a Steam that was open before. **Run this after touching `stage`, `steam`, `overlay`, `pad_keys` or the launcher.** |
+| `tests/player-test.py` | The film and song player, in that same rig: the film's pictures tell their own time, so the line can be held against them. **Run this after touching `playback` or `media_player`.** |
 | `tests/disc-test.py` | Game discs: in, turning, starting, out. |
 | `tests/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
 | `tests/game-boot-test.py` | Starting a game: black, the game, and back. |

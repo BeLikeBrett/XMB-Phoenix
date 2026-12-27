@@ -171,6 +171,9 @@ void choice_overlay::render(dreamrender::gui_renderer& renderer, class shell* xm
     const float in = xmb != nullptr ? xmb->inline_overlay_progress() : 1.0f;
     const float slide = option_panel_slide*(1.0f - in)*(1.0f - in);
     const float panel_x = option_panel_x + slide;
+    if(shade > 0.0f) {
+        renderer.draw_rect({panel_x, 0.0f}, {1.0f - panel_x, 1.0f}, glm::vec4(0.0f, 0.0f, 0.0f, shade));
+    }
     {
         using vertex = dreamrender::simple_renderer::vertex_data;
         const auto tint = [](float a) {

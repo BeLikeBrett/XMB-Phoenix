@@ -3,7 +3,7 @@
 in and lands on it, the disc is what starts the game, and △ takes it out again.
 
 Reads back what a do-nothing `steam` was asked for, the saved settings, and what
-is on the screen while the disc turns. About 20 seconds, four at a time.
+is on the screen: a disc that stays one, and its title's backdrop. About 20 seconds, four at a time.
 """
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -29,6 +29,9 @@ def run(box, conf_shell, *steps):
         (apps / "common" / t).mkdir(parents=True)
         (apps / f"appmanifest_{i}.acf").write_text(
             f'"AppState"\n{{\n"appid" "{i}"\n"name" "{t}"\n"installdir" "{t}"\n"StateFlags" "4"\n"LastPlayed" "{1000000 - n}"\n}}\n')
+    hero = home / ".steam/steam/appcache/librarycache/102"
+    hero.mkdir(parents=True)
+    Image.new("RGB", (1920, 620), (200, 60, 30)).save(hero / "library_hero.jpg")
     (home / "cfg/xmb-phoenix/config.json").write_text(json.dumps({
         "friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "sound": {"background-music": False},
         "shell": {"background-type": "color", "theme-colour-mode": "custom", "theme-custom-color": "#202840"} | conf_shell}))
@@ -87,7 +90,7 @@ def main():
     box = tempfile.mkdtemp(prefix="xf-disc-", dir=os.environ.get("TMPDIR"))
     keep = os.environ.get("PHOENIX_TEST_OUT_DIR")
     cases = {
-        "in": ({}, "down", "ok", 0.2, "shot", 0.4, "shot", 1.6, "shot"),
+        "in": ({}, "down", "ok", 0.3, "shot", 0.4, "shot", 3, "shot"),
         "start": ({}, "down", "ok", 0.5, "ok", 1),
         "from a folder": ({}, "group", 0.3, "ok", 0.8, "down", "ok", 2, "ok", 1),
         "remembered": ({"disc": "steam:102"}, "ok", 1),
@@ -105,12 +108,15 @@ def main():
         check("choosing a game puts its disc in and starts nothing",
               (got["in"]["disc"], got["in"]["started"]) == ("steam:102", None), got["in"]["disc"])
         early, late, after = got["in"]["shots"]
-        # The tile is 105 wide around (187, 172); the disc only 58, in the middle of it.
-        ground = bright(late, 400, 172)
-        check("a disc is where the tile will be", bright(late, 187, 154) > ground + 15 and bright(late, 187, 190) > ground + 15
-              and abs(bright(late, 146, 172) - ground) < 6, [bright(late, *at) for at in ((187, 154), (187, 190), (146, 172))])
-        check("it turns", ImageStat.Stat(ImageChops.difference(early, late).crop((160, 145, 215, 200))).mean[0] > 3)
-        check("then the game's tile is there", abs(bright(after, 146, 172) - ground) > 8, bright(after, 146, 172))
+        # The disc is 33 across around (187, 169); a title's tile would be 105 wide there.
+        ground = lambda s: bright(s, 146, 169) - bright(s, 120, 169)
+        for when, s in (("at once", late), ("and for good", after)):
+            check(f"a disc is there, {when}", bright(s, 187, 157) > bright(s, 146, 169) + 15 and bright(s, 187, 181) > bright(s, 146, 169) + 15
+                  and abs(ground(s)) < 8, [bright(s, *at) for at in ((187, 157), (187, 181), (146, 169), (120, 169))])
+        still = ImageStat.Stat(ImageChops.difference(early, late).crop((176, 158, 198, 180))).mean[0]
+        check("lying still", still < 1, still)
+        behind = ImageStat.Stat(ImageChops.difference(late, after).crop((420, 60, 600, 300))).mean
+        check("rested on, its title's backdrop comes up", max(behind) > 20, behind)
         check("the disc starts the game", got["start"]["started"] == "102", got["start"]["started"])
         check("from inside a folder too", got["from a folder"]["started"] == "102", got["from a folder"]["started"])
         check("the disc is still in next time", got["remembered"]["started"] == "102", got["remembered"]["started"])

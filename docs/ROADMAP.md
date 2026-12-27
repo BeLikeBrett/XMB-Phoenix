@@ -10,8 +10,9 @@ Linux only, the way SteamOS is.
 - The console's own background, drawn live: ribbon, sparkles, a colour for every month
   and the light of the hour ([how close it is](WAVE.md))
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
-- Starting a game through black, and the XMB as an overlay over it
-- Steam in the background, and its store as a page of the XMB ([how](STEAM.md))
+- One screen: the store and games open inside the shell, through black, and the XMB
+  comes up over them ([how](STAGE.md))
+- Steam in the background, its store in the Game column ([how](STEAM.md))
 - Game discs: choosing a game puts its disc in, and the disc starts it
 - Photo viewer, music and film playback, internet browser
 - Settings for sound, Wi-Fi, Bluetooth and the clock, and a connection test that measures
@@ -21,7 +22,8 @@ Linux only, the way SteamOS is.
 
 - The PS-button overlay with a real game and a real controller. It passes its
   tests in a private desktop with a made-up pad.
-- The store and the background Steam with the real Steam.
+- The store and the background Steam with the real Steam, inside the shell's screen.
+- What gamescope between a game and the screen costs in latency.
 
 ## Next
 
@@ -42,6 +44,7 @@ project this one grew out of. Each part is ported by hand, with credit.
 | Question | Answer |
 | --- | --- |
 | Platforms | Linux. No portability layers |
-| Overlay | A `wlr-layer-shell` surface, so it needs a compositor that has it (niri, Sway, Hyprland, KDE Plasma). Not GNOME |
+| Overlay | A window gamescope lays over the rest ([STAGE.md](STAGE.md)). Without the shell, a `wlr-layer-shell` surface on the desktop |
+| Parent | The shell, in a gamescope of its own. Everything opens inside it |
 | Game while the overlay is up | Keeps running. It is never paused, so online games survive |
 | Real discs | Not planned |

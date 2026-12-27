@@ -23,7 +23,7 @@ module;
 
 export module phoenix.steam;
 
-import phoenix.desktop;
+import phoenix.stage;
 
 /*
  * Steam as something that runs behind the shell: it starts without a window,
@@ -39,6 +39,10 @@ bool running();
 /* Up, and not reading the controllers. One that we did not start does read them. */
 bool leaves_pads_alone();
 
+/* Up, but on the desktop and not in here with us. What it opens would come up
+ * there, so asking it for anything has it close and start again in here first. */
+bool elsewhere();
+
 /* Starts the client out of sight, unless it is up already. */
 void start();
 /* Has the client open a steam:// address, starting it if need be. */
@@ -47,8 +51,8 @@ bool open(const std::string& address);
 std::vector<std::string> launch_args(std::string_view app_id);
 
 /* Whether a window is one of the client's own, and whether it is Big Picture. */
-bool is_window(const desktop::window& w);
-bool is_big_picture(const desktop::window& w);
+bool is_window(const stage::window& w);
+bool is_big_picture(const stage::window& w);
 
 /*
  * What everything started from the shell gets to hear about controllers. Reading

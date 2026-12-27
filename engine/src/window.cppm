@@ -582,19 +582,16 @@ export class window
                     graphicsQueue.submit(submitInfo, {}); // no fence here, we just don't give a shit anymore
                     afterAcquire = std::chrono::steady_clock::now();
                 } else {
-                    std::tie(r, imageIndex) = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX, imageAvailableSemaphores[currentFrame].get());
-                    if(r == vk::Result::eErrorOutOfDateKHR) {
-                        spdlog::debug("Swapchain out of date on acquire; recreating");
+                    /* The pointer forms of this and of presentKHR report an outdated
+                     * swapchain; the others throw it, and a window that changed size
+                     * at the wrong moment ended the program (2026-12-27). */
+                    r = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX, imageAvailableSemaphores[currentFrame].get(), nullptr, &imageIndex);
+                    if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
+                        if(r != vk::Result::eErrorOutOfDateKHR) {
+                            spdlog::error("AcquireNextImage failed with result {}", vk::to_string(r));
+                        }
                         recreateSwapchain();
                         continue; // retry next frame
-                    } else if(r == vk::Result::eSuboptimalKHR) {
-                        spdlog::debug("Swapchain suboptimal on acquire; recreating");
-                        recreateSwapchain();
-                        continue; // retry next frame
-                    } else if(r != vk::Result::eSuccess) {
-                        spdlog::error("AcquireNextImage failed with result {}", vk::to_string(r));
-                        recreateSwapchain();
-                        continue;
                     }
                     if(imagesInFlight[imageIndex]) {
                         r = device->waitForFences(imagesInFlight[imageIndex], true, UINT64_MAX);
@@ -636,12 +633,19 @@ export class window
                     afterPresent = std::chrono::steady_clock::now();
                 } else {
                     vk::PresentInfoKHR present_info(renderFinishedSemaphores[currentFrame].get(), swapchain.get(), imageIndex);
-                    r = presentQueue.presentKHR(present_info);
-                    if(r == vk::Result::eErrorOutOfDateKHR || r == vk::Result::eSuboptimalKHR) {
-                        spdlog::debug("Present {} ; recreating swapchain", (r==vk::Result::eErrorOutOfDateKHR?"out-of-date":"suboptimal"));
+                    r = presentQueue.presentKHR(&present_info);
+                    /* "Suboptimal" can be for good, where a compositor scales us. Only
+                     * a new size is worth a new swapchain. */
+                    if(r == vk::Result::eErrorOutOfDateKHR || (r == vk::Result::eSuboptimalKHR
+                        && chooseSwapchainExtent(physicalDevice.getSurfaceCapabilitiesKHR(surface.get())) != swapchainExtent))
+                    {
+                        spdlog::debug("Present: {}; recreating swapchain", vk::to_string(r));
                         recreateSwapchain();
-                    } else if(r != vk::Result::eSuccess) {
+                    } else if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
                         spdlog::error("Present failed with result {}", vk::to_string(r));
+                    }
+                    if(surface_source) {
+                        surface_source->presented();
                     }
                     afterPresent = std::chrono::steady_clock::now();
                 }
@@ -1008,8 +1012,9 @@ export class window
             initialAcquireSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
             initialRenderSemaphore = device->createSemaphoreUnique(vk::SemaphoreCreateInfo());
 
-            auto [r, imageIndex] = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX,
-                initialAcquireSemaphore.get());
+            std::uint32_t imageIndex = 0;
+            auto r = device->acquireNextImageKHR(swapchain.get(), UINT64_MAX,
+                initialAcquireSemaphore.get(), nullptr, &imageIndex);
             if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
                 spdlog::debug("Skipping the initial frame: acquire failed with {}", vk::to_string(r));
                 return;
@@ -1046,7 +1051,7 @@ export class window
                 commandBuffer, initialRenderSemaphore.get()), fence.get());
 
             vk::PresentInfoKHR present_info(initialRenderSemaphore.get(), swapchain.get(), imageIndex);
-            r = presentQueue.presentKHR(present_info);
+            r = presentQueue.presentKHR(&present_info);
             if(r != vk::Result::eSuccess && r != vk::Result::eSuboptimalKHR) {
                 spdlog::debug("Initial frame present returned {}", vk::to_string(r));
             }

@@ -68,7 +68,7 @@ within 1% on average. Pick **Original** with the sparkles or **Classic** without
 [How it works](docs/WAVE.md).
 
 Also in there: discs, so that choosing a game puts it in the drive first; a photo viewer
-with slideshow and wallpaper; the PS3's video player with Scene Search; and an overlay that takes the controller while it is open and hands it
+with slideshow and wallpaper; a player for videos and music with a line you can take hold of; and an overlay that takes the controller while it is open and hands it
 back to the game when you close it.
 
 ## Install
@@ -79,7 +79,7 @@ build it. On Arch and CachyOS:
 ```sh
 sudo pacman -S --needed git cmake ninja clang22 pkgconf glslang vulkan-headers \
   vulkan-icd-loader wayland sdl2-compat sdl2_image sdl2_mixer freetype2 harfbuzz glm \
-  fmt ffmpeg curl mpv gettext
+  fmt ffmpeg curl mpv gettext libxcb gamescope
 
 git clone https://github.com/BeLikeBrett/XMB-Phoenix.git
 cd XMB-Phoenix
@@ -92,17 +92,17 @@ Then start **XMB Phoenix** from your app menu, or run `xmb-phoenix --fullscreen`
 The first build downloads a few libraries, including Chromium's (large). Add
 `-DENABLE_BROWSER=OFF` to the first `cmake` to leave the browser out.
 
-### The menu over your games
+### One screen
 
-Press the PS button in a game. The shell keeps the menu waiting out of sight, so there is
-nothing to set up. Your desktop has to support `wlr-layer-shell`: niri, Sway, Hyprland and
-KDE Plasma do, GNOME does not. To have it without the shell running:
-`scripts/install-overlay-service.sh --enable`.
+As on a console, everything opens inside the shell: games, the store, launchers. Press the PS
+button in any of them and the menu comes up over it. gamescope, the compositor of the Steam Deck,
+does the work underneath. [How that works](docs/STAGE.md).
 
 ### Steam
 
-Steam runs in the background without a window, and **Steam Store** under PlayStation Network
-opens it on the big screen, worked with your controller. [How that works](docs/STEAM.md).
+Steam runs in the background without a window. **Steam Store**, at the top of the Game column,
+opens it on the big screen, worked with your controller. If Steam is open on your desktop, the
+shell asks before it closes it and opens it again inside. [More](docs/STEAM.md).
 
 ## Controls
 

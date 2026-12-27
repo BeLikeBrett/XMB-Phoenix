@@ -644,26 +644,19 @@ float crossbar_offset(float u) {
     return std::copysign(crossbar_pitch*(d - 1.0f + crossbar_gap_factor), u);
 }
 
-/*
- * A disc being read: it comes in, turns up to speed, and gives way to the game's
- * own tile. The disc is the firmware's Blu-ray one (`item_tex_disc_bd`); that it
- * turns is ours.
- */
+/* Against the height of a title's tile: the disc under the cursor is 0.0905 of the
+ * screen across in Sony's user's guide, and 84 of its picture's 96 lines. */
+constexpr float disc_scale = 0.0905f*96.0f/84.0f/game_tile_size_selected;
+
+/* The disc in the drive, the firmware's Blu-ray one (`item_tex_disc_bd`). It comes
+ * in once and then lies still. */
 void draw_disc(dreamrender::gui_renderer& renderer, const dreamrender::texture& disc,
-    const menu::menu_entry& entry, float cx, float cy, float size, float aspect)
+    const menu::menu_entry& entry, float cx, float cy, float size)
 {
-    const float p = entry.get_disc_progress();
-    const auto ease = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x*x*(3.0f - 2.0f*x); };
-    const float in = ease(p/0.18f), out = ease((p - 0.82f)/0.18f);
-    if(out > 0.0f) {
-        renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, out));
-        draw_icon(renderer, entry.get_icon(), cx, cy, size, aspect);
-        renderer.pop_color();
-    }
-    const float d = size*glm::mix(0.7f, 1.0f, in);
-    const float turned = 14.0f*p*p;      // radians: from standing to a little over two turns a second
+    const float p = entry.get_disc_progress(), in = p*p*(3.0f - 2.0f*p);
+    const float d = size*disc_scale*glm::mix(0.85f, 1.0f, in);
     renderer.draw_image_turned(disc.imageView.get(), cx/static_cast<float>(renderer.aspect_ratio), cy,
-        d, d, turned, glm::vec4(1.0f, 1.0f, 1.0f, in*(1.0f - out)));
+        d, d, 0.0f, glm::vec4(1.0f, 1.0f, 1.0f, in));
 }
 
 /*
@@ -683,7 +676,11 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
     float icon_cx, float label_x, float y, float t, float list, float text, float icon_size,
     float idle)
 {
-    const float icon_aspect = entry.get_icon_aspect();
+    const auto thumbnail = entry.get_thumbnail();
+    const bool picture = thumbnail && thumbnail->own;
+    const auto& own_art = entry.get_icon();
+    const float art_shape = own_art.loaded ? static_cast<float>(own_art.width)/static_cast<float>(own_art.height) : 1.0f;
+    const float icon_aspect = picture ? ps3_game_icon_aspect : thumbnail ? art_shape : entry.get_icon_aspect();
     /*
      * A Friend's avatar fills a square of its own, outlined in the Friend's
      * colour. What a Friend row adds beyond that is a status badge beside the
@@ -712,6 +709,9 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         const bool folder = icon_aspect != ps3_game_icon_aspect;
         art_size = glm::mix(folder ? game_folder_size : game_tile_size,
             folder ? game_folder_size_selected : game_tile_size_selected, t);
+        if(thumbnail && !picture) {
+            art_size = glm::mix(media_folder_size, media_folder_size_selected, t);
+        }
         /* Coming forward for a menu or dropping back behind an open one: tiles
          * have sizes of their own, and take only that part of the row's. */
         art_size *= icon_size/glm::mix(row_icon_size, row_icon_size_selected, t);
@@ -780,7 +780,7 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
                 inner, ps3_game_icon_aspect);
         }
     } else if(const auto* disc = entry.get_disc(); disc != nullptr) {
-        draw_disc(renderer, *disc, entry, icon_cx, y, art_size, icon_aspect);
+        draw_disc(renderer, *disc, entry, icon_cx, y, art_size);
     } else {
         draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
     }
@@ -873,7 +873,11 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
      * title moves right to stay clear of it. An unselected one is not, and its
      * title stays on the same line as every other row's.
      */
-    if(game_row) {
+    if(thumbnail) {
+        const float width = picture ? art_size*std::min(art_shape, icon_aspect) : 0.0f;
+        label_x = std::max(label_x, (icon_cx + std::max(thumbnail->name_at, width/2.0f + game_label_gap))
+            / static_cast<float>(renderer.aspect_ratio));
+    } else if(game_row && entry.get_disc() == nullptr) {
         const float width = art_size*(icon_aspect != ps3_game_icon_aspect ? folder_frame_aspect : icon_aspect);
         label_x = std::max(label_x, (icon_cx + width/2.0f + game_label_gap)
             / static_cast<float>(renderer.aspect_ratio));
@@ -1995,7 +1999,7 @@ void main_menu::render_level(dreamrender::gui_renderer& renderer, const menu::me
             this_label += (cx - icon_cx)/aspect;
             this_icon *= glm::mix(back, 1.0f, t);
         }
-        if(entry.get_icon_aspect() > 0.0f) {
+        if(entry.get_icon_aspect() > 0.0f || entry.get_thumbnail()) {
             this_icon *= glm::mix(1.0f, row_icon_size_selected/row_icon_size, t)*(1.0f + (1.0f - open)*list_row_growth*list_depth*t);
             this_label += list_label_shift*list_depth*t/aspect;
         }
