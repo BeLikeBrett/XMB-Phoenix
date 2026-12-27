@@ -67,8 +67,8 @@ midnight. Checked against the PS3's own system software recorded over a whole da
 within 1% on average. Pick **Original** with the sparkles or **Classic** without.
 [How it works](docs/WAVE.md).
 
-Also in there: a photo viewer with zoom, slideshow and wallpaper; a music and film
-player; and an overlay that takes the controller while it is open and hands it
+Also in there: discs, so that choosing a game puts it in the drive first; a photo viewer
+with slideshow and wallpaper; the PS3's video player with Scene Search; and an overlay that takes the controller while it is open and hands it
 back to the game when you close it.
 
 ## Install
@@ -94,12 +94,15 @@ The first build downloads a few libraries, including Chromium's (large). Add
 
 ### The menu over your games
 
-```sh
-scripts/install-overlay-service.sh --enable
-```
+Press the PS button in a game. The shell keeps the menu waiting out of sight, so there is
+nothing to set up. Your desktop has to support `wlr-layer-shell`: niri, Sway, Hyprland and
+KDE Plasma do, GNOME does not. To have it without the shell running:
+`scripts/install-overlay-service.sh --enable`.
 
-It waits out of sight until you press the PS button. Your desktop has to support
-`wlr-layer-shell`: niri, Sway, Hyprland and KDE Plasma do, GNOME does not.
+### Steam
+
+Steam runs in the background without a window, and **Steam Store** under PlayStation Network
+opens it on the big screen, worked with your controller. [How that works](docs/STEAM.md).
 
 ## Controls
 

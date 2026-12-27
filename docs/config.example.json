@@ -2,6 +2,8 @@
   "shell": {
     "background-color": "#1e1e1e",
     "game-discs": true,
+    "ingame-xmb": true,
+    "steam-in-background": true,
     "background-type": "original",
     "background-image": "",
     "background-video": "",

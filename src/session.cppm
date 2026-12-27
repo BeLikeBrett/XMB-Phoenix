@@ -69,6 +69,12 @@ struct status {
  */
 bool launch(const library::game& game);
 
+/* Supervises a game that another of our processes has just launched. */
+void follow(const library::game& game);
+
+/* Puts the running game's window in front. False where that cannot be asked. */
+bool show_game();
+
 /*
  * Supervises a game somebody else started -- Steam itself, usually -- so the
  * overlay can name it and quit it. Looks for a running process belonging to any

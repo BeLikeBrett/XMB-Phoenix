@@ -11,6 +11,7 @@ Linux only, the way SteamOS is.
   and the light of the hour ([how close it is](WAVE.md))
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
 - Starting a game through black, and the XMB as an overlay over it
+- Steam in the background, and its store as a page of the XMB ([how](STEAM.md))
 - Game discs: choosing a game puts its disc in, and the disc starts it
 - Photo viewer, music and film playback, internet browser
 - Settings for sound, Wi-Fi, Bluetooth and the clock, and a connection test that measures
@@ -20,6 +21,7 @@ Linux only, the way SteamOS is.
 
 - The PS-button overlay with a real game and a real controller. It passes its
   tests in a private desktop with a made-up pad.
+- The store and the background Steam with the real Steam.
 
 ## Next
 

@@ -20,6 +20,7 @@ ICONS = {
     "icon_category_users": "tex_user",
     "icon_game_default": "game_tex_default_ps3",
     "icon_game_disc": "item_tex_disc_bd",
+    "icon_psn_store": "item_tex_ps_store",
     "icon_category_settings": "tex_sysconf",
     "icon_category_photo": "tex_photo",
     "icon_category_music": "tex_music",

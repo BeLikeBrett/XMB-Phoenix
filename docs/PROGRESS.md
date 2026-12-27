@@ -6,6 +6,24 @@ happened.
 
 ---
 
+## 2026-12-27 — Steam behind the shell, and a store
+
+`docs/STEAM.md` has all of it.
+
+- **Steam runs out of sight** and leaves the controllers alone. Its "Launching" window stays
+  behind the shell; a question comes to the front, with the controller as a mouse.
+- **Steam Store** under PlayStation Network: Big Picture on the shop front, worked with the
+  controller through Steam's own keyboard table. The PS button comes back.
+- **The shell starts its own overlay.** Before, the PS button did nothing in a game unless a
+  service had been installed. It knows what was started, and which window is in front.
+- **Use Controller as Mouse**, for a game's launcher: △ on the "Quit" row.
+- **Fixed:** quitting a game from the overlay left nothing with the focus.
+
+Compared with OpenXMB's in-game XMB, which draws the same layer surface but has nothing on Linux
+that takes the controller from the game; nothing to take over there.
+
+Test: `tests/steam-test.py`, with a pretend Steam. Not yet seen with the real one.
+
 ## 2026-12-27 — game discs
 
 Choosing a game no longer starts it: its disc goes in, the way webMAN does it on a modified

@@ -39,6 +39,7 @@ import dreamrender;
 import phoenix.config;
 import phoenix.library;
 import phoenix.session;
+import phoenix.overlay;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
@@ -388,7 +389,14 @@ std::unique_ptr<action_menu_entry> games_menu::make_quit_entry(const session::st
 
     auto entry = std::make_unique<action_menu_entry>(std::move(label), std::move(texture),
         std::function<result()>{},
-        [](action a) {
+        [this](action a) {
+            if(a == action::options && xmb->make_pad_mouse) {
+                const bool on = xmb->pad_is_mouse();
+                xmb->emplace_overlay<app::choice_overlay>(std::vector<std::string>{
+                    on ? "Stop Using Controller as Mouse"_() : "Use Controller as Mouse"_()}, 0u,
+                    [this, on](unsigned int) { xmb->make_pad_mouse(!on); });
+                return result::success;
+            }
             if(a != action::ok) {
                 return result::unsupported;
             }
@@ -663,6 +671,10 @@ result games_menu::launch(const library::game& game) {
     if(!session::launch(game)) {
         return result::failure;
     }
+    /* The overlay has to know what it will be over. */
+    if(!xmb->get_ingame_mode()) {
+        overlay::link::tell("launched " + game.id);
+    }
     xmb->emplace_overlay<app::game_boot>(game.title, game.id);
     return result::success;
 }
@@ -766,6 +778,9 @@ result games_menu::activate(action a) {
     }
     if(a != action::options) {
         return simple_menu::activate(a);
+    }
+    if(!running_game_id.empty() && selected_submenu == 0 && xmb->make_pad_mouse) {
+        return simple_menu::activate(a);    // the row that quits the game has a list of its own
     }
     if(on_disc()) {
         /* The firmware's words. */

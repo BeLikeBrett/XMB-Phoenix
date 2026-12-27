@@ -52,6 +52,8 @@ import :component;
 import :browser_view;
 import :choice_overlay;
 import :game_boot;
+import :steam_store;
+import phoenix.overlay;
 import :main_menu;
 import :message_overlay;
 import :message_view;
@@ -589,6 +591,13 @@ namespace app
                 ingame_fade_start = std::chrono::steady_clock::now();
             }
             /* What was last asked for; the fade may still be on its way there. */
+            /* What the overlay is to do with the pad (overlay::link) for as long as
+             * something of ours is open; empty for the usual. */
+            /* The overlay's: whether the pad is a mouse for the game below, and
+             * making it one. Empty in the shell proper. */
+            std::function<bool()> pad_is_mouse;
+            std::function<void(bool)> make_pad_mouse;
+            void hold_pads(std::string word) { pads_word = std::move(word); }
             [[nodiscard]] bool ingame_open() const { return ingame_fade_to > 0.0f; }
             [[nodiscard]] float ingame_fade() const {
                 const auto p = static_cast<float>(utils::progress(std::chrono::steady_clock::now(),
@@ -945,6 +954,12 @@ namespace app
             // state
             bool background_only = false;
             bool ingame_mode = false;
+            /* Our own overlay, waiting for the PS button, and Steam: see tick_companions. */
+            void tick_companions();
+            overlay::link pads;
+            std::string pads_word;
+            bool companions_started = false;
+            std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
             /* Settled at full strength, so in-game mode chosen in Settings looks as it did. */
             static constexpr auto ingame_fade_length = std::chrono::milliseconds(200);
             float ingame_fade_from = 1.0f;

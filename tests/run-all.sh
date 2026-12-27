@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs every test that needs no real desktop, account or game, four at a time.
+# Runs every test that needs no real desktop, account or game, six at a time.
 #   tests/run-all.sh [build folder]        default: build/dev
 # Left out: layer-shell-test.sh and boot-latency-test.sh open a window on the
 # live desktop, and real-steam-test.sh starts a real game.
@@ -20,6 +20,7 @@ jobs=(                          # the longest first
     "game-boot python3 tests/game-boot-test.py"
     "media-columns python3 tests/media-columns-test.py"
     "overlay python3 tests/overlay-test.py"
+    "steam python3 tests/steam-test.py"
     "pointer python3 tests/pointer-test.py $PHOENIX_BUILD_DIR"
     "startup python3 tests/startup-test.py $PHOENIX_BUILD_DIR"
     "wave python3 tests/wave-test.py $PHOENIX_BUILD_DIR"
@@ -30,4 +31,4 @@ jobs=(                          # the longest first
     "quit-safety bash tests/session-quit-safety-test.sh"
 )
 export -f run; export logs
-printf '%s\n' "${jobs[@]}" | xargs -P 4 -I{} bash -c 'set -- {}; run "$@"' && echo "all passed" && rm -rf "$logs"
+printf '%s\n' "${jobs[@]}" | xargs -P 6 -I{} bash -c 'set -- {}; run "$@"' && echo "all passed" && rm -rf "$logs"

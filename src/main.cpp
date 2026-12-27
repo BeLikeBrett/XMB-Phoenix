@@ -93,6 +93,11 @@ int main(int argc, char *argv[])
 #ifdef DREAMRENDER_HAVE_WAYLAND
     program.add_argument("--overlay").flag()
         .help("Stay resident and out of sight; the PS button, or \"ctl toggle\", brings the XMB up over the running game");
+    program.add_argument("--with")
+        .help("For --overlay: the process of the shell it belongs to, and ends with")
+        .metavar("PID")
+        .scan<'i', int>()
+        .default_value(0);
     program.add_argument("--layer-shell").flag()
         .help("Render into a wlr-layer-shell surface above other windows instead of a window");
     program.add_argument("--layer")
@@ -339,6 +344,7 @@ int main(int argc, char *argv[])
 
         layer_config.output_name = program.get<std::string>("--layer-output");
         layer_config.surface_namespace = "xmb-phoenix";
+        layer_config.first_takes_input = !resident;
 
         spdlog::info("Using the wlr-layer-shell surface backend ({} layer, keyboard {})", layer, keyboard);
         window.set_surface_provider(
@@ -367,13 +373,14 @@ int main(int argc, char *argv[])
     std::unique_ptr<overlay::control> control;
     if(resident) {
         control = std::make_unique<overlay::control>([&window]{ window.wake(); });
-        if(!control->start()) {
+        if(!control->start(program.get<int>("--with"))) {
             return 1;
         }
         const auto set_open = [&window, &control, shell](bool open) {
             shell->release_input();
             if(open) {
                 /* Whatever is running now, however it was started. */
+                session::poll();
                 session::adopt(library::load_cache());
                 if(session::current().state != session::state::idle) {
                     shell->show_running_game();
@@ -387,9 +394,19 @@ int main(int argc, char *argv[])
         };
         shell->fade_ingame(false);
         shell->on_back_out = [set_open]{ set_open(false); };
+        shell->pad_is_mouse = [&control]{ return control->mouse(); };
+        shell->make_pad_mouse = [&control, set_open](bool on) {
+            control->set_mouse(on);
+            set_open(false);
+        };
         window.poll_hook = [&window, &control, shell, set_open]() {
             if(!shell->ingame_open() && window.is_visible() && shell->ingame_fade() <= 0.0f) {
                 window.set_visible(false);
+            }
+            /* Hidden, nothing else keeps an eye on the game. */
+            session::poll();
+            if(control->mouse() && session::current().state == session::state::idle) {
+                control->set_mouse(false);
             }
             for(auto command : control->take_commands()) {
                 const bool open = shell->ingame_open();
@@ -397,6 +414,15 @@ int main(int argc, char *argv[])
                     case overlay::command::toggle: set_open(!open); break;
                     case overlay::command::show:   if(!open) { set_open(true); } break;
                     case overlay::command::hide:   if(open) { set_open(false); } break;
+                    case overlay::command::launched: {
+                        const auto games = library::load_cache();
+                        if(const auto it = std::ranges::find(games, control->launched_game(), &library::game::id);
+                            it != games.end())
+                        {
+                            session::follow(*it);
+                        }
+                        break;
+                    }
                     case overlay::command::quit: {
                         SDL_Event event{};
                         event.type = SDL_QUIT;

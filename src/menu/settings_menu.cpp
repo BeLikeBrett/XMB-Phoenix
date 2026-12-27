@@ -85,6 +85,8 @@ namespace menu {
             if(key == "background-blur")         return config::CONFIG.backgroundBlur;
             if(key == "ingame-mode")             return config::CONFIG.ingameMode;
             if(key == "game-discs")              return config::CONFIG.gameDiscs;
+            if(key == "ingame-xmb")              return config::CONFIG.ingameXmb;
+            if(key == "steam-in-background")     return config::CONFIG.steamInBackground;
             if(key == "notify-friend-online")    return config::CONFIG.notifyFriendOnline;
             if(key == "notify-friend-offline")   return config::CONFIG.notifyFriendOffline;
             if(key == "notify-message")          return config::CONFIG.notifyMessage;
@@ -142,6 +144,12 @@ namespace menu {
             } else if(key == "ingame-mode") {
                 changed = (config::CONFIG.ingameMode != on);
                 config::CONFIG.setIngameMode(on);
+            } else if(key == "ingame-xmb") {
+                changed = (config::CONFIG.ingameXmb != on);
+                config::CONFIG.ingameXmb = on;
+            } else if(key == "steam-in-background") {
+                changed = (config::CONFIG.steamInBackground != on);
+                config::CONFIG.steamInBackground = on;
             } else if(key == "game-discs") {
                 changed = (config::CONFIG.gameDiscs != on);
                 config::CONFIG.gameDiscs = on;
@@ -566,6 +574,8 @@ namespace menu {
         entries.push_back(make_simple<simple_menu>("Game Settings"_(), asset_dir/"icons/icon_settings_game.png", loader,
             std::array{
                 entry_bool(loader, xmb, "Game Discs"_(), "Choosing a game puts its disc in. Start the game from the disc."_(), "game-discs"),
+                entry_bool(loader, xmb, "In-Game XMB"_(), "Displays the XMB over a game when the PS button is pressed."_(), "ingame-xmb"),
+                entry_bool(loader, xmb, "Steam in the Background"_(), "Starts Steam without a window along with the XMB, so that games start sooner."_(), "steam-in-background"),
             }
         ));
 

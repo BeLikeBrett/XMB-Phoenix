@@ -18,6 +18,7 @@
 
 module;
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -44,7 +45,7 @@ struct pad_event {
     int value = 0;   // 0/1 for a button, SDL's own range for an axis
 };
 
-enum class command { toggle, show, hide, quit };
+enum class command { toggle, show, hide, quit, launched };
 
 class control {
     public:
@@ -55,8 +56,11 @@ class control {
         control(const control&) = delete;
         control& operator=(const control&) = delete;
 
-        /* False when another overlay already owns the socket. */
-        bool start();
+        /* False when another overlay already owns the socket. With `shell`, the pid
+         * of the shell that started this one, it ends when that does. */
+        bool start(int shell = 0);
+        /* The game the last command::launched was about. */
+        std::string launched_game();
 
         std::vector<command> take_commands();
         std::vector<pad_event> take_pad_events();
@@ -66,9 +70,41 @@ class control {
          * does not land in the game. */
         void set_open(bool open);
 
+        /* The pad as a mouse, for a game's launcher that knows nothing else, until
+         * switched off. The PS button goes on opening the XMB. */
+        void set_mouse(bool on);
+        [[nodiscard]] bool mouse() const;
+
     private:
         struct impl;
         std::unique_ptr<impl> self;
+};
+
+/*
+ * The shell's line to its overlay, held open for as long as something is true:
+ *
+ *   front          the shell itself is what is on screen. The PS button is then
+ *                  passed to it instead of opening the overlay.
+ *   steam store    Steam has been brought up for the store. The pad works Big
+ *   steam start    Picture, or a dialog of Steam's while a game starts, and the
+ *                  PS button comes back from it.
+ *
+ * Held open rather than switched on and off, so that a shell that dies does not
+ * leave the pad taken.
+ */
+class link {
+    public:
+        ~link();
+        /* An empty word lets go. */
+        void hold(const std::string& word);
+        /* The PS button has been pressed since the last time this was asked. */
+        bool ps_pressed();
+        /* Says one thing and does not wait for an answer. */
+        static void tell(const std::string& words);
+    private:
+        int fd = -1;
+        std::string held;
+        std::chrono::steady_clock::time_point tried{};
 };
 
 /* `xmb-phoenix ctl <word>`: sends one word to a running overlay and prints its

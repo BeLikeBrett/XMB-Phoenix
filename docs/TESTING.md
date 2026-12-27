@@ -112,6 +112,8 @@ The layer-shell backend is a second surface path that headless also skips; see
 | `tests/startup-test.py` | Buttons pressed while the screen is still black do nothing, and the black lifts gradually. |
 | `tests/wave-test.py` | The background against colours recorded from a real console at eight hours of the day, sparkles on and off, and that it moves. **Run this after touching anything in `src/render`.** |
 | `tests/transition-test.py` | Fits the shell's movement to the console's curve (`ANIMATIONS.md`): the slide, the soft wave, a second level, the fade out. **Run this after touching `main_menu` or the fades in `shell.cpp`.** |
+| `tests/steam-test.py` | Steam in the background, the store, a game and a question of Steam's, in a private sway with a pretend Steam. **Run this after touching `steam`, `overlay`, `pad_keys` or `desktop`.** |
+| `tests/disc-test.py` | Game discs: in, turning, starting, out. |
 | `tests/album-test.py` | Albums in the Game column: the right title changes, and the shell outlives it. **Run this after touching `games_menu`.** |
 | `tests/game-boot-test.py` | Starting a game: black, the game, and back. |
 | `tests/browser-test.py` | The Internet Browser against a web server of its own. |

@@ -43,6 +43,9 @@ module;
 // gettext
 #include <libintl.h>
 #include <cstdlib>
+
+#include <unistd.h>
+
 #include <ctime>
 #include <sstream>
 #include <SDL2/SDL_mouse.h>
@@ -60,6 +63,9 @@ import vma;
 import sdl2;
 import phoenix.config;
 import phoenix.session;
+import phoenix.desktop;
+import phoenix.overlay;
+import phoenix.steam;
 import phoenix.constants;
 import phoenix.render;
 import phoenix.debug;
@@ -2342,6 +2348,40 @@ namespace app
         return type;
     }
 
+    /*
+     * The shell is one process and the XMB over a game another: a window of its
+     * own that waits out of sight, and the only thing that reads the pads whatever
+     * has the focus (overlay.cppm). It is started from here and goes when we go.
+     *
+     * A moment after the start, so that neither it nor Steam gets in the way of
+     * coming up.
+     */
+    void shell::tick_companions() {
+        if(ingame_mode || win->config.headless) {
+            return;
+        }
+        if(!companions_started && std::chrono::steady_clock::now() - began > std::chrono::seconds(6)) {
+            companions_started = true;
+            if(config::CONFIG.ingameXmb && std::getenv("WAYLAND_DISPLAY") != nullptr) {
+                std::error_code ec;
+                const auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
+                if(!ec) {
+                    desktop::start({self.string(), "--overlay", "--with", std::to_string(::getpid())});
+                }
+            }
+            if(config::CONFIG.steamInBackground && steam::installed()) {
+                steam::start();
+            }
+        }
+        if(!companions_started) {
+            return;
+        }
+        pads.hold(!pads_word.empty() ? pads_word : win->focused() ? "front" : "");
+        if(pads.ps_pressed()) {
+            session::show_game();
+        }
+    }
+
     void shell::tick() {
         if(background_only) {
             return;
@@ -2349,6 +2389,7 @@ namespace app
 
         /* Whatever is on screen: the menu is not drawn while a game is starting. */
         session::poll();
+        tick_companions();
         poll_notifications();
         tick_hold();
 

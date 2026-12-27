@@ -41,6 +41,9 @@ enum class layer_shell_keyboard {
 struct layer_shell_config {
     layer_shell_layer layer = layer_shell_layer::overlay;
     layer_shell_keyboard keyboard = layer_shell_keyboard::none;
+    /* The surface made while starting is only there to set the renderer up with,
+     * and is taken away again (window_config::start_hidden): it gets no input. */
+    bool first_takes_input = true;
 
     /* Shown by the compositor in window listings and rules. */
     std::string surface_namespace = "xmb-phoenix";

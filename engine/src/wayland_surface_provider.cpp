@@ -15,6 +15,7 @@ module;
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <wayland-client.h>
@@ -129,6 +130,7 @@ struct wayland_surface_provider::impl {
     wl_seat* seat = nullptr;
     std::uint32_t seat_version = 1;
     wl_keyboard* keyboard = nullptr;
+    bool mapped_before = false;
     /* Held keys, released by hand when the surface goes: the compositor sends a
      * leave, not a release, and a key left down would auto-repeat for ever. */
     std::vector<std::uint32_t> held_keys;
@@ -541,7 +543,8 @@ surface_geometry wayland_surface_provider::map_surface() {
     /* -1 means "ignore other surfaces' exclusive zones", i.e. cover the bar. */
     zwlr_layer_surface_v1_set_exclusive_zone(self->layer_surface,
         self->cfg.ignore_exclusive_zones ? -1 : 0);
-    auto keyboard = self->cfg.keyboard;
+    const bool input = self->cfg.first_takes_input || std::exchange(self->mapped_before, true);
+    auto keyboard = input ? self->cfg.keyboard : layer_shell_keyboard::none;
     if(keyboard == layer_shell_keyboard::on_demand && self->layer_shell_version < 4) {
         /* Asking for it anyway is a protocol error, and falling back to
          * exclusive would take the keyboard off the whole desktop. */
@@ -552,7 +555,7 @@ surface_geometry wayland_surface_provider::map_surface() {
     zwlr_layer_surface_v1_set_keyboard_interactivity(self->layer_surface,
         protocol_keyboard(keyboard));
 
-    if(!self->cfg.accept_pointer_input) {
+    if(!self->cfg.accept_pointer_input || !input) {
         wl_region* region = wl_compositor_create_region(self->compositor);
         wl_surface_set_input_region(self->surface, region);
         wl_region_destroy(region);

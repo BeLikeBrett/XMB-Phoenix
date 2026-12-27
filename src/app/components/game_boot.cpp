@@ -36,6 +36,7 @@ namespace app {
 
 game_boot::~game_boot() {
     if(shell) {
+        shell->hold_pads({});
         shell->get_window()->set_idle(false);
         shell->set_media_playing(false);
     }
@@ -70,6 +71,8 @@ result game_boot::tick(app::shell* xmb) {
     }
 
     const auto game = session::current();
+    /* Steam may have a question first, and needs the pad to be answered. */
+    xmb->hold_pads(game_id.starts_with("steam:") && !window_since && !running_since ? "steam start" : "");
     const bool alive = game.state != session::state::idle && game.game_id == game_id;
     const bool focused = xmb->get_window()->focused();
     const auto seconds = [now](clock::time_point t) { return std::chrono::duration<float>(now - t).count(); };
@@ -99,7 +102,8 @@ result game_boot::tick(app::shell* xmb) {
         return result::success;
     }
 
-    if(!focused && black() >= 1.0f) {
+    /* What takes the screen first may be a window of Steam's, which is not it. */
+    if(!focused && black() >= 1.0f && (!game.windows_known || window_since || running_since)) {
         behind = true;
     }
     xmb->get_window()->set_idle(behind && !focused);

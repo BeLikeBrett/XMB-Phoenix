@@ -1,0 +1,122 @@
+/* XMB Phoenix — Steam, behind the shell
+ *
+ * Copyright (C) 2026 Brett
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+module;
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+#include <unistd.h>
+
+module phoenix.steam;
+
+import spdlog;
+
+namespace steam {
+
+namespace {
+
+/* -silent: no window. -nofriendsui: no friends list or chats popping up.
+ * -nojoy: hands off the controllers. */
+const std::vector<std::string> out_of_sight{"steam", "-silent", "-nofriendsui", "-nojoy"};
+
+std::filesystem::path home() {
+    const char* h = std::getenv("HOME");
+    return h ? h : "";
+}
+
+std::string read(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+/* The client writes its pid here and leaves it when it goes, so the process has
+ * to be looked at too: the number may be somebody else's by now. */
+int client() {
+    int pid = 0;
+    std::istringstream(read(home() / ".steam/steam.pid")) >> pid;
+    return pid > 0 && read("/proc/" + std::to_string(pid) + "/comm").starts_with("steam") ? pid : 0;
+}
+
+}
+
+bool installed() {
+    std::error_code ec;
+    std::istringstream path(std::getenv("PATH") ? std::getenv("PATH") : "");
+    for(std::string dir; std::getline(path, dir, ':');) {
+        if(!dir.empty() && ::access((dir + "/steam").c_str(), X_OK) == 0) {
+            return std::filesystem::exists(home() / ".steam", ec);
+        }
+    }
+    return false;
+}
+
+bool running() { return client() != 0; }
+
+bool leaves_pads_alone() {
+    const int pid = client();
+    if(pid == 0) {
+        return false;
+    }
+    const auto line = '\0' + read("/proc/" + std::to_string(pid) + "/cmdline");
+    return line.find(std::string("\0-nojoy\0", 8)) != std::string::npos;
+}
+
+void start() {
+    if(!running()) {
+        spdlog::info("Steam: starting in the background");
+        desktop::start(out_of_sight, pad_env());
+    }
+}
+
+bool open(const std::string& address) {
+    auto args = running() ? std::vector<std::string>{"steam"} : out_of_sight;
+    args.push_back(address);
+    spdlog::info("Steam: {}", address);
+    return desktop::start(args, pad_env());
+}
+
+std::vector<std::string> launch_args(std::string_view app_id) {
+    auto args = running() ? std::vector<std::string>{"steam"} : out_of_sight;
+    args.insert(args.end(), {"-applaunch", std::string(app_id)});
+    return args;
+}
+
+bool is_window(const desktop::window& w) {
+    return w.app == "steam" || w.app == "Steam" || w.app == "steamwebhelper";
+}
+
+/* Its title is translated, but keeps the name in most languages. */
+bool is_big_picture(const desktop::window& w) {
+    return is_window(w) && w.title.find("Big Picture") != std::string::npos;
+}
+
+const std::vector<std::string>& pad_env() {
+    static const std::vector<std::string> env{
+        "SDL_JOYSTICK_HIDAPI=0", "PROTON_DISABLE_HIDRAW=1", "PHOENIX_LAUNCHED=1"};
+    return env;
+}
+
+}

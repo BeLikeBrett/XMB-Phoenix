@@ -33,11 +33,13 @@ import dreamrender;
 import i18n;
 import phoenix.config;
 import phoenix.friends;
+import phoenix.steam;
 import phoenix.utils;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
 import :message_overlay;
+import :steam_store;
 import :psn_menu;
 
 using namespace mfk::i18n::literals;
@@ -127,9 +129,19 @@ void psn_menu::rebuild_entries() {
                 return result::success;
             });
 
+    const auto was = selected_submenu;
     entries.clear();
     entries.push_back(std::move(row));
-    selected_submenu = 0;
+    if(steam::installed()) {
+        /* The console's own shopping bag, `item_tex_ps_store`. */
+        entries.push_back(make_simple<action_menu_entry>("Steam Store"_(),
+            config::CONFIG.asset_directory / "icons/icon_psn_store.png", loader,
+            [this]() {
+                xmb->emplace_overlay<app::steam_store>();
+                return result::success | result::ok_sound;
+            }));
+    }
+    selected_submenu = was < entries.size() ? was : 0;
 }
 
 void psn_menu::get_button_actions(std::vector<std::pair<action, std::string>>& v) {

@@ -33,6 +33,8 @@ module;
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -42,6 +44,8 @@ module;
 #include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/syscall.h>
 #include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -54,6 +58,9 @@ module;
 module phoenix.overlay;
 
 import spdlog;
+import phoenix.desktop;
+import phoenix.pad_keys;
+import phoenix.steam;
 
 namespace overlay {
 
@@ -189,12 +196,42 @@ struct control::impl {
     int listen_fd = -1;
     std::atomic<bool> stop{false};
     std::atomic<bool> open{false};
+    std::atomic<bool> as_mouse{false};
     /* The reader's own view: whether the pads are held, and since when it has
      * been waiting to let go of them. */
     bool holding = false;
     clock::time_point releasing_since{};
     std::vector<pad> pads;
     clock::time_point last_scan{};
+
+    /* The shell that started us, and lines it holds open (see `link`). */
+    int shell_pid = 0;
+    int shell_fd = -1;
+    struct line { int fd; std::string word; };
+    std::vector<line> lines;
+    [[nodiscard]] const std::string* line_word() const { return lines.empty() ? nullptr : &lines.back().word; }
+
+    /* What is known of Steam's windows while it has been brought up. */
+    pad_keys keys;
+    clock::time_point last_look{};
+    bool shell_in_front = false;
+    bool big_picture_in_front = false;
+    bool big_picture_seen = false;
+    clock::time_point leaving{};
+    std::map<long long, clock::time_point> dialogs;     // when each turned up
+    std::set<long long> dealt_with;
+    /* Its ordinary window can turn up when the shell is long back. */
+    static constexpr auto leaving_time = std::chrono::seconds(8);
+    [[nodiscard]] bool watching_steam() const {
+        const auto* word = line_word();
+        return (word && word->starts_with("steam"))
+            || (leaving != clock::time_point{} && clock::now() - leaving < leaving_time);
+    }
+    void look_at_steam();
+    void back_to_shell(const std::vector<desktop::window>& all);
+    void ps_button();
+    [[nodiscard]] bool wants_pads() const { return open || keys.current() != pad_keys::mode::off; }
+    std::string launched;
 
     std::mutex mutex;
     std::vector<command> commands;
@@ -295,17 +332,22 @@ void control::impl::handle(pad& p, const input_event& e) {
             p.ps_down = clock::now();
         } else if(e.value == 0 && p.ps_down != clock::time_point{}) {
             if(clock::now() - p.ps_down < tap_limit) {
-                push(command::toggle);
+                ps_button();
             }
             p.ps_down = {};
         }
         return;
     }
-    if(!open) {
+    if(!wants_pads()) {
         return;
     }
+    const bool typing = !open;
 
     const auto button = [&](int code, bool down) {
+        if(typing) {
+            keys.button(code, down);
+            return;
+        }
         push(pad_event{pad_event::kind::button, code, down ? 1 : 0});
     };
 
@@ -362,6 +404,10 @@ void control::impl::handle(pad& p, const input_event& e) {
     const auto& range = it->second;
     const double part = static_cast<double>(e.value - range.minimum)/(range.maximum - range.minimum);
     const auto axis = [&](int code, double value) {
+        if(typing) {
+            keys.axis(code, static_cast<int>(std::clamp(value, -32768.0, 32767.0)));
+            return;
+        }
         push(pad_event{pad_event::kind::axis, code, static_cast<int>(std::clamp(value, -32768.0, 32767.0))});
     };
     const double stick = part*65535.0 - 32768.0;
@@ -402,7 +448,7 @@ void control::impl::serve() {
      * client which connects and says nothing cannot hold the pads up. */
     timeval limit{.tv_sec = 0, .tv_usec = 200'000};
     ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
-    std::array<char, 64> buffer{};
+    std::array<char, 256> buffer{};
     const auto n = ::recv(client, buffer.data(), buffer.size() - 1, 0);
     std::string word(buffer.data(), n > 0 ? static_cast<std::size_t>(n) : 0);
     while(!word.empty() && std::isspace(static_cast<unsigned char>(word.back()))) {
@@ -414,15 +460,135 @@ void control::impl::serve() {
     else if(word == "show")   { push(command::show); }
     else if(word == "hide")   { push(command::hide); }
     else if(word == "quit")   { push(command::quit); }
+    else if(word == "front" || word.starts_with("steam ")) {
+        ::send(client, "ok\n", 3, MSG_NOSIGNAL);
+        ::fcntl(client, F_SETFL, O_NONBLOCK);
+        lines.push_back({client, word});
+        last_look = {};
+        if(word == "front") {
+            return;     // Steam may still be putting its windows away
+        }
+        big_picture_seen = big_picture_in_front = shell_in_front = false;
+        leaving = {};
+        dialogs.clear();
+        dealt_with.clear();
+        return;
+    } else if(word.starts_with("launched ")) {
+        {
+            std::scoped_lock lock(mutex);
+            launched = word.substr(9);
+        }
+        push(command::launched);
+    }
     else if(word == "status") { answer = open ? "open\n" : "closed\n"; }
     else                      { answer = "unknown command\n"; }
     [[maybe_unused]] auto sent = ::send(client, answer.data(), answer.size(), MSG_NOSIGNAL);
     ::close(client);
 }
 
-/* Brings the grab into line with whether the overlay is up. */
+/*
+ * The PS button belongs to whatever is on screen: over a game it opens the XMB,
+ * in the XMB it goes back to the game, and in Steam it goes back to the XMB.
+ */
+void control::impl::ps_button() {
+    const auto* word = line_word();
+    if(open || !word) {
+        push(command::toggle);
+    } else if(*word == "front") {
+        ::send(lines.back().fd, "ps\n", 3, MSG_NOSIGNAL);
+    } else if(big_picture_in_front) {
+        steam::open("steam://close/bigpicture");
+        leaving = clock::now();
+    } else if(!shell_in_front) {
+        if(keys.current() == pad_keys::mode::off) {
+            push(command::toggle);      // a game started from the store
+        } else if(const auto all = desktop::windows()) {
+            back_to_shell(*all);        // a dialog; it stays, behind the shell
+        }
+    }
+}
+
+void control::impl::back_to_shell(const std::vector<desktop::window>& all) {
+    const auto shell = std::ranges::find(all, shell_pid, &desktop::window::pid);
+    if(shell != all.end() && !shell->focused) {
+        desktop::focus(*shell);
+    }
+}
+
+/*
+ * While the shell has Steam up: which of its windows is in front decides what the
+ * pad does, and the ones nobody asked for are kept off the screen.
+ *
+ * Starting a game puts up a small "Launching" window that goes by itself. It is
+ * given a few seconds behind the shell, and only one that is still there after
+ * that has a question to ask. Leaving Big Picture opens the client's ordinary
+ * window; closing it is what sends it to the background.
+ */
+void control::impl::look_at_steam() {
+    if(!watching_steam()) {
+        keys.set_mode(as_mouse && !open ? pad_keys::mode::mouse : pad_keys::mode::off);
+        return;
+    }
+    const auto now = clock::now();
+    if(now - last_look < std::chrono::milliseconds(250)) {
+        return;
+    }
+    last_look = now;
+    const auto all = desktop::windows();
+    if(!all) {
+        return;
+    }
+    const auto front = std::ranges::find(*all, true, &desktop::window::focused);
+    const bool big = std::ranges::any_of(*all, steam::is_big_picture);
+    shell_in_front = front != all->end() && front->pid == shell_pid;
+    big_picture_in_front = front != all->end() && steam::is_big_picture(*front);
+
+    auto mode = pad_keys::mode::off;
+    if(big) {
+        big_picture_seen = true;
+        dialogs.clear();
+        if(!big_picture_in_front && shell_in_front && leaving == clock::time_point{}) {
+            desktop::focus(*std::ranges::find_if(*all, steam::is_big_picture));
+        }
+        /* A client we did not start reads the pad itself. */
+        if(big_picture_in_front && steam::leaves_pads_alone()) {
+            mode = pad_keys::mode::big_picture;
+        }
+    } else if(big_picture_seen) {
+        if(leaving == clock::time_point{}) {
+            leaving = now;
+        }
+        if(now - leaving < leaving_time) {
+            bool any = false;
+            for(const auto& w : *all) {
+                if(steam::is_window(w)) {
+                    any = true;
+                    if(dealt_with.insert(w.id).second) { desktop::close(w); }
+                }
+            }
+            if(any || front == all->end()) { back_to_shell(*all); }
+        }
+    } else {
+        for(const auto& w : *all) {
+            if(!steam::is_window(w)) {
+                continue;
+            }
+            const auto up = now - dialogs.try_emplace(w.id, now).first->second;
+            if(up < std::chrono::seconds(4)) {
+                if(w.focused) { back_to_shell(*all); }
+            } else if(shell_in_front && dealt_with.insert(w.id).second) {
+                desktop::focus(w);
+            } else if(w.focused) {
+                mode = pad_keys::mode::mouse;
+            }
+        }
+    }
+    keys.set_mode(mode);
+}
+
+/* Brings the grab into line with whether the pads are ours just now. */
 void control::impl::settle() {
-    if(open) {
+    if(wants_pads()) {
         releasing_since = {};
         if(!holding) {
             holding = true;
@@ -448,6 +614,12 @@ void control::impl::settle() {
     }
     holding = false;
     releasing_since = {};
+    /* A game quit from up here leaves nothing with the focus. */
+    if(shell_pid > 0) {
+        if(const auto all = desktop::windows(); all && std::ranges::none_of(*all, &desktop::window::focused)) {
+            back_to_shell(*all);
+        }
+    }
 }
 
 void control::impl::run() {
@@ -455,7 +627,9 @@ void control::impl::run() {
         if(clock::now() - last_scan >= rescan_interval) {
             scan();
         }
+        look_at_steam();
         settle();
+        keys.tick();
 
         std::vector<pollfd> fds;
         fds.push_back({wake_fd, POLLIN, 0});
@@ -463,7 +637,13 @@ void control::impl::run() {
         for(const auto& p : pads) {
             fds.push_back({p.fd, POLLIN, 0});
         }
-        const int timeout = holding && !open ? 10 : 2000;
+        for(const auto& l : lines) {
+            fds.push_back({l.fd, POLLIN, 0});
+        }
+        if(shell_fd >= 0) {
+            fds.push_back({shell_fd, POLLIN, 0});
+        }
+        const int timeout = keys.moving() ? 8 : holding && !wants_pads() ? 10 : watching_steam() ? 250 : 2000;
         if(::poll(fds.data(), fds.size(), timeout) <= 0) {
             continue;
         }
@@ -471,6 +651,23 @@ void control::impl::run() {
             std::uint64_t count{};
             [[maybe_unused]] auto n = ::read(wake_fd, &count, sizeof(count));
         }
+        if(shell_fd >= 0 && fds.back().revents != 0) {
+            spdlog::info("Overlay: the shell has gone");
+            ::close(shell_fd);
+            shell_fd = -1;
+            push(command::quit);
+        }
+        const std::size_t first_line = 2 + pads.size(), line_count = lines.size();
+        std::set<int> let_go;
+        for(std::size_t i = 0; i < line_count; i++) {
+            if(fds[first_line + i].revents != 0) {     // it never says any more: this is the end of it
+                let_go.insert(lines[i].fd);
+            }
+        }
+        std::erase_if(lines, [&](const line& l) {
+            if(let_go.contains(l.fd)) { ::close(l.fd); return true; }
+            return false;
+        });
         if(fds[1].revents & POLLIN) {
             serve();
         }
@@ -502,11 +699,15 @@ void control::impl::run() {
             wake();
         }
     }
+    keys.set_mode(pad_keys::mode::off);
     for(auto& p : pads) {
         p.give_back();
         ::close(p.fd);
     }
     pads.clear();
+    for(const auto& l : lines) {
+        ::close(l.fd);
+    }
 }
 
 control::control(std::function<void()> wake) : self(std::make_unique<impl>()) {
@@ -532,7 +733,8 @@ control::~control() {
     }
 }
 
-bool control::start() {
+bool control::start(int shell) {
+    self->shell_pid = shell;
     const auto path = socket_path();
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
@@ -561,6 +763,9 @@ bool control::start() {
         return false;
     }
     self->wake_fd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if(shell > 0) {
+        self->shell_fd = static_cast<int>(::syscall(SYS_pidfd_open, shell, 0));
+    }
     self->thread = std::thread([this]{ self->run(); });
     return true;
 }
@@ -575,10 +780,65 @@ std::vector<pad_event> control::take_pad_events() {
     return std::exchange(self->events, {});
 }
 
+std::string control::launched_game() {
+    std::scoped_lock lock(self->mutex);
+    return self->launched;
+}
+
+void control::set_mouse(bool on) {
+    self->as_mouse = on;
+    const std::uint64_t one = 1;
+    [[maybe_unused]] auto n = ::write(self->wake_fd, &one, sizeof(one));
+}
+bool control::mouse() const { return self->as_mouse; }
+
 void control::set_open(bool open) {
     self->open = open;
     const std::uint64_t one = 1;
     [[maybe_unused]] auto n = ::write(self->wake_fd, &one, sizeof(one));
+}
+
+link::~link() { hold({}); }
+
+void link::hold(const std::string& word) {
+    const auto now = clock::now();
+    if(word == held && (fd >= 0 || word.empty() || now - tried < std::chrono::seconds(1))) {
+        return;
+    }
+    if(fd >= 0) {
+        ::close(fd);
+        fd = -1;
+    }
+    held = word;
+    if(word.empty()) {
+        return;
+    }
+    tried = now;
+    fd = connect_to(socket_path());
+    if(fd >= 0) {
+        ::send(fd, word.data(), word.size(), MSG_NOSIGNAL);
+        ::fcntl(fd, F_SETFL, O_NONBLOCK);
+    }
+}
+
+bool link::ps_pressed() {
+    if(fd < 0) {
+        return false;
+    }
+    std::array<char, 64> buffer{};
+    const auto n = ::recv(fd, buffer.data(), buffer.size(), 0);
+    if(n == 0) {        // the overlay has gone; `hold` tries again
+        ::close(fd);
+        fd = -1;
+    }
+    return n > 0 && std::string_view(buffer.data(), static_cast<std::size_t>(n)).find("ps") != std::string_view::npos;
+}
+
+void link::tell(const std::string& words) {
+    if(const int fd = connect_to(socket_path()); fd >= 0) {
+        ::send(fd, words.data(), words.size(), MSG_NOSIGNAL);
+        ::close(fd);
+    }
 }
 
 int send_command(const std::string& word) {

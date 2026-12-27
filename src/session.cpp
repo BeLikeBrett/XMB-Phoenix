@@ -25,7 +25,6 @@ module;
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -37,20 +36,13 @@ module;
 #include <vector>
 
 #include <signal.h>
-#include <spawn.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <sys/un.h>
-#include <sys/wait.h>
 #include <unistd.h>
-
-#include <nlohmann/json.hpp>
 
 module phoenix.session;
 
 import spdlog;
-
-extern "C" char **environ;
+import phoenix.desktop;
+import phoenix.steam;
 
 namespace session {
 
@@ -230,110 +222,26 @@ std::vector<int> collect_processes_in(const std::filesystem::path& dir, bool fir
 }
 
 /*
- * Whether the game has a window up, asked of niri over its own socket: one line
- * of JSON each way. Steam's games are named after their app id there, which
- * matters because under Proton the window belongs to Xwayland's helper and not
- * to any process of the game's.
+ * Whether the game has a window up. Steam's games are named after their app id,
+ * which matters because under Proton the window belongs to Xwayland's helper and
+ * not to any process of the game's.
  */
-std::optional<bool> has_window(const std::string& game_id, const std::filesystem::path& dir) {
-    const char* path = std::getenv("NIRI_SOCKET");
-    sockaddr_un address{};
-    if(!path || std::strlen(path) >= sizeof(address.sun_path)) {
-        return std::nullopt;
-    }
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if(fd < 0) {
-        return std::nullopt;
-    }
-    const timeval patience{.tv_sec = 0, .tv_usec = 50'000};
-    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
-    address.sun_family = AF_UNIX;
-    std::strcpy(address.sun_path, path);
-    std::string reply;
-    constexpr std::string_view question = "\"Windows\"\n";
-    if(::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0
-        && ::send(fd, question.data(), question.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(question.size()))
-    {
-        char part[16384];
-        for(ssize_t n = 0; !reply.ends_with('\n') && (n = ::recv(fd, part, sizeof(part), 0)) > 0;) {
-            reply.append(part, static_cast<std::size_t>(n));
-        }
-    }
-    ::close(fd);
-
-    const auto json = nlohmann::json::parse(reply, nullptr, false);
-    if(json.is_discarded() || !json.contains("Ok") || !json["Ok"].contains("Windows")) {
-        return std::nullopt;
-    }
-    const auto colon = game_id.find(':');
-    const auto steam_name = game_id.starts_with("steam:") ? "steam_app_" + game_id.substr(colon + 1) : std::string{};
+std::optional<desktop::window> window_of(const std::vector<desktop::window>& all,
+    const std::string& game_id, const std::filesystem::path& dir)
+{
+    const auto steam_name = game_id.starts_with("steam:") ? "steam_app_" + game_id.substr(game_id.find(':') + 1) : std::string{};
     const auto pids = collect_processes_in(dir, false);
-    for(const auto& w : json["Ok"]["Windows"]) {
-        const auto app = w.value("app_id", nlohmann::json{});
-        const auto pid = w.value("pid", nlohmann::json{});
-        if((!steam_name.empty() && app.is_string() && app.get<std::string>() == steam_name)
-            || (pid.is_number_integer() && std::ranges::find(pids, pid.get<int>()) != pids.end()))
-        {
-            return true;
+    for(const auto& w : all) {
+        if((!steam_name.empty() && w.app == steam_name) || std::ranges::find(pids, w.pid) != pids.end()) {
+            return w;
         }
     }
-    return false;
+    return std::nullopt;
 }
 
 int find_process_in(const std::filesystem::path& dir) {
     auto found = collect_processes_in(dir, true);
     return found.empty() ? 0 : found.front();
-}
-
-/*
- * Spawns argv detached, with extra environment applied.
- *
- * Double-fork so the game never becomes a zombie child of the shell: the
- * intermediate process exits immediately and init adopts the grandchild. The
- * grandchild also gets its own session, so signalling the shell never signals
- * the game and vice versa.
- */
-bool spawn_detached(const std::vector<std::string>& args,
-    const std::vector<std::string>& extra_env)
-{
-    if(args.empty() || args.front().empty()) {
-        return false;
-    }
-
-    pid_t first = ::fork();
-    if(first < 0) {
-        spdlog::error("Session: fork failed: {}", std::strerror(errno));
-        return false;
-    }
-
-    if(first == 0) {
-        if(::fork() == 0) {
-            ::setsid();
-
-            for(const auto& entry : extra_env) {
-                auto eq = entry.find('=');
-                if(eq != std::string::npos) {
-                    ::setenv(entry.substr(0, eq).c_str(), entry.substr(eq + 1).c_str(), 1);
-                }
-            }
-
-            std::vector<char*> argv;
-            argv.reserve(args.size() + 1);
-            for(const auto& arg : args) {
-                argv.push_back(const_cast<char*>(arg.c_str()));
-            }
-            argv.push_back(nullptr);
-
-            ::execvp(argv[0], argv.data());
-            ::_exit(127);
-        }
-        ::_exit(0);
-    }
-
-    /* Reap the intermediate immediately so it does not linger as a zombie. */
-    int status = 0;
-    ::waitpid(first, &status, 0);
-    return true;
 }
 
 }
@@ -344,34 +252,36 @@ bool launch(const library::game& game) {
         return false;
     }
 
-    /*
-     * SDL_JOYSTICK_HIDAPI=0 forces SDL games onto evdev instead of reading
-     * hidraw directly, which is what makes EVIOCGRAB able to take the pad away
-     * when the overlay opens. See docs/research/PLAN.md §2 and docs/research/RESEARCH.md §4.
-     */
-    std::vector<std::string> env{
-        "SDL_JOYSTICK_HIDAPI=0",
-        "PHOENIX_LAUNCHED=1",
-    };
-
-    if(!spawn_detached(game.launch_args, env)) {
+    const auto args = game.src == library::source::steam
+        ? steam::launch_args(game.id.substr(game.id.find(':') + 1)) : game.launch_args;
+    if(!desktop::start(args, steam::pad_env())) {
         spdlog::warn("Session: failed to launch {}", game.title);
         return false;
     }
 
-    {
-        std::lock_guard lock(mutex);
-        current_status = status{};
-        current_status.state = state::starting;
-        current_status.game_id = game.id;
-        current_status.title = game.title;
-        current_status.started_at = std::chrono::steady_clock::now();
-        watch_dir = game.install_dir;
-        last_scan = {};
-    }
+    follow(game);
 
     spdlog::info("Session: launched {}, waiting for its process", game.title);
     return true;
+}
+
+void follow(const library::game& game) {
+    std::lock_guard lock(mutex);
+    current_status = status{};
+    current_status.state = state::starting;
+    current_status.game_id = game.id;
+    current_status.title = game.title;
+    current_status.started_at = std::chrono::steady_clock::now();
+    watch_dir = game.install_dir;
+    last_scan = {};
+}
+
+bool show_game() {
+    std::lock_guard lock(mutex);
+    const auto all = desktop::windows();
+    const auto w = all && current_status.state != state::idle
+        ? window_of(*all, current_status.game_id, watch_dir) : std::nullopt;
+    return w && desktop::focus(*w);
 }
 
 bool adopt(const std::vector<library::game>& games) {
@@ -412,9 +322,9 @@ void poll() {
     last_scan = now;
 
     if(!current_status.window) {
-        const auto seen = has_window(current_status.game_id, watch_dir);
-        current_status.windows_known = seen.has_value();
-        current_status.window = seen.value_or(false);
+        const auto all = desktop::windows();
+        current_status.windows_known = all.has_value();
+        current_status.window = all && window_of(*all, current_status.game_id, watch_dir);
     }
 
     if(current_status.state == state::starting) {
