@@ -2353,8 +2353,7 @@ namespace app
      * own that waits out of sight, and the only thing that reads the pads whatever
      * has the focus (overlay.cppm). It is started from here and goes when we go.
      *
-     * A moment after the start, so that neither it nor Steam gets in the way of
-     * coming up.
+     * A moment after the start, so that it does not get in the way of coming up.
      */
     void shell::tick_companions() {
         if(ingame_mode || win->config.headless) {
@@ -2368,9 +2367,6 @@ namespace app
                 if(!ec) {
                     stage::start({self.string(), "--overlay", "--with", std::to_string(::getpid())});
                 }
-            }
-            if(config::CONFIG.steamInBackground && steam::installed()) {
-                steam::start();
             }
         }
         if(!companions_started) {

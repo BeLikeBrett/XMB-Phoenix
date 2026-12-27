@@ -6,6 +6,18 @@ happened.
 
 ---
 
+## 2026-12-27 — it opens again, and leaves Steam alone
+
+- **Fixed: from the app menu nothing opened.** The launcher asks the shell for the size of the
+  screen, and with friends connected a log line came after the answer. `--screen` now says the size
+  and nothing else, and it is the largest screen's, not the first one's.
+- If gamescope will not start, the shell opens without it. What a start from the app menu says is
+  kept in `~/.local/state/xmb-phoenix/shell.log`.
+- **Steam no longer starts along with the shell**, only for a Steam game or the store. The setting
+  for it is gone.
+
+Test: `tests/steam-test.py` starts as the app menu does, with friends connected.
+
 ## 2026-12-27 — everything inside, a player that listens, and a disc that is one
 
 **One screen** (`docs/STAGE.md`). The shell now runs in its own gamescope and is the parent of what

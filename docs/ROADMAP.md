@@ -12,7 +12,7 @@ Linux only, the way SteamOS is.
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
 - One screen: the store and games open inside the shell, through black, and the XMB
   comes up over them ([how](STAGE.md))
-- Steam in the background, its store in the Game column ([how](STEAM.md))
+- Steam out of sight and only when needed, its store in the Game column ([how](STEAM.md))
 - Game discs: choosing a game puts its disc in, and the disc starts it
 - Photo viewer, music and film playback, internet browser
 - Settings for sound, Wi-Fi, Bluetooth and the clock, and a connection test that measures

@@ -143,6 +143,31 @@ int main(int argc, char *argv[])
         std::exit(1);
     }
 
+    /* Before anything can write a line of its own: the launcher reads this one.
+     * Unless a display was asked for it is the largest, and the quickest of those. */
+    if(program.get<bool>("--screen")) {
+        if(SDL_Init(SDL_INIT_VIDEO) != 0) {
+            std::cerr << SDL_GetError() << std::endl;
+            return 1;
+        }
+        SDL_DisplayMode best{};
+        const bool chosen = program.is_used("--display");
+        for(int i = 0; i < SDL_GetNumVideoDisplays(); i++) {
+            SDL_DisplayMode mode{};
+            if((chosen && i != program.get<int>("--display")) || SDL_GetDesktopDisplayMode(i, &mode) != 0) {
+                continue;
+            }
+            if(std::pair{mode.w*mode.h, mode.refresh_rate} > std::pair{best.w*best.h, best.refresh_rate}) {
+                best = mode;
+            }
+        }
+        if(best.w <= 0) {
+            return 1;
+        }
+        std::cout << best.w << ' ' << best.h << ' ' << best.refresh_rate << std::endl;
+        return 0;
+    }
+
     spdlog::info("Welcome to XMB Phoenix!");
     // Initialize interface/FX debug mode from compile-time, env, or runtime flag
 #ifdef IFXDEBUG
@@ -280,15 +305,6 @@ int main(int argc, char *argv[])
     SDL_SetMainReady();
 
     /* For the launcher, which has to tell gamescope: "2560 1440 165". */
-    if(program.get<bool>("--screen")) {
-        SDL_DisplayMode mode{};
-        if(SDL_Init(SDL_INIT_VIDEO) != 0 || SDL_GetDesktopDisplayMode(program.get<int>("--display"), &mode) != 0) {
-            return 1;
-        }
-        std::cout << mode.w << ' ' << mode.h << ' ' << mode.refresh_rate << std::endl;
-        return 0;
-    }
-
     dreamrender::window_config window_config;
     window_config.name = "XMB Phoenix";
     window_config.title = "XMB Phoenix";

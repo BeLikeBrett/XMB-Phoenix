@@ -131,7 +131,6 @@ export namespace config
              * overlay of its own waiting for it. */
             bool                    ingameXmb = true;
             /* Steam comes up out of sight when the shell does. */
-            bool                    steamInBackground = true;
             /* Choosing a game puts its disc in, and the disc starts it. */
             bool                    gameDiscs = true;
             std::string             disc;       // the id of the game whose disc is in

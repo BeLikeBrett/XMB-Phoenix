@@ -50,6 +50,7 @@ module;
 #ifdef SDL_WINDOW_VULKAN
 #undef SDL_WINDOW_VULKAN
 #endif
+#include <SDL2/SDL_joystick.h>
 #include <SDL2/SDL_video.h>
 #include <SDL2/SDL_vulkan.h>
 #include <vulkan/vulkan_core.h>
@@ -1070,7 +1071,7 @@ export class window
 
             int numJoysticks = sdl::NumJoysticks();
             for(int i=0; i<numJoysticks; i++) {
-                if(sdl::IsGameController(i)) {
+                if(sdl::IsGameController(i) && ours(SDL_JoystickNameForIndex(i))) {
                     auto controller = sdl::GameControllerOpen(i);
                     if(controller) {
                         sdl::JoystickID id = sdl::JoystickInstanceID(sdl::GameControllerGetJoystick(controller));
@@ -1572,7 +1573,7 @@ export class window
                             );
                         break;
                     case sdl::EventType::SDL_CONTROLLERDEVICEADDED:
-                        if(config.sdl_gamepads && sdl::IsGameController(event.cdevice.which)) {
+                        if(config.sdl_gamepads && sdl::IsGameController(event.cdevice.which) && ours(SDL_JoystickNameForIndex(event.cdevice.which))) {
                             auto controller = sdl::GameControllerOpen(event.cdevice.which);
                             if(controller) {
                                 sdl::JoystickID id = sdl::JoystickInstanceID(sdl::GameControllerGetJoystick(controller));
@@ -1597,6 +1598,13 @@ export class window
                         }
                 }
             }
+        }
+
+        /* PHOENIX_PAD_FILTER, for tests: only the controllers with that in their name,
+         * so that a hidden window does not act on what is played with next to it. */
+        static bool ours(const char* name) {
+            const char* only = std::getenv("PHOENIX_PAD_FILTER");
+            return !only || (name && std::string_view{name}.find(only) != std::string_view::npos);
         }
 
         /*

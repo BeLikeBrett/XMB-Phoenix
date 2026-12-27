@@ -21,7 +21,7 @@ run.chmod(0o700)
 (box / "cfg/xmb-phoenix").mkdir(parents=True)
 (box / "cfg/xmb-phoenix/config.json").write_text(json.dumps({
     "friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "render": {"max-fps": 60},
-    "shell": {"background-type": "classic", "ingame-xmb": False, "steam-in-background": False}}))
+    "shell": {"background-type": "classic", "ingame-xmb": False}}))
 (box / "sway.conf").write_text("output HEADLESS-1 resolution 1280x720\nxwayland disable\ndefault_border none\n")
 env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY", "NIRI_SOCKET", "SWAYSOCK")} | {
     "XDG_RUNTIME_DIR": str(run), "WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "HOME": str(box),

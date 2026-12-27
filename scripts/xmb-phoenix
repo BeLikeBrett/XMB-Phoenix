@@ -70,6 +70,7 @@ esac
 # PHOENIX_NO_STAGE=1 goes without.
 if [ "${1:-}" = "--inside" ]; then
     shift
+    [ -z "${PHOENIX_STARTED:-}" ] || rm -f "$PHOENIX_STARTED"
     status=0
     "$BUILD_DIR/xmb-phoenix.bin" "$@" || status=$?
     # Steam lives in here with us. Give it the chance to close properly.
@@ -92,17 +93,35 @@ for arg in "$@"; do
     esac
 done
 
+# From an app menu nobody sees what it says, so that is kept. The run before is .old.
+if [ ! -t 1 ]; then
+    logs=${XDG_STATE_HOME:-$HOME/.local/state}/xmb-phoenix
+    if mkdir -p "$logs" 2>/dev/null; then
+        [ -f "$logs/shell.log" ] && mv -f "$logs/shell.log" "$logs/shell.log.old"
+        exec >"$logs/shell.log" 2>&1
+    fi
+fi
+
 if [ -z "${PHOENIX_STAGE:-}" ] && [ -z "${PHOENIX_NO_STAGE:-}" ] && command -v gamescope >/dev/null 2>&1; then
     # shellcheck disable=SC2086
-    if size=$("$BUILD_DIR/xmb-phoenix.bin" $args --screen 2>/dev/null | tail -n 1) && [ -n "$size" ]; then
+    size=$("$BUILD_DIR/xmb-phoenix.bin" $args --screen | grep -Ex '[0-9]+ [0-9]+ [0-9]+' | tail -n 1) || size=
+    if [ -n "$size" ]; then
         # shellcheck disable=SC2086
         set -- $size
         self=$(readlink -f "$0")
         export PHOENIX_STAGE=$$
+        PHOENIX_STARTED=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/xmb-phoenix-start.XXXXXX")
+        export PHOENIX_STARTED
         [ "$fullscreen" -eq 1 ] && full=-f || full=
+        status=0
         # -e is what lets the shell say which window is shown.
         # shellcheck disable=SC2086
-        exec gamescope -e $full -W "$1" -H "$2" -w "$1" -h "$2" -r "$3" -- "$self" --inside $args
+        gamescope -e $full -W "$1" -H "$2" -w "$1" -h "$2" -r "$3" -- "$self" --inside $args || status=$?
+        # The shell takes the file away when its turn comes. Still there: it never did.
+        [ -e "$PHOENIX_STARTED" ] || exit "$status"
+        rm -f "$PHOENIX_STARTED"
+        echo "xmb-phoenix: gamescope did not start ($status), going on without it" >&2
+        unset PHOENIX_STAGE PHOENIX_STARTED
     fi
 fi
 [ "$fullscreen" -eq 1 ] || args="--no-fullscreen $args"

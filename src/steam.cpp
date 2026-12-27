@@ -110,13 +110,6 @@ std::vector<std::string> ask() {
 
 }
 
-void start() {
-    if(!running()) {
-        spdlog::info("Steam: starting in the background");
-        stage::start(out_of_sight, pad_env());
-    }
-}
-
 bool open(const std::string& address) {
     auto args = ask();
     args.push_back(address);

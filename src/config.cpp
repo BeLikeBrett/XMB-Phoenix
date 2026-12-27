@@ -396,9 +396,6 @@ void config::load_from_json() {
             if (shell.contains("ingame-xmb")) {
                 ingameXmb = shell["ingame-xmb"].get<bool>();
             }
-            if (shell.contains("steam-in-background")) {
-                steamInBackground = shell["steam-in-background"].get<bool>();
-            }
             if (shell.contains("game-discs")) {
                 gameDiscs = shell["game-discs"].get<bool>();
             }
@@ -650,7 +647,6 @@ void config::save_to_json() {
         config["shell"]["background-video"] = backgroundVideo.string();
         config["shell"]["background-video-sharpness"] = backgroundVideoSharpness;
         config["shell"]["ingame-xmb"] = ingameXmb;
-        config["shell"]["steam-in-background"] = steamInBackground;
         config["shell"]["game-discs"] = gameDiscs;
         config["shell"]["disc"] = disc;
         config["shell"]["media-sort"] = mediaSort;

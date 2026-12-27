@@ -43,9 +43,9 @@ bool leaves_pads_alone();
  * there, so asking it for anything has it close and start again in here first. */
 bool elsewhere();
 
-/* Starts the client out of sight, unless it is up already. */
-void start();
-/* Has the client open a steam:// address, starting it if need be. */
+/* Steam is started by what needs it, never along with the shell.
+ *
+ * Has the client open a steam:// address, starting it if need be. */
 bool open(const std::string& address);
 /* What starts a game: through the client that is up, or starting one. */
 std::vector<std::string> launch_args(std::string_view app_id);

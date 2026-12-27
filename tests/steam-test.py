@@ -10,7 +10,7 @@ is what Steam would get. Nothing touches the real desktop.
 What only the real Steam can show, this cannot: docs/STAGE.md lists it.
 Needs what overlay-test.py needs, and gamescope, wtype and python-xlib. ~50 seconds.
 """
-import importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, time
+import importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -104,7 +104,7 @@ class Rig:
         (apps / "appmanifest_999999.acf").write_text(
             '"AppState"\n{\n"appid" "999999"\n"name" "Fake Game"\n"installdir" "FakeGame"\n"StateFlags" "4"\n}\n')
         (home / "cfg/xmb-phoenix/config.json").write_text(json.dumps({
-            "friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "sound": {"background-music": False},
+            "friends": {"provider": "sidecar", "auto-signin": False, "socket": str(self.run / "friends")}, "sound": {"background-music": False},
             "shell": {"background-type": "classic", "game-discs": False}}))
         (home / "layout.json").write_text(json.dumps({"columns": [
             {"id": column, "type": "files", "path": str(home / "media")} if files else {"id": column, "type": column}]}))
@@ -124,11 +124,15 @@ class Rig:
         self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY", "SWAYSOCK", "NIRI_SOCKET")} | {
             "XDG_RUNTIME_DIR": str(self.run), "WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "HOME": str(home),
             "PATH": f"{home / 'bin'}:/usr/bin:/bin", "XDG_CONFIG_HOME": str(home / "cfg"), "XDG_CACHE_HOME": str(home / "cache"),
-            "XDG_DATA_HOME": str(home / "data"), "SDL_AUDIODRIVER": "dummy",
+            "XDG_DATA_HOME": str(home / "data"), "XDG_STATE_HOME": str(home / "state"), "SDL_AUDIODRIVER": "dummy",
             "PHOENIX_NO_ART_DOWNLOAD": "1", "PHOENIX_PAD_FILTER": self.name, "PHOENIX_ROOT": str(ROOT),
             "PHOENIX_LAYOUT": str(home / "layout.json")}
         for k in ("PHOENIX_STAGE", "GAMESCOPE_WAYLAND_DISPLAY"):
             self.env.pop(k, None)
+        # Friends that never say a word: connecting to them is what a real start does too.
+        self.friends = socket.socket(socket.AF_UNIX)
+        self.friends.bind(str(self.run / "friends"))
+        self.friends.listen()
         self.sway = subprocess.Popen(["sway", "-c", str(home / "sway.conf")], env=self.env,
                                      stdout=open(home / "sway.log", "w"), stderr=subprocess.STDOUT)
         wait(lambda: list(self.run.glob("wayland-*")) and list(self.run.glob("sway-ipc.*")), 10)
@@ -141,6 +145,9 @@ class Rig:
             wait((home / "env").exists, 5)
             time.sleep(0.2)
             (home / "asked").write_text("")
+        if kind == "refused":
+            (home / "bin/gamescope").write_text("#!/bin/sh\nexit 1\n")
+            (home / "bin/gamescope").chmod(0o755)
         self.shell = subprocess.Popen([str(ROOT / "scripts/xmb-phoenix")], env=self.env,
                                       stdout=open(home / "log", "w"), stderr=subprocess.STDOUT)
         self.most = 0
@@ -154,6 +161,9 @@ class Rig:
                 if (p / "comm").read_text().strip() != "xmb-phoenix.bin":
                     continue
                 env = dict(l.split("=", 1) for l in (p / "environ").read_text().split("\0") if "=" in l)
+                if env.get("HOME") == str(self.home) and self.kind == "refused":
+                    self.pid = int(p.name)
+                    return True
                 if env.get("HOME") == str(self.home) and env.get("PHOENIX_STAGE"):
                     self.pid = int(p.name)
                     self.x = display.Display(env["DISPLAY"])
@@ -167,18 +177,21 @@ class Rig:
         self.failed += not good
 
     def log(self):
-        return (self.home / "log").read_text(errors="replace")
+        f = self.home / "state/xmb-phoenix/shell.log"       # where a start from an app menu leaves it
+        return f.read_text(errors="replace") if f.exists() else ""
 
     def asked(self):
         f = self.home / "asked"
         return f.read_text().splitlines() if f.exists() else []
 
-    def windows(self):
-        """What is inside, and what the desktop has: that has to stay one window."""
+    def on_desktop(self):
         def count(n):
             return bool(n.get("pid")) + sum(map(count, n.get("nodes", []) + n.get("floating_nodes", [])))
-        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=self.env, capture_output=True, text=True, timeout=5).stdout)
-        self.most = max(self.most, count(tree))
+        return count(json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=self.env, capture_output=True, text=True, timeout=5).stdout))
+
+    def windows(self):
+        """What is inside, and what the desktop has: that has to stay one window."""
+        self.most = max(self.most, self.on_desktop())
         root, out = self.x.screen().root, []
         front = root.get_full_property(self.x.intern_atom("GAMESCOPE_FOCUSED_WINDOW"), 0)
         for w in root.query_tree().children:
@@ -244,10 +257,10 @@ class Rig:
                               text=True, timeout=5).stdout.strip()
 
     def up(self):
-        self.check("the shell starts its overlay and Steam", wait(lambda: self.overlay() == "closed" and self.asked(), 25), self.log()[-900:])
-        self.check("Steam without a window and without the controller", self.asked()[:1] == ["-silent -nofriendsui -nojoy"], self.asked())
+        self.check("the shell starts its overlay", wait(lambda: self.overlay() == "closed", 25), self.log()[-900:])
         wait(lambda: self.name in self.log(), 5)
         time.sleep(1.5)
+        self.check("and leaves Steam alone", self.kind == "outside" or not self.asked(), self.asked())
 
     def close(self):
         os.kill(self.pid, 15)
@@ -257,7 +270,7 @@ class Rig:
             self.shell.kill()
             self.check("it ends when asked", False)
         self.check("the overlay ends with the shell", wait(lambda: self.overlay() == "", 6))
-        self.check("Steam is closed properly, not cut off", "-shutdown" in self.asked()
+        self.check("Steam is closed properly, not cut off", not any(self.asked()) or "-shutdown" in self.asked()
                    and wait(lambda: not (self.home / ".steam/steam.pid").exists(), 5), self.asked()[-2:])
         self.check("the desktop only ever saw one window", self.most == 1, self.most)
         if (client := self.home / ".steam/steam.pid").exists():
@@ -266,6 +279,7 @@ class Rig:
         self.keyboard.wait(5)
         self.sway.terminate()
         self.sway.wait(8)
+        self.friends.close()
         self.game.close()
         self.pad.close()
         shutil.rmtree(self.run, ignore_errors=True)
@@ -288,6 +302,8 @@ def store(r):
     r.check("then the store is on it", wait(lambda: r.front() == BPM, 10), r.windows())
     time.sleep(0.5)
     r.check("and can be seen", r.colour()[2] > 120, r.colour())
+    r.check("Steam starts for it, without a window of its own and without the controller",
+            r.asked()[:1] == ["-silent -nofriendsui -nojoy steam://open/bigpicture"], r.asked())
     r.check("on the shop", wait(lambda: r.asked()[-1:] == ["steam://openurl/https://store.steampowered.com/"], 6), r.asked())
     time.sleep(0.6)
     r.heard()
@@ -353,11 +369,15 @@ def store(r):
 
 
 def game(r):
+    said = subprocess.run([str(BUILD / "xmb-phoenix.bin"), "--screen"], env=r.env, capture_output=True, text=True, timeout=10).stdout
+    r.check("asked for the screen's size, it says that and nothing else", re.fullmatch(r"1280 720 \d+\n", said), said)
     r.up()
+    r.key("Return")
+    r.check("Steam starts, with the game", wait(lambda: r.asked()[-1:] == ["-silent -nofriendsui -nojoy -applaunch 999999"], 4), r.asked())
+    wait((r.home / "env").exists, 4)
+    time.sleep(0.2)
     env = (r.home / "env").read_text()
     r.check("games are told to leave the raw controller alone", "SDL_JOYSTICK_HIDAPI=0" in env and "PROTON_DISABLE_HIDRAW=1" in env)
-    r.key("Return")
-    r.check("the running Steam starts the game", wait(lambda: r.asked()[-1:] == ["-applaunch 999999"], 4), r.asked())
     wait(lambda: r.has("Launching..."), 4)
     r.check("its Launching window stays out of sight", r.front() == SHELL, r.windows())
     r.check("the game comes up", wait(lambda: r.front() == GAME, 8), r.windows())
@@ -421,6 +441,14 @@ def outside(r):
     r.check("with the game", wait(lambda: r.front() == GAME, 8), r.windows())
 
 
+def refused(r):
+    """gamescope is there and will not start: better a shell without it than none."""
+    r.check("the shell comes up all the same", wait(lambda: r.on_desktop() == 1, 15), r.log()[-900:])
+    r.most = r.on_desktop()
+    wait(lambda: "Library:" in r.log(), 8)
+    r.check("and the log says why", "gamescope did not start (1)" in r.log(), r.log()[:400])
+
+
 def main(parts):
     """Each part is (what it does, the column it is on, the files in it), all at the same time."""
     box = Path(tempfile.mkdtemp(prefix="xf-stage-", dir=os.environ.get("TMPDIR")))
@@ -439,7 +467,7 @@ def main(parts):
             r.check("no crash", "critical" not in r.log(), r.log()[-600:])
         return r
     try:
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(5) as pool:
             for job in [pool.submit(one, *p) for p in parts]:
                 r = job.result()
                 print("\n".join(r.said), flush=True)
@@ -453,4 +481,4 @@ def main(parts):
 
 
 if __name__ == "__main__":
-    sys.exit(main([(store, "games"), (game, "games"), (question, "games"), (outside, "games")]))
+    sys.exit(main([(store, "games"), (game, "games"), (question, "games"), (outside, "games"), (refused, "games")]))

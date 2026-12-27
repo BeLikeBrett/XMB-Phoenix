@@ -100,7 +100,7 @@ does the work underneath. [How that works](docs/STAGE.md).
 
 ### Steam
 
-Steam runs in the background without a window. **Steam Store**, at the top of the Game column,
+Steam starts only when you pick one of its games or the store, and without a window. **Steam Store**, at the top of the Game column,
 opens it on the big screen, worked with your controller. If Steam is open on your desktop, the
 shell asks before it closes it and opens it again inside. [More](docs/STEAM.md).
 

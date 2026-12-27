@@ -252,8 +252,12 @@ struct control::impl {
  * and motion sensor nodes. */
 void control::impl::scan() {
     last_scan = clock::now();
-    /* For the tests: only pads whose name contains this. */
+    /* For the tests: only pads whose name contains this. And everybody else leaves
+     * the tests' pads alone: on 2026-12-27 a shell in use listened to them. */
     const char* only = std::getenv("PHOENIX_PAD_FILTER");
+    const auto wanted = [only](std::string_view name) {
+        return only ? name.find(only) != name.npos : !name.starts_with("XMB Phoenix test pad");
+    };
 
     std::error_code ec;
     for(const auto& entry : std::filesystem::directory_iterator("/dev/input", ec)) {
@@ -273,7 +277,7 @@ void control::impl::scan() {
         ::ioctl(fd, EVIOCGNAME(name.size() - 1), name.data());
         if(::ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys.data()) < 0
             || !has_bit(keys, BTN_SOUTH) || !has_bit(keys, BTN_MODE)
-            || (only && std::string_view{name.data()}.find(only) == std::string_view::npos))
+            || !wanted(name.data()))
         {
             ::close(fd);
             continue;

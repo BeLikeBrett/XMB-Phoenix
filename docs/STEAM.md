@@ -1,13 +1,14 @@
 # Steam behind the shell
 
-Steam has to run for its games to start. It does not have to be seen.
+Steam has to run for its games to start. It does not have to be seen, and it does not start
+until you pick a Steam game or the store.
 `src/steam.cpp` talks to it, `src/overlay.cpp` looks after its windows and the
 controller. That it all happens on the shell's own screen is [STAGE.md](STAGE.md).
 
-## In the background
+## Out of sight
 
-The shell starts `steam -silent -nofriendsui -nojoy` a few seconds after itself, unless
-Steam is up already (Settings > Game Settings > Steam in the Background).
+What needs Steam starts it as `steam -silent -nofriendsui -nojoy`. The shell never starts it on
+its own.
 
 | Switch | Does |
 | --- | --- |
