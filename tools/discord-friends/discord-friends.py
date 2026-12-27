@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""XMB Phoenix — the Discord half of the Friends column.
+"""XMB Phoenix: friends and messages, from the Discord app on this computer.
 
-Copyright (C) 2026 Brett.  GPLv3, same as the shell.
+    run.sh            for real
+    run.sh --fake     a made-up cast, for trying the shell out
 
-This is the *separate process* docs/FRIENDS.md §2.3a specifies.  The shell is
-C++23 and speaks a neutral `friend` vocabulary; everything Discord-shaped —
-including the library that violates Discord's ToS — lives here, behind a Unix
-socket.  Kill this and the Friends column degrades to "signed out", which is a
-state the shell has to have anyway.  Nothing Discord-shaped crosses the socket:
-the status mapping (§2.3-2) is done on this side, so the shell literally cannot
-see a Discord object.
-
-Run it:
-
-    tools/discord-friends/setup-venv.sh          # once
-    tools/discord-friends/run.sh                 # or --fake, which needs no account
-
-Read docs/DISCORD-CLIENT.md before changing anything about *when* this talks to
-Discord.  The pacing rules there are not style; they are the whole reason the
-account might survive.
+The shell speaks the console's words (online, not available, in game) over a socket and
+knows nothing of Discord; this turns one into the other. docs/DISCORD-CLIENT.md.
 """
 
 from __future__ import annotations
@@ -30,12 +17,15 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 import socket
-import unicodedata
+import subprocess
 import sys
-import time
 import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,13 +45,6 @@ STATUS_NOT_AVAILABLE = "not_available"
 STATUS_DO_NOT_DISTURB = "do_not_disturb"
 STATUS_IN_GAME = "in_game"
 STATUS_OFFLINE = "offline"
-
-
-# How long a presence we published outranks the library's settings cache, in
-# seconds.  Long enough for Discord to echo the change back over the gateway
-# (a fraction of a second in practice), short enough that a status changed in the
-# real Discord client is picked up promptly.  See DiscordSource._published_status.
-PRESENCE_ECHO_GRACE = 10.0
 
 
 _NAME_PUNCT = " .,'!?&()_+#@-"
@@ -186,24 +169,6 @@ def demojize(text: str) -> str:
     return _EMOJI_RE.sub(lambda m: emoji_shortcode(m.group(0)), text)
 
 
-def render_emoji(emoji: Any) -> str:
-    """A custom-status emoji as text the PS3 font can carry.
-
-    A *custom* Discord emoji has an id and stringifies to `<a:name:1234>`, which
-    would render literally; it becomes `:name:` instead — what Discord itself
-    shows where it cannot draw the image. A *unicode* emoji (`🍕`) has no id and
-    its `name` is the raw glyph, which the console's font cannot draw, so it is
-    turned into a `:shortcode:` the same way (`:slice_of_pizza:`). `None` is
-    empty.
-    """
-    if emoji is None:
-        return ""
-    if getattr(emoji, "id", None) is not None:
-        name = getattr(emoji, "name", "") or ""
-        return f":{name}:" if name else ""
-    return demojize(getattr(emoji, "name", "") or str(emoji))
-
-
 # --------------------------------------------------------------------------
 # Paths.  §2.5 is emphatic about the split: the last-seen record cannot be
 # regenerated, so it is *data*; avatars can be re-downloaded, so they are cache.
@@ -218,7 +183,6 @@ CONFIG_DIR = xdg("XDG_CONFIG_HOME", ".config") / "xmb-phoenix"
 DATA_DIR = xdg("XDG_DATA_HOME", ".local/share") / "xmb-phoenix"
 CACHE_DIR = xdg("XDG_CACHE_HOME", ".cache") / "xmb-phoenix"
 
-TOKEN_FILE = CONFIG_DIR / "discord-token"
 LAST_SEEN_FILE = DATA_DIR / "friends-lastseen.json"
 AVATAR_DIR = CACHE_DIR / "avatars"
 # The *shell's* config, which this only ever reads.  The XMB owns the file and
@@ -267,39 +231,12 @@ def read_auto_signin(path: Path) -> bool:
 
 
 def read_ack_on_open(path: Path) -> bool:
-    """Whether opening a message in the XMB should tell **Discord** it was read.
-
-    From the shell's `messages.ack-on-open`, and **off unless it says otherwise**
-    (2026-08-20: *"if it's going to increase risk of discord detecting bot
-    behavior I'd rather just not use it"*).
-
-    The read state has two halves and only this one costs anything:
-
-      * *Learning* that a message was read elsewhere is *free*. `last_acked_id`
-        arrives inside the READY payload and MESSAGE_ACK is a gateway event
-        Discord pushes on its own — both are data already on the wire, and
-        reading them is indistinguishable from ignoring them. This half is
-        always on, and it is the half that answers the original complaint: the
-        envelope clears in the XMB when you read the message on your phone.
-
-      * *Telling* Discord is one HTTP POST per message opened, and that is a
-        genuine outbound write. It is the smallest and most ordinary write this
-        program could make — acking is what every real client does constantly,
-        far more often than this — but it is still traffic, and the honest
-        default for something that only buys the *convenience* of clearing the
-        envelope on your other devices is off.
-
-    Default off, and unreadable config means off too: the safe direction here is
-    the quiet one, unlike auto-signin where the safe direction is to work.
-    """
+    """Whether a message opened in the XMB counts as read in Discord too, from the
+    shell's `messages.ack-on-open`. Yes, unless it says no."""
     try:
-        config = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return False
-    messages = config.get("messages") if isinstance(config, dict) else None
-    if not isinstance(messages, dict):
-        return False
-    return bool(messages.get("ack-on-open", False))
+        return bool(json.loads(path.read_text())["messages"]["ack-on-open"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
 
 
 # --------------------------------------------------------------------------
@@ -666,7 +603,7 @@ class Coalescer:
 # --------------------------------------------------------------------------
 
 class AvatarCache:
-    def __init__(self, directory: Path = AVATAR_DIR, gap: float = 1.0) -> None:
+    def __init__(self, directory: Path = AVATAR_DIR, gap: float = 0.1) -> None:
         self.dir = directory
         self.gap = gap
         self.queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
@@ -691,7 +628,10 @@ class AvatarCache:
             path = self.dir / f"{name}.png"
             if not path.exists():
                 try:
-                    data = await asset.read()
+                    async with Web().get(asset) as answer:
+                        data = await answer.read()
+                    if answer.status != 200 or not data:
+                        raise OSError(answer.status)
                 except Exception as exc:                # noqa: BLE001 - never fatal
                     LOG.warning("avatar fetch failed (%s)", exc)
                     await asyncio.sleep(self.gap)
@@ -734,21 +674,31 @@ def steam_key() -> str:
         return ""
 
 
-def steam_id_from(connections: Iterable[Any]) -> tuple[str, str]:
-    """The SteamID64 and persona out of a Discord profile's connections.
+class Web:
+    """Reads pages without holding anybody up."""
+    class Answer:
+        def __init__(self, status: int, data: bytes) -> None:
+            self.status, self.data = status, data
 
-    `visible` is respected: a connection the person has hidden from their profile
-    is not ours to read, even though the API hands it over.
-    """
-    for conn in connections or ():
-        kind = getattr(conn, "type", None)
-        name = getattr(kind, "value", kind)
-        if str(name) != "steam":
-            continue
-        if not getattr(conn, "visible", True):
-            continue
-        return str(getattr(conn, "id", "") or ""), str(getattr(conn, "name", "") or "")
-    return "", ""
+        async def read(self) -> bytes:
+            return self.data
+
+        async def text(self) -> str:
+            return self.data.decode("utf-8", "replace")
+
+        async def json(self) -> Any:
+            return json.loads(self.data)
+
+    @contextlib.asynccontextmanager
+    async def get(self, url: str, timeout: float = 15, headers: Optional[dict[str, str]] = None):
+        def read() -> Web.Answer:
+            request = urllib.request.Request(url, headers={"User-Agent": "xmb-phoenix"} | (headers or {}))
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as r:
+                    return Web.Answer(r.status, r.read(8 << 20))
+            except urllib.error.HTTPError as exc:
+                return Web.Answer(exc.code, b"")
+        yield await asyncio.to_thread(read)
 
 
 async def steam_badge_art(session: Any, html: str) -> list[str]:
@@ -930,920 +880,316 @@ async def steam_badges(session: Any, key: str, steam_id: str) -> tuple[int, int]
 
 
 # --------------------------------------------------------------------------
-# The Discord client.  Everything that touches the account is in this class.
+# The Discord app on this computer.
 #
-# **It is read-mostly.**  It opens one gateway connection, listens, and writes
-# only when a button in the XMB was pressed (§2.4-3): a DM from Reply or Create
-# Message, and your own presence from the Status and Comment screens.  It never
-# marks anything read and never touches friend relationships.  Everything else
-# outbound is the gateway handshake, its heartbeats, and avatar CDN GETs.
-#
-# **Presence writes are one op per press.**  `change_presence` is a single
-# gateway PRESENCE_UPDATE.  There is no timer re-asserting it, no retry, and no
-# write at connect time — a client that re-publishes its presence on a schedule
-# is exactly what an automated account looks like, and the whole point of this
-# file is not to look like one.
-#
-# **It never polls.**  There is no timer anywhere in this file that re-fetches
-# anything.  READY carries the relationship list and every presence; after that
-# the gateway pushes changes.  A periodic re-fetch is the single most bot-like
-# signature there is (§2.4-1), so if you ever feel the urge to add one, the bug
-# is somewhere else.
+# The app is signed in already and knows every friend, status and message, so it is
+# asked: a small plugin in it (vencord/xmbPhoenix.desktop) connects to a second
+# socket here and says what it shows. Nothing here signs in, holds a token or talks
+# to Discord; only pictures are fetched, from the address the app gives.
 # --------------------------------------------------------------------------
 
-class DiscordSource:
-    def __init__(self, state: State, last_seen: LastSeenStore, avatars: AvatarCache,
-                 on_change: Any) -> None:
-        self.state = state
-        self.last_seen = last_seen
-        self.avatars = avatars
-        self.on_change = on_change
-        self.client: Any = None
-        self._task: Optional[asyncio.Task[None]] = None
-        self._stopping = False
-        self._refusals = 0
-        self._retry_at = 0.0
-        # Whether opening a message writes an ack back to Discord. Off unless
-        # the shell's config turns it on; see `read_ack_on_open` for why the
-        # default is the quiet one.
-        self.ack_on_open = read_ack_on_open(default_config_path())
-        # The bounded, paced initial DM history read (§2.4). Kept small on
-        # purpose: enough to populate the boxes, never a burst.
-        self.dm_channel_limit = 12
-        self.dm_message_limit = 10
-        self.dm_fetch_gap = 1.2
-        # Your own presence, as last published *by us*. Seeded to "online" with
-        # no comment rather than read back from Discord, because reading it back
-        # would be a fetch at connect time and this file does not fetch. Nothing
-        # is sent until a screen asks, so a wrong seed publishes nothing.
-        self._presence_status = "online"
-        self._presence_comment = ""
-        # **What we last published, and how long to trust it over the cache.**
-        #
-        # `change_presence` is a gateway write, and the settings object `_me()`
-        # reads its status back out of is only updated when Discord *echoes* the
-        # change back — which is a round trip later.  In between, any unrelated
-        # event (a friend's presence changing, an avatar landing) calls
-        # `rebuild()`, and `_me()` would rebuild your row from the stale cache and
-        # publish a snapshot that undoes what you just set.  The shell applies the
-        # new status optimistically the moment you press it, so the visible result
-        # was the badge flipping to the right icon and then straight back to the
-        # old one (2026-08-20: *"the status icon bugs out and shows the
-        # wrong icon when setting it"*).
-        #
-        # So a successful publish is remembered and wins over the cache for a few
-        # seconds.  Bounded rather than sticky on purpose: if the status is
-        # changed in the real Discord client instead, the override expires and the
-        # cache — which by then is correct — takes over again.
-        self._published_status: Optional[str] = None
-        self._published_until = 0.0
-        # Bios, by user id. **Not** fetched with the list: a bio needs an HTTP
-        # read per person, and reading one for everybody would be the burst this
-        # file exists to avoid. One is read when a profile screen is opened, and
-        # then remembered for the session.
-        self._bios: dict[str, str] = {}
-        # Steam, by Discord user id: (steam_id, persona, level, badges). Same
-        # rule as the bios — read once when a profile is opened, kept for the
-        # session, never walked.
-        self._steam: dict[str, tuple[str, str, int, int]] = {}
-        self._recent: dict[str, list[str]] = {}
-        self._steam_key = steam_key()
-        if not self._steam_key:
-            LOG.info("Steam: no key at %s — reading public profiles directly",
-                     STEAM_KEY_PATH)
+# Discord's kinds of activity. Listening, watching and a status of one's own are not games.
+PLAYING, STREAMING, LISTENING, WATCHING, CUSTOM, COMPETING = range(6)
+CALL, PLAIN, REPLY = 3, 0, 19
 
-    # -- mapping ----------------------------------------------------------
-    #
-    # Discord's set is (online, idle, dnd, offline/invisible); the console's is
-    # (Online, Not Available, In Game, Offline), plus the two XMB Phoenix adds.
-    #
-    # **dnd used to fold into Not Available** and no longer does (by request,
-    # 2026-08-20).  The old reasoning was that the console has no third state and
-    # inventing one would be a Discord concept leaking through the seam.  What it
-    # actually produced was a lossy mapping: two distinct Discord states arrived
-    # as one console state, so a friend in Do Not Disturb was indistinguishable
-    # from one who had simply gone quiet, and the write direction then had to pick
-    # one of the two to send back — which it got wrong.  Adding the state costs
-    # one enum entry and one badge and makes the mapping **1:1 and reversible**,
-    # which is worth more than the purity of the seam.  The seam is still doing
-    # its job: the shell sees `do_not_disturb`, never `dnd`.
-    #
-    #     online   -> Online          idle -> Not Available
-    #     dnd      -> Do Not Disturb  offline/invisible -> Offline
-    #
-    # Playing something outranks the status the same way it does on the console,
-    # which shows the game title where the status word would go — but only for
-    # someone who is actually reachable.  A friend whose client went offline
-    # mid-game is Offline, not In Game.
+DISCORD_WORD = {"online": "online", "idle": "idle", "dnd": "dnd", "do_not_disturb": "dnd",
+                "not_available": "idle", "invisible": "invisible", "offline": "invisible"}
+
+
+def discord_running() -> bool:
+    for comm in Path("/proc").glob("[0-9]*/comm"):
+        with contextlib.suppress(OSError):
+            if comm.read_text().strip().lower() in ("discord", "vesktop", "vesktop.bin", "discordcanary", "discordptb"):
+                return True
+    return False
+
+
+def start_discord() -> bool:
+    """Starts it in the background, without its window, as a unit of its own: it must
+    not end with this program or run under this service's limits."""
+    command = os.environ.get("PHOENIX_DISCORD_COMMAND", "").split()
+    if not command:
+        found = next(filter(None, map(shutil.which, ("discord", "vesktop", "discord-canary", "discord-ptb"))), None)
+        if not found:
+            return False
+        command = [found, "--start-minimized"]
+    try:
+        subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--", *command], check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        LOG.warning("could not start Discord (%s)", exc)
+        return False
+    return True
+
+
+class AppSource:
+    def __init__(self, state: State, last_seen: LastSeenStore, avatars: AvatarCache, on_change: Any,
+                 path: Path) -> None:
+        self.state, self.last_seen, self.avatars, self.on_change, self.path = state, last_seen, avatars, on_change, path
+        self.ack_on_open = read_ack_on_open(default_config_path())
+        self.wanted = False             # signed in, as far as the shell is concerned
+        self.app: Optional[asyncio.StreamWriter] = None
+        self.told: dict[str, Any] = {}  # the last thing the app said, by kind
+        self.profiles: dict[str, dict[str, Any]] = {}
+        self.read_here: set[str] = set()
+        self._server: Optional[asyncio.AbstractServer] = None
+        self._waiting: Optional[asyncio.Task[None]] = None
+        self._steam_key = steam_key()
+
+    # -- the app ----------------------------------------------------------
+
+    async def listen(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path.unlink(missing_ok=True)
+        self._server = await asyncio.start_unix_server(self._serve, path=str(self.path), limit=16 << 20)
+        os.chmod(self.path, 0o600)
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self.app is not None:
+            self.app.close()            # the app was reloaded
+        self.app = writer
+        LOG.info("the Discord app is here")
+        try:
+            if self.wanted:
+                await self.tell("history")
+            while line := await reader.readline():
+                try:
+                    said = json.loads(line)
+                    if said.get("type") == "profile":
+                        await self._profile(said)
+                    else:
+                        self.told[said["type"]] = said
+                        self.rebuild()
+                except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                    LOG.warning("did not understand the Discord app (%s: %s)", type(exc).__name__, exc)
+        except (ConnectionError, ValueError):
+            pass
+        finally:
+            if self.app is writer:
+                self.app = None
+                self.told.clear()
+                self._gone()
+                LOG.info("the Discord app is gone")
+            writer.close()
+
+    async def tell(self, cmd: str, **what: Any) -> bool:
+        if self.app is None:
+            return False
+        try:
+            self.app.write(json.dumps({"cmd": cmd, **what}).encode() + b"\n")
+            await self.app.drain()
+        except ConnectionError:
+            return False
+        return True
+
+    def _gone(self) -> None:
+        for f in self.state.friends.values():
+            self.last_seen.observe(f.id, f.status != STATUS_OFFLINE and not f.is_me)
+        self.last_seen.flush()
+        self.state.signed_in = False
+        self.state.detail = "disconnected"
+        self.state.friends, self.state.messages = {}, {}
+        self.on_change()
+
+    # -- what it says, in the console's words -----------------------------
 
     @staticmethod
-    def map_status(raw_status: str, playing: str) -> str:
-        if raw_status in ("offline", "invisible", ""):
+    def map_status(status: str, playing: str) -> str:
+        if status in ("offline", "invisible", "unknown", "", None):
             return STATUS_OFFLINE
         if playing:
             return STATUS_IN_GAME
-        if raw_status == "idle":
-            return STATUS_NOT_AVAILABLE
-        if raw_status == "dnd":
-            return STATUS_DO_NOT_DISTURB
-        return STATUS_ONLINE
+        return {"idle": STATUS_NOT_AVAILABLE, "dnd": STATUS_DO_NOT_DISTURB}.get(status, STATUS_ONLINE)
 
     @staticmethod
-    def split_activities(activities: Iterable[Any],
-                         extra: Optional[dict[str, str]] = None) -> tuple[str, str]:
-        """Return (what they are playing, their custom status).
+    def split_activities(activities: Iterable[dict[str, Any]]) -> tuple[str, str, dict[str, str]]:
+        """(the game, the comment, what the profile says about the activity)
 
-        `extra`, when given, is filled with the Rich Presence detail the profile
-        screen's third page wants: `details`, `state`, `party` and `since`.
+        A game is a game. Music or a film is no reason to say In Game: it goes on
+        the profile page and leaves the status alone."""
+        game, comment, about, other = "", "", {}, {}
+        for a in activities or ():
+            kind = a.get("type", PLAYING)
+            text = {k: demojize((a.get(k) or "").strip()) for k in ("name", "details", "state")}
+            if kind == CUSTOM:
+                comment = comment or joined(a.get("emoji"), text["state"])
+                continue
+            facts = {"details": text["details"], "state": text["state"]}
+            size = a.get("party")
+            if isinstance(size, list) and len(size) == 2 and size[1]:
+                facts["party"] = f"{size[0]} of {size[1]}"
+            with contextlib.suppress(TypeError, ValueError, OverflowError, OSError):
+                since = float(a.get("since"))
+                since = since / 1000 if since > 1e11 else since
+                facts["since"] = datetime.fromtimestamp(since, timezone.utc).isoformat(timespec="seconds")
+            if kind in (PLAYING, STREAMING, COMPETING):
+                # A stream is named after the site; the game is in its state.
+                name = (text["state"] or text["name"]) if kind == STREAMING else text["name"]
+                # What says most about itself wins: a launcher often runs beside the game.
+                if name and (not game or (facts["details"] and not about.get("details"))):
+                    game, about = name, facts
+            elif not other:
+                other = facts | ({} if facts["details"] else {"details": text["name"]})
+        return game, comment, about or other
 
-        Two fields, never collapsed (§2.3): the console draws the activity on
-        every row and the comment only on the focused one, so they cannot share
-        a string.  Discord hands them over separately as well — a CustomActivity
-        among the activities is the custom status, everything else is doing.
-        """
-        import discord                                   # local: --fake needs no library
-
-        playing = ""
-        comment = ""
-        # Filled in alongside `playing` for a Rich Presence activity, and left
-        # empty for everything else. A dict rather than four more locals because
-        # it is handed straight to the Friend record by the caller.
-        if extra is None:
-            extra = {}
-        extra.clear()
-        for activity in activities:
-            if isinstance(activity, discord.CustomActivity):
-                if not comment:
-                    # The text can carry inline emoji too, not just the emoji
-                    # field, so it is demojized as well (2026-08-16).
-                    text = demojize((activity.name or "").strip())
-                    prefix = render_emoji(getattr(activity, "emoji", None))
-                    comment = f"{prefix} {text}".strip() if prefix else text
-            elif not playing:
-                # Game, Streaming, Spotify and plain Activity all carry a name,
-                # and the name is what the console's msg_game_title slot wants.
-                playing = demojize((getattr(activity, "name", "") or "").strip())
-                # And, if it is Rich Presence, the three facts the profile
-                # screen's Information slots want. All of it is already in the
-                # presence payload; none of it costs a request.
-                extra["details"] = demojize((getattr(activity, "details", "") or "").strip())
-                extra["state"] = demojize((getattr(activity, "state", "") or "").strip())
-                party = getattr(activity, "party", None) or {}
-                size = party.get("size") if isinstance(party, dict) else None
-                if isinstance(size, (list, tuple)) and len(size) == 2:
-                    extra["party"] = f"{size[0]} of {size[1]}"
-                # `Activity.start` is deprecated in favour of the timestamps
-                # object; both are read so a library either side of the change
-                # works and neither logs a warning per presence update.
-                stamps = getattr(activity, "timestamps", None)
-                start = getattr(stamps, "start", None) if stamps is not None else None
-                if start is None and not hasattr(activity, "timestamps"):
-                    start = getattr(activity, "start", None)
-                if start is not None:
-                    try:
-                        extra["since"] = start.astimezone(timezone.utc).replace(
-                            microsecond=0).isoformat()
-                    except Exception:                    # noqa: BLE001 - a bad stamp is not a crash
-                        pass
-        return playing, comment
-
-    def _friend_from(self, relationship: Any) -> Friend:
-        user = relationship.user
-        raw = getattr(relationship, "raw_status", "offline") or "offline"
-        rp: dict[str, str] = {}
-        playing, comment = self.split_activities(
-            getattr(relationship, "activities", ()) or (), rp)
-        status = self.map_status(raw, playing)
-
-        user_id = str(user.id)
-        # The nickname Discord lets you give a friend is what *you* call them, so
-        # it wins over their global name — the console's Online ID is likewise
-        # the name the owner of the list knows them by.
-        # A relationship can carry a bare Object rather than a full User if the
-        # gateway has not sent one yet, so every attribute here has a fallback
-        # and the id is the last resort — a row with an id and no name is still
-        # a truthful row.
-        raw_name = getattr(relationship, "nick", None) or getattr(user, "display_name", None) \
-            or getattr(user, "global_name", None) or getattr(user, "name", None) or user_id
-        # The Discord username is the fallback because it is always plain ASCII,
-        # so a name that is nothing but emoji still yields a readable row.
-        name = clean_name(raw_name, fallback=getattr(user, "name", None) or user_id)
-
-        avatar_path = ""
-        asset = getattr(user, "display_avatar", None)
-        if asset is not None:
-            key = getattr(asset, "key", None) or "default"
-            cached = self.avatars.cached(user_id, key)
-            if cached:
-                avatar_path = str(cached)
-            else:
-                self.avatars.request(user_id, key, asset)
-
-        self.last_seen.observe(user_id, status != STATUS_OFFLINE)
-
+    def _friend(self, p: dict[str, Any], is_me: bool = False) -> Friend:
+        uid, status = str(p["id"]), p.get("status") or "offline"
+        game, comment, about = self.split_activities(p.get("activities"))
+        if is_me:
+            comment = joined(p.get("emoji"), demojize(p.get("comment") or ""))
+        # Your own status is one you chose, so a game does not take its place. "Online" is
+        # what it says when you chose nothing.
+        shown = self.map_status(status, "" if is_me and status != "online" else game)
+        reachable = shown != STATUS_OFFLINE
+        before = self.state.friends.get(uid)
+        if not is_me and (reachable or (before and before.status != STATUS_OFFLINE)):
+            self.last_seen.observe(uid, True)       # now, or a moment ago
+        key = p.get("avatar") or "default"
+        picture = self.avatars.cached(uid, key)
+        if picture is None and p.get("avatar_url"):
+            self.avatars.request(uid, key, urllib.parse.urljoin("https://discord.com", p["avatar_url"]))
+        known = self.profiles.get(uid, {})
+        about = about if reachable else {}
         return Friend(
-            id=user_id,
-            name=name,
-            avatar=avatar_path,
-            status=status,
-            activity=playing if status == STATUS_IN_GAME else "",
-            comment=comment,
-            last_seen=self.last_seen.get(user_id),
-            # Rich Presence detail, and the bio if it has already been asked
-            # for. Both only mean anything while they are actually playing, so
-            # they are dropped with the activity when they are not.
-            activity_details=rp.get("details", "") if status == STATUS_IN_GAME else "",
-            activity_state=rp.get("state", "") if status == STATUS_IN_GAME else "",
-            activity_party=rp.get("party", "") if status == STATUS_IN_GAME else "",
-            activity_since=rp.get("since") if status == STATUS_IN_GAME else None,
-            about_me=self._bios.get(user_id, ""),
-            steam_id=self._steam.get(user_id, ("", "", -1, -1))[0],
-            steam_name=self._steam.get(user_id, ("", "", -1, -1))[1],
-            steam_level=self._steam.get(user_id, ("", "", -1, -1))[2],
-            steam_badges=self._steam.get(user_id, ("", "", -1, -1))[3],
-            recent_art=list(self._recent.get(user_id, ())),
-        )
+            id=uid, name=clean_name(p.get("nick") or p.get("name") or "", fallback=p.get("username") or uid),
+            avatar=str(picture or ""), status=shown, activity=game if shown == STATUS_IN_GAME else "",
+            comment=comment, is_me=is_me, last_seen=None if is_me else self.last_seen.get(uid),
+            activity_details=about.get("details", ""), activity_state=about.get("state", ""),
+            activity_party=about.get("party", ""), activity_since=about.get("since"), **known)
 
-    def _me(self) -> Optional[Friend]:
-        """Your own entry — the diamond "Me" row at the top of the column.
-
-        Built from `client.user`, which the gateway hands over at READY. Your
-        status is not on the User object the way a friend's is on their
-        Relationship, so it is read from client settings when the library exposes
-        them and taken as Online otherwise — you are, after all, connected. Your
-        custom status becomes the comment, exactly as a friend's does.
-        """
-        import discord
-
-        user = getattr(self.client, "user", None)
-        if user is None:
-            return None
-        user_id = str(user.id)
-
-        raw = "online"
-        settings = getattr(self.client, "settings", None)
-        if settings is not None and getattr(settings, "status", None) is not None:
-            raw = str(getattr(settings.status, "value", settings.status))
-        # A status we published ourselves a moment ago outranks the settings
-        # cache until Discord's echo catches up; see `_published_status`.
-        if self._published_status is not None:
-            if time.monotonic() < self._published_until:
-                raw = self._published_status
-            else:
-                self._published_status = None
-
-        activities = getattr(self.client, "activities", ()) or ()
-        playing, comment = self.split_activities(activities)
-        # **Your own status is chosen; a Friend's is observed.**  For a Friend,
-        # playing something outranks their status, because that is what the
-        # console does — it puts the game title where the status word goes.  For
-        # *you* that rule is wrong: you picked Do Not Disturb on the Status
-        # screen, and having the game you happen to have running silently
-        # downgrade it to In Game means the screen looks broken.  Discord agrees —
-        # it keeps your red dot and shows the game underneath it — so this is
-        # 1:1 with Discord rather than a divergence.
-        #
-        # Online is the exception: it is the *absence* of a choice, so a game
-        # still promotes it to In Game and your row keeps its game title.
-        if raw in ("idle", "dnd", "invisible", "offline"):
-            status = self.map_status(raw, "")
-        else:
-            status = self.map_status(raw, playing)
-
-        avatar_path = ""
-        asset = getattr(user, "display_avatar", None)
-        if asset is not None:
-            key = getattr(asset, "key", None) or "default"
-            cached = self.avatars.cached(user_id, key)
-            if cached:
-                avatar_path = str(cached)
-            else:
-                self.avatars.request(user_id, key, asset)
-
-        raw_name = getattr(user, "global_name", None) or getattr(user, "display_name", None) \
-            or getattr(user, "name", None) or user_id
-        return Friend(
-            id=user_id,
-            name=clean_name(raw_name, fallback=getattr(user, "name", None) or user_id),
-            avatar=avatar_path,
-            status=status,
-            activity=playing if status == STATUS_IN_GAME else "",
-            comment=comment,
-            is_me=True,
-            # Your own Steam, if it has been read. Your connections are on the
-            # client itself rather than behind a profile fetch, so `read_own_steam`
-            # can pick them up without a profile read at all.
-            steam_id=self._steam.get(user_id, ("", "", -1, -1))[0],
-            steam_name=self._steam.get(user_id, ("", "", -1, -1))[1],
-            steam_level=self._steam.get(user_id, ("", "", -1, -1))[2],
-            steam_badges=self._steam.get(user_id, ("", "", -1, -1))[3],
-            recent_art=list(self._recent.get(user_id, ())),
-        )
-
-    async def read_own_steam(self) -> None:
-        """Your own Steam level, from your own linked account.
-
-        Your connections do not need a profile fetch — `Client.connections` is
-        populated at READY — but they are only *fetched* here on request, from
-        opening your own profile, so nothing runs at connect time.
-        """
-        user = getattr(self.client, "user", None)
-        if user is None:
-            return
-        conns = getattr(self.client, "connections", None) or ()
-        if not conns:
-            try:
-                conns = await self.client.fetch_connections()
-            except Exception:                    # noqa: BLE001
-                LOG.warning("Steam: could not read your own connections")
-                return
-        await self._read_steam(str(user.id), conns)
-        # **Rebuild, then notify.** `on_change` only bumps the revision and
-        # broadcasts what is already in state; the Friend records themselves are
-        # regenerated by `rebuild()`. Without this the bio and the Steam numbers
-        # sat in the cache and never reached a snapshot — the card kept saying
-        # level 1 while the log said 16.
-        self.rebuild()
-        self.on_change()
+    def _message(self, m: dict[str, Any], me: str, read: dict[str, Any]) -> Optional[Message]:
+        if m.get("kind") not in (PLAIN, REPLY, CALL, None):
+            return None                 # "pinned a message" and the like
+        sent = str(m.get("author")) == me
+        other, channel, mid = m["other"], str(m["channel"]), str(m["id"])
+        text = _MENTION.sub(lambda x: "@" + (self.state.friends[x[1]].name if x[1] in self.state.friends else "someone"),
+                            _OWN_EMOJI.sub(r":\1:", m.get("content") or ""))
+        kinds = m.get("attachments") or []
+        if m.get("kind") == CALL:
+            text = "(Call)"
+        elif not text and kinds:
+            text = "(Photo)" if all(k.startswith("image/") for k in kinds) else "(Video)" if all(k.startswith("video/") for k in kinds) else "(File)"
+        elif not text and m.get("stickers"):
+            text = f"({m['stickers'][0]})"
+        subject, body = split_subject(demojize(text))
+        acked = read.get(channel)
+        return Message(
+            id=mid, box="sent" if sent else "received", correspondent_id=str(other["id"]),
+            correspondent_name=clean_name(other.get("name") or "", fallback=other.get("username") or str(other["id"])),
+            subject=subject, body=body, when=str(m.get("when") or ""), channel_id=channel, has_attachment=bool(kinds),
+            read=sent or mid in self.read_here or bool(acked and int(mid) <= int(acked)))
 
     def rebuild(self) -> None:
-        """Re-read the library's own cache.  Not a fetch — no request leaves the
-        machine here; `client.friends` is state the gateway already pushed."""
-        friends = {}
-        me = self._me()
-        if me is not None:
-            friends[me.id] = me
-        for relationship in self.client.friends:
-            try:
-                friend = self._friend_from(relationship)
-            except Exception as exc:                     # noqa: BLE001
-                LOG.warning("skipping a relationship (%s)", exc)
-                continue
-            # If you are somehow your own friend in the data, the Me record wins.
-            if friend.id not in friends:
-                friends[friend.id] = friend
+        if not self.wanted or "state" not in self.told:
+            return
+        said = self.told["state"]
+        friends: dict[str, Friend] = {}
+        for p, is_me in [(said["me"], True), *((f, False) for f in said.get("friends", ()))]:
+            f = self._friend(p, is_me)
+            friends.setdefault(f.id, f)
         self.state.friends = friends
-        # Your own id is not a friend and must not be pruned to a last-seen entry.
-        self.last_seen.prune({fid for fid, fr in friends.items() if not fr.is_me})
+        box = self.told.get("messages") or {}
+        found = (self._message(m, str(box.get("me")), box.get("read") or {}) for m in box.get("messages", ()))
+        self.state.messages = {m.id: m for m in found if m is not None}
+        if not self.state.signed_in:
+            LOG.info("signed in, %d friends", len(friends) - 1)
+        self.state.signed_in, self.state.detail = True, "ready"
+        self.last_seen.prune({f.id for f in friends.values() if not f.is_me})
         self.last_seen.flush()
         self.on_change()
 
-    # -- messages ---------------------------------------------------------
-    #
-    # The Message Box (docs/FRIENDS.md §1.5). Two ways in, and only two:
-    #
-    #  - `on_message` (gateway) delivers new DMs live, both directions, no fetch.
-    #  - a one-time, **bounded and paced** history read on ready, so the boxes are
-    #    not empty when you first open them. Bounded to a handful of the most
-    #    recent conversations and a few messages each, one channel at a time with
-    #    a gap — the same shape as the avatar fetcher (§2.4-5), never a burst.
-    #
-    # Guild messages are ignored: the Message Box shows DMs, and fetching messages
-    # we do not display is exactly what §2.4-7 forbids.
+    async def _profile(self, said: dict[str, Any]) -> None:
+        uid = str(said["id"])
+        known = self.profiles[uid] = {"about_me": demojize((said.get("bio") or "").strip())}
+        self.rebuild()
+        steam = next((a for a in said.get("accounts", ()) if a.get("type") == "steam"), None)
+        if steam:
+            sid, web = str(steam["id"]), Web()
+            if self._steam_key:
+                (level, badges), art = await steam_badges(web, self._steam_key, sid), []
+            else:
+                level, badges, art = await steam_badges_public(web, sid)
+            known.update(steam_id=sid, steam_name=str(steam.get("name") or ""), steam_level=level, steam_badges=badges, recent_art=art)
+            self.rebuild()
 
-    def _message_from(self, message: Any) -> Optional["Message"]:
-        import discord
+    # -- what the shell asks ----------------------------------------------
 
-        channel = getattr(message, "channel", None)
-        if not isinstance(channel, discord.DMChannel):
-            return None
-        me_id = self.client.user.id if self.client.user else 0
-        is_sent = message.author.id == me_id
-        # A 1:1 DM's other party is the channel's recipient, whichever way the
-        # message went; fall back to the author for anything odd.
-        corr = getattr(channel, "recipient", None) or message.author
-        full = message.content or ""
-        if not full and message.attachments:
-            full = "(attachment)"
-        subject, body = split_subject(full)
-        raw_name = getattr(corr, "global_name", None) or getattr(corr, "display_name", None) \
-            or getattr(corr, "name", None) or str(corr.id)
-        return Message(
-            id=str(message.id),
-            box="sent" if is_sent else "received",
-            correspondent_id=str(corr.id),
-            correspondent_name=clean_name(raw_name, fallback=getattr(corr, "name", str(corr.id))),
-            subject=subject,
-            body=body,
-            when=message.created_at.isoformat(timespec="seconds"),
-            read=is_sent or self._acked(channel, message.id),
-            has_attachment=len(message.attachments) > 0,
-            channel_id=str(channel.id),
-        )
+    async def start(self, launch: bool = False) -> None:
+        """Signed in from here on. Discord itself is only started when the shell asks,
+        never at login."""
+        if self._server is None:
+            await self.listen()
+        self.wanted = True
+        if self.app is not None:
+            await self.tell("history")
+            self.rebuild()
+        elif launch and (self._waiting is None or self._waiting.done()):
+            self._waiting = asyncio.create_task(self._wait_for_app())
 
-    @staticmethod
-    def _acked(channel: Any, message_id: int) -> bool:
-        """Has this DM already been read — anywhere?
+    async def _wait_for_app(self) -> None:
+        """Discord is started once, when it is not running. If it says nothing for a
+        minute it has no plugin, and the shell is told so."""
+        await asyncio.sleep(6)          # it asks again every five seconds
+        if self.app is None and self.wanted:
+            self.state.detail = "connecting"
+            self.on_change()
+            if not discord_running() and not start_discord():
+                LOG.warning("Discord is not installed")
+            await asyncio.sleep(60)
+            if self.app is None and self.wanted:
+                LOG.warning("nothing from Discord; is the plugin in it? docs/DISCORD-CLIENT.md")
+                self.state.detail = "no-plugin"
+                self.on_change()
 
-        **Discord's read state is per account, not per client** (by request,
-        2026-08-20: *"well i read it on discord so it shouldn't show right?"*).
-        Every channel carries `last_acked_id`, the newest message the account has
-        acknowledged on any device, so a message at or below it has been read on
-        the phone, the desktop app, the web client or here — and the envelope
-        badge on the Friends row must not claim otherwise.
+    async def stop(self) -> None:
+        self.wanted = False
+        if self._waiting:
+            self._waiting.cancel()
+        self._gone()
 
-        Ours used to mark every arriving DM unread and never learn otherwise, so
-        reading it in Discord left the count stuck until it was opened a second
-        time in the XMB. Missing state reads as *unread*, which is the safe way
-        round: an envelope that should not be there is a smaller lie than one
-        that should.
-        """
-        try:
-            return message_id <= int(channel.read_state.last_acked_id)
-        except Exception:      # noqa: BLE001 - no read state is simply "unread"
-            return False
+    async def close(self) -> None:
+        await self.stop()
+        if self.app is not None:
+            self.app.close()
+        if self._server is not None:
+            self._server.close()
+        self.path.unlink(missing_ok=True)
 
     async def fetch_profile(self, user_id: str) -> bool:
-        """Read one person's bio, because their profile screen was opened.
-
-        **One request, once.** The result is cached for the session, so opening
-        the same profile again costs nothing, and nothing here runs on a timer or
-        walks the list. A failure is logged and dropped: a missing About Me draws
-        as absent, which is the honest rendering of "not known".
-        """
-        if not self.client:
-            return True
-        me = getattr(self.client, "user", None)
-        if me is not None and str(me.id) == user_id:
-            # Your own profile: your connections are already on the client, and
-            # `fetch_user_profile` on yourself is not the same call.
-            if user_id not in self._steam:
-                await self.read_own_steam()
-            return True
-        if user_id in self._bios:
-            return True
-        try:
-            profile = await self.client.fetch_user_profile(int(user_id))
-        except Exception:                        # noqa: BLE001 - report, do not retry
-            LOG.warning("could not read the profile for %s", user_id)
-            self._bios[user_id] = ""             # remember the failure too
-            return False
-        bio = (getattr(profile, "bio", "") or "").strip()
-        self._bios[user_id] = demojize(bio)
-        LOG.info("profile read for %s (%d chars of bio)", user_id, len(bio))
-
-        await self._read_steam(user_id, getattr(profile, "connections", ()) or ())
-        self.rebuild()          # see read_own_steam: notify alone is not enough
-        self.on_change()
-        return True
-
-    async def _read_steam(self, user_id: str, connections: Iterable[Any]) -> None:
-        """Turn a profile's Steam connection into a level and a badge count.
-
-        The id comes free with the profile read; only the two numbers cost a
-        request, and only when a key is configured. Cached either way, including
-        the "they have no Steam" answer, so this never asks twice.
-        """
-        if user_id in self._steam:
-            return
-        sid, persona = steam_id_from(connections)
-        if not sid:
-            self._steam[user_id] = ("", "", -1, -1)
-            return
-        import aiohttp
-        art: list[str] = []
-        async with aiohttp.ClientSession() as session:
-            if self._steam_key:
-                level, badges = await steam_badges(session, self._steam_key, sid)
-            else:
-                # **No key needed.** The same two numbers are on the public
-                # profile, and a key would not reveal one thing more — see
-                # steam_badges_public.
-                level, badges, art = await steam_badges_public(session, sid)
-        LOG.info("Steam: %s is %s (level %s, %s badges)%s", user_id, persona,
-                 level if level >= 0 else "?", badges if badges >= 0 else "?",
-                 "" if self._steam_key else " [public profile, no key]")
-        self._steam[user_id] = (sid, persona, level, badges)
-        # **The strip is badge art, off the page already read.** It used to be a
-        # second fetch of the profile page for game capsules, which is precisely
-        # what tripped Steam's limiter — and badges are the better analogue
-        # anyway: earned, collectable, square.
-        self._recent[user_id] = art
+        return user_id in self.profiles or await self.tell("profile", id=user_id)
 
     async def set_presence(self, status: Optional[str], comment: Optional[str]) -> bool:
-        """Publish your own status and/or comment, because a screen said so.
-
-        Discord's `change_presence` replaces the *whole* presence, so the pair is
-        remembered here and both halves are always sent — otherwise setting a
-        comment would silently clear your status and vice versa.  `None` means
-        "leave that half alone"; an empty comment means "clear it", which is a
-        different thing and has to stay tellable apart.
-
-        **One call, one gateway op, no timer.**  Nothing re-asserts this, and
-        nothing publishes at connect time: your presence stays whatever Discord
-        already had until you press something.
-
-        The status words are the shell's, mapped onto Discord's:
-
-            Online          -> online
-            Not Available   -> idle      (the console's `msg_afk`)
-            Do Not Disturb  -> dnd       (ours; the PS3 has no such state)
-            Offline         -> invisible (ours; the PS3 has no such state)
-
-        This is the exact inverse of `map_status`, which is the point: what the
-        column shows for you is what the Status screen would send back.
-        """
-        if not self.client:
-            return False
-
-        import discord   # local: the stub source runs without it installed
-
-        # **Preserve the half we were not asked to change**, and take it from the
-        # gateway's own cache rather than from what we last published.  This is
-        # not fussiness: `change_presence` replaces the *whole* presence, so a
-        # Status change that assumed a blank comment would silently wipe whatever
-        # custom status the account already had — set by the Discord client, by a
-        # phone, by anything.  Reading it back from `client.user` is a cache hit
-        # (READY carried it); it is not a fetch and adds no traffic.
-        me = getattr(self.client, "user", None)
-        if status is None:
-            # **Where your own status actually lives.** Not on `client.user` — a
-            # ClientUser has no presence — but in the client's settings, which is
-            # where `_me()` reads it too. Reading the wrong place meant a comment
-            # change fell back to the seeded "online" and quietly dragged your
-            # status there with it (2026-08-20: "making a comment always
-            # changes status to online").
-            #
-            # **And the cache can be stale**, which is the other half of the same
-            # bug: set Do Not Disturb and then set a comment a second later, and
-            # the settings object may still say `online` because Discord has not
-            # echoed the first change back yet — so the comment would publish
-            # `online` and undo the status you just chose.  A status we published
-            # ourselves therefore wins here for the same few seconds it wins in
-            # `_me()`, and only then does the cache take over.
-            if (self._published_status is not None
-                    and time.monotonic() < self._published_until):
-                self._presence_status = self._published_status
-            else:
-                settings = getattr(self.client, "settings", None)
-                live = getattr(settings, "status", None) if settings is not None else None
-                if live is not None:
-                    self._presence_status = str(getattr(live, "value", live))
-        else:
-            self._presence_status = status
-        if comment is None:
-            for act in (getattr(me, "activities", ()) or ()):
-                if isinstance(act, discord.CustomActivity):
-                    self._presence_comment = act.name or ""
-                    break
-        else:
-            self._presence_comment = comment
-
-        mapping = {
-            "online": discord.Status.online,
-            "idle": discord.Status.idle,
-            "dnd": discord.Status.dnd,
-            "do_not_disturb": discord.Status.dnd,
-            "invisible": discord.Status.invisible,
-            "offline": discord.Status.invisible,
-        }
-        # **A comment means nothing while invisible.** Discord does not show a
-        # custom status for an offline account, so writing one is a request that
-        # cannot land; say so rather than publishing and appearing to succeed.
-        if comment is not None and self._presence_status in ("invisible", "offline"):
-            LOG.info("Steam/presence: not publishing a comment while invisible")
-            return False
-        want = mapping.get(self._presence_status, discord.Status.online)
-        activity = (discord.CustomActivity(name=self._presence_comment)
-                    if self._presence_comment else None)
-        try:
-            await self.client.change_presence(status=want, activity=activity)
-        except Exception:                        # noqa: BLE001 - report, do not retry
-            LOG.exception("could not publish presence")
-            return False
-        LOG.info("presence published: %s, comment %r",
-                 self._presence_status, self._presence_comment)
-        # **Remember it, and say so immediately.**  Two separate jobs:
-        #
-        #  - the override above keeps the next `rebuild()` from rebuilding your
-        #    row out of a settings cache Discord has not updated yet;
-        #  - the rebuild here pushes a snapshot straight away, so the column is
-        #    told the truth by the sidecar rather than being left holding only
-        #    the shell's optimistic guess until some unrelated event happens.
-        #
-        # `rebuild()` calls `on_change()` itself, so this is one broadcast.
-        self._published_status = self._presence_status
-        self._published_until = time.monotonic() + PRESENCE_ECHO_GRACE
-        self.rebuild()
-        return True
+        done = True
+        if status is not None:
+            done = await self.tell("status", value=DISCORD_WORD.get(status, "online"))
+        if comment is not None:
+            done = await self.tell("comment", value=comment) and done
+        return done
 
     async def mark_read(self, message_id: str) -> bool:
-        """Acknowledge a DM to Discord, because it was opened in the XMB.
-
-        **The other half of `_acked`.**  Discord's read state is per account, not
-        per client, and until now that only flowed one way: the XMB learned that
-        a message had been read elsewhere, but reading one *here* told Discord
-        nothing, so the envelope stayed lit on the phone and in the desktop app
-        (2026-08-20).  The shell has always sent the command
-        (`src/messages_socket.cpp`); this side simply dropped it on the floor.
-
-        **One low-level ack, no fetch.**  The channel is already in the library's
-        cache and the id came from our own snapshot, so this costs a single HTTP
-        write and nothing else.  It is a write to the account, and it is allowed
-        for the same reason `send_message` is: it originates in a button press
-        (§2.4-3), never on a timer.  A failure is logged and dropped — retrying an
-        ack is pointless, because the next one supersedes it.
-        """
         m = self.state.messages.get(message_id)
-        if m is None or not m.channel_id:
+        if m is None:
             return False
-        if not self.ack_on_open:
-            # Switched off (the default): mark it read *here* so the XMB's own
-            # envelope clears, and tell Discord nothing. The read half still
-            # works — this only declines to write back. See `read_ack_on_open`.
-            if not m.read:
-                m.read = True
-                self.state.bump()
-                self.on_change()
-            return True
-        if m.read:
-            # Already acknowledged, here or anywhere else.  Not an error, and
-            # emphatically not a reason to write again: re-acking every time a
-            # message is opened would turn reading your mail into API traffic.
-            return True
-        if not self.client:
-            return False
-        try:
-            channel = self.client.get_channel(int(m.channel_id))
-            if channel is None:
-                LOG.warning("Messages: no cached channel %s to acknowledge", m.channel_id)
-                return False
-            await channel.read_state.ack(int(message_id))
-        except Exception as exc:                            # noqa: BLE001
-            LOG.warning("Messages: could not acknowledge %s (%s)", message_id, exc)
-            return False
-        LOG.info("Messages: acknowledged %s to Discord", message_id)
-        # Discord echoes this back as MESSAGE_ACK and `on_raw_message_ack` would
-        # mark the local records read a moment later; doing it here as well means
-        # the envelope clears on the frame you pressed it rather than after a
-        # round trip.
-        m.read = True
-        self.state.bump()
-        self.on_change()
+        if not m.read:
+            self.read_here.add(message_id)
+            m.read = True
+            self.on_change()
+            if self.ack_on_open:
+                await self.tell("read", channel=m.channel_id, id=m.id)
         return True
 
     async def send_message(self, to_id: str, body: str) -> bool:
-        """Send one DM, because the shell's Reply button was pressed.
+        return bool(body) and await self.tell("message", to=to_id, body=body)
 
-        The only write this process makes to Discord besides presence, and it
-        exists purely to serve a button press (§2.4-3) — nothing here composes
-        or sends on its own.
 
-        The user is fetched rather than searched for: `to_id` is the stable
-        correspondent id the shell was already given in the snapshot, so this
-        is one lookup and one send, with no scanning and no retry. A failure is
-        reported and dropped; retrying a send is how you double-post.
-        """
-        if not self.client or not body:
-            return False
-        try:
-            user = self.client.get_user(int(to_id)) or await self.client.fetch_user(int(to_id))
-        except Exception as exc:                            # noqa: BLE001
-            LOG.warning("Messages: no user %s to send to (%s)", to_id, exc)
-            return False
-        try:
-            await user.send(body)
-        except Exception as exc:                            # noqa: BLE001
-            LOG.warning("Messages: send to %s failed (%s)", to_id, exc)
-            return False
-        LOG.info("Messages: sent %d character(s) to %s", len(body), to_id)
-        # on_message fires for our own sends, so the Sent box picks this up
-        # through the same path as everything else rather than being poked here.
-        return True
+_OWN_EMOJI = re.compile(r"<a?:(\w+):\d+>")
+_MENTION = re.compile(r"<@!?(\d+)>")
 
-    async def fetch_recent_dms(self) -> None:
-        import discord
 
-        channels = [c for c in self.client.private_channels if isinstance(c, discord.DMChannel)]
-        channels.sort(key=lambda c: c.last_message_id or 0, reverse=True)
-        picked = channels[:self.dm_channel_limit]
-        LOG.info("Messages: reading history from %d recent DM(s)", len(picked))
-        for channel in picked:
-            if self._stopping:
-                return
-            try:
-                async for message in channel.history(limit=self.dm_message_limit):
-                    m = self._message_from(message)
-                    if m is not None:
-                        self.state.messages[m.id] = m
-            except Exception as exc:                     # noqa: BLE001
-                LOG.warning("Messages: history fetch failed (%s)", exc)
-            self.on_change()
-            await asyncio.sleep(self.dm_fetch_gap)        # paced, human-like
-
-    # -- session ----------------------------------------------------------
-
-    # After a refused login, how long before another is allowed. Doubles each time
-    # up to the cap, and a login that reaches ready clears it.
-    retry_first = 60.0
-    retry_cap = 3600.0
-
-    def note_refused(self) -> None:
-        self._refusals += 1
-        wait = min(self.retry_first * 2 ** (self._refusals - 1), self.retry_cap)
-        self._retry_at = time.monotonic() + wait
-        LOG.warning("sign-in refused %d time(s); not trying again for %.0f s",
-                    self._refusals, wait)
-
-    async def start(self, token: str) -> None:
-        import discord
-
-        # Every shell that attaches asks to sign in when Auto Sign-In is on, so
-        # one login serves them all, and a refusal is not answered with another
-        # attempt straight away.
-        if self._task is not None and not self._task.done():
-            LOG.debug("sign in asked for while one is already running, ignored")
-            return
-        wait = self._retry_at - time.monotonic()
-        if wait > 0:
-            LOG.warning("sign in asked for %.0f s too early after a refusal, ignored", wait)
-            return
-
-        self._stopping = False
-        # Two options that keep the request surface equal to the visible surface
-        # (§2.4-7). By default the library chunks every guild's member list at
-        # startup and subscribes to their presences — traffic for members the
-        # Friends column never shows, and exactly the guild-member scraping that
-        # reads as a bot. We show the friends list, so we ask for neither: friend
-        # relationships and their presences arrive over the gateway regardless.
-        self.client = discord.Client(
-            chunk_guilds_at_startup=False,
-            guild_subscriptions=False,
-        )
-        source = self
-
-        @self.client.event
-        async def on_ready() -> None:                    # noqa: ANN202
-            LOG.info("gateway ready as %s (%d friend(s))",
-                     source.client.user, len(source.client.friends))
-            source._refusals = 0
-            source.state.signed_in = True
-            source.state.detail = "ready"
-            source.rebuild()
-            # Populate the message boxes in the background so ready is not held
-            # up by REST history reads.
-            asyncio.create_task(source.fetch_recent_dms())
-
-        @self.client.event
-        async def on_message(message: Any) -> None:      # noqa: ANN202
-            # New DM, either direction. Guild messages are dropped — the Message
-            # Box is DMs only (§2.4-7). A freshly-arrived received message is
-            # unread; one you just sent is not.
-            m = source._message_from(message)
-            if m is None:
-                return
-            if m.box == "received":
-                m.read = False
-            source.state.messages[m.id] = m
-            source.on_change()
-
-        @self.client.event
-        async def on_raw_message_ack(payload: Any) -> None:   # noqa: ANN202
-            """The account read something, on this client or another one.
-
-            MESSAGE_ACK carries the channel and the newest message id read, so
-            everything in that DM at or below it is now read. This is what makes
-            the XMB's envelope badge clear when the author reads the message on his
-            phone instead of here — no polling, no fetch, one gateway event
-            (§2.4: push only).
-            """
-            channel_id = str(getattr(payload, "channel_id", "") or "")
-            acked = int(getattr(payload, "message_id", 0) or 0)
-            if not channel_id or not acked:
-                return
-            changed = False
-            for m in source.state.messages.values():
-                if m.box != "received" or m.read:
-                    continue
-                # Message ids are snowflakes: ordered, so <= is "at or before".
-                if m.channel_id != channel_id:
-                    continue
-                try:
-                    if int(m.id) <= acked:
-                        m.read = True
-                        changed = True
-                except ValueError:
-                    continue
-            if changed:
-                source.state.bump()
-                source.on_change()
-
-        @self.client.event
-        async def on_message_delete(message: Any) -> None:   # noqa: ANN202
-            source.state.messages.pop(str(getattr(message, "id", "")), None)
-            source.on_change()
-
-        @self.client.event
-        async def on_message_edit(_before: Any, after: Any) -> None:   # noqa: ANN202
-            m = source._message_from(after)
-            if m is None:
-                return
-            # Keep the read state we already had; an edit is not a new message.
-            existing = source.state.messages.get(m.id)
-            if existing is not None:
-                m.read = existing.read
-            source.state.messages[m.id] = m
-            source.on_change()
-
-        @self.client.event
-        async def on_connect() -> None:                  # noqa: ANN202
-            source.state.detail = "connecting"
-            source.on_change()
-
-        @self.client.event
-        async def on_disconnect() -> None:               # noqa: ANN202
-            # The library resumes on its own with the gateway's backoff.  Do not
-            # add a reconnect loop here: a shell that runs for days must not
-            # reconnect like a script that runs for seconds (§2.4-2).
-            if not source._stopping:
-                source.state.detail = "connecting"
-                source.on_change()
-
-        @self.client.event
-        async def on_presence_update(_before: Any, after: Any) -> None:   # noqa: ANN202
-            # Fires for friends as Relationship objects and for guild members as
-            # Member ones.  Only the first kind is ours: the column shows the
-            # friends list and nothing else, so a Member is dropped here rather
-            # than mapped (§2.0 — no guilds, and §2.5's "friends only").
-            if not isinstance(after, discord.Relationship):
-                return
-            # One friend changed, so update one row rather than rebuilding.
-            friend = source._friend_from(after)
-            source.state.friends[friend.id] = friend
-            source.last_seen.flush()
-            source.on_change()
-
-        @self.client.event
-        async def on_relationship_add(_relationship: Any) -> None:        # noqa: ANN202
-            source.rebuild()
-
-        @self.client.event
-        async def on_relationship_update(_before: Any, _after: Any) -> None:  # noqa: ANN202
-            source.rebuild()
-
-        @self.client.event
-        async def on_relationship_remove(_relationship: Any) -> None:     # noqa: ANN202
-            source.rebuild()
-
-        @self.client.event
-        async def on_user_update(_before: Any, _after: Any) -> None:      # noqa: ANN202
-            # Name or avatar changed.  Cheap, and it keeps the column honest.
-            source.rebuild()
-
-        self.state.detail = "connecting"
-        self.on_change()
-        self._task = asyncio.create_task(self._run(token))
-
-    async def _run(self, token: str) -> None:
-        import discord
-
-        try:
-            await self.client.start(token)
-        except asyncio.CancelledError:
-            raise
-        except discord.LoginFailure as exc:
-            # Fail closed.  A rejected token is not something to retry — that is
-            # exactly the pattern a credential-stuffer produces (§2.4-8).
-            LOG.error("sign-in rejected: %s", exc)
-            self.state.detail = "auth-failed"
-            self.note_refused()
-        except discord.HTTPException as exc:
-            if getattr(exc, "status", 0) == 429:
-                LOG.error("rate limited (429) — treat this as our bug, not as normal: %s", exc)
-                self.state.detail = "rate-limited"
-            elif "captcha" in str(exc).lower():
-                LOG.error("Discord issued a captcha; stopping so it can be solved in the app")
-                self.state.detail = "captcha"
-            else:
-                LOG.error("gateway error: %s", exc)
-                self.state.detail = "error"
-            self.note_refused()
-        except Exception as exc:                         # noqa: BLE001
-            LOG.error("client stopped: %s", exc)
-            self.state.detail = "error"
-            self.note_refused()
-        finally:
-            self.state.signed_in = False
-            self.state.friends = {}
-            self.state.messages = {}
-            self.last_seen.flush()
-            self.on_change()
-
-    async def stop(self) -> None:
-        self._stopping = True
-        if self.client is not None:
-            with contextlib.suppress(Exception):
-                await self.client.close()
-        if self._task:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._task
-        self._task = None
-        self.state.signed_in = False
-        self.state.detail = "disconnected"
-        self.state.friends = {}
-        self.state.messages = {}
-        self.on_change()
+def joined(emoji: Optional[dict[str, Any]], text: str) -> str:
+    """A status of one's own: its emoji, in letters the font has, and its text."""
+    name = (emoji or {}).get("name") or ""
+    mark = f":{name}:" if (emoji or {}).get("id") else demojize(name)
+    return f"{mark} {text}".strip()
 
 
 # --------------------------------------------------------------------------
@@ -1886,7 +1232,7 @@ class FakeSource:
         self._presence_status = "online"
         self._presence_comment = ""
 
-    async def start(self, _token: str = "") -> None:
+    async def start(self, launch: bool = False) -> None:
         now = datetime.now(timezone.utc)
         friends = {}
         for index, (fid, name, status, activity, comment) in enumerate(FAKE_CAST):
@@ -2000,27 +1346,6 @@ class FakeSource:
         self.on_change()
 
 
-# --------------------------------------------------------------------------
-# Token handling (§2.4-10): a file outside the repo, 0600, never logged, never
-# echoed back over the socket, and refused outright if the mode is wrong.
-# --------------------------------------------------------------------------
-
-def read_token(path: Path) -> str:
-    try:
-        mode = path.stat().st_mode & 0o777
-    except FileNotFoundError:
-        raise SystemExit(
-            f"no token at {path}\n"
-            f"  put your user token there and chmod 600 it — see docs/DISCORD-CLIENT.md"
-        )
-    if mode & 0o077:
-        raise SystemExit(f"{path} is mode {mode:03o}; chmod 600 it before use")
-    token = path.read_text().strip()
-    if not token:
-        raise SystemExit(f"{path} is empty")
-    return token
-
-
 async def amain(args: argparse.Namespace) -> int:
     state = State()
     server = Server(Path(args.socket), state)
@@ -2035,18 +1360,10 @@ async def amain(args: argparse.Namespace) -> int:
 
     if args.fake:
         source: Any = FakeSource(state, last_seen, changed, churn=args.churn)
-        token = ""
     else:
         avatars = AvatarCache()
-        source = DiscordSource(state, last_seen, avatars, changed)
-        # When an avatar finishes downloading, rebuild so the records pick up the
-        # now-cached path. A plain rebroadcast would not: the path is captured
-        # into each record when the row is built, so a record built before its
-        # picture arrived keeps an empty avatar until the next rebuild. Friends
-        # rebuild constantly on presence, but your own row rarely does — which is
-        # why your picture was the one that never showed.
-        avatars.on_ready = source.rebuild
-        token = read_token(Path(args.token_file))
+        source = AppSource(state, last_seen, avatars, changed, Path(args.socket).with_name("discord-app.sock"))
+        avatars.on_ready = source.rebuild       # a picture has arrived
 
     # What the shell's Auto Sign-In switch says.  Read once, here, because the
     # only moment it decides anything is a few lines below; set_auto_signin
@@ -2061,7 +1378,7 @@ async def amain(args: argparse.Namespace) -> int:
         nonlocal auto_signin
         if cmd == "sign_in" and not state.signed_in:
             LOG.info("sign in, by request from the shell")
-            await source.start(token)
+            await source.start(launch=True)
         elif cmd == "sign_out" and state.signed_in:
             LOG.info("sign out, by request from the shell")
             await source.stop()
@@ -2116,12 +1433,12 @@ async def amain(args: argparse.Namespace) -> int:
     elif not auto_signin:
         LOG.info("auto sign-in is off in %s; waiting for the shell to ask", config_path)
     else:
-        await source.start(token)
+        await source.start()
 
     await stopping.wait()
     LOG.info("shutting down")
     with contextlib.suppress(Exception):
-        await source.stop()
+        await (source.stop() if args.fake else source.close())
     last_seen.flush()
     await server.close()
     return 0
@@ -2131,8 +1448,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="XMB Phoenix Friends — Discord sidecar")
     parser.add_argument("--socket", default=str(default_socket_path()),
                         help="unix socket to serve on")
-    parser.add_argument("--token-file", default=str(TOKEN_FILE),
-                        help="file holding the user token (mode 0600)")
     parser.add_argument("--fake", action="store_true",
                         help="serve a fixed cast; no library, no account, no network")
     parser.add_argument("--churn", type=float, default=0.0, metavar="SECONDS",

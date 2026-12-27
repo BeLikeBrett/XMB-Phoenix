@@ -834,6 +834,7 @@ namespace app
              */
             void poll_notifications();
             std::uint64_t friends_revision_seen = 0;
+            std::string friends_detail_seen;
             std::uint64_t messages_revision_seen = 0;
             /* id -> was-online, from the last snapshot. */
             std::map<std::string, bool, std::less<>> friend_was_online;

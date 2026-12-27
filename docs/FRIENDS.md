@@ -648,46 +648,10 @@ footprint**, which is exactly what §2.4 is trying to achieve — so the simple
 version is also the safer one. Whenever Discord offers something the PS3 never
 had, the answer is no by default.
 
-**Decision, Brett, 2026-08-15:** back the Friends category with Discord —
-**local RPC/IPC for whatever it can do, `discord.py-self` for the rest**. The
-ToS position was raised and reaffirmed: automating a user account violates
-Discord's ToS and risks a permanent ban, this is a personal project, and a
-secondary account is likely. Recorded so nobody re-litigates it.
-
-## 2.1 What local RPC can actually do — less than hoped
-
-The local client exposes an IPC socket (**confirmed present** on this machine at
-`/run/user/1000/discord-ipc-0`, client 1.0.154). But per Discord's RPC
-documentation:
-
-- **`relationships_read` is whitelist-restricted** → the friends list is *not*
-  reachable over RPC.
-- **`rpc.notifications.read` is whitelist-restricted** → notifications are not
-  either.
-- Unapproved apps cannot use RPC at all beyond a **50-slot tester list**.
-- Unwhitelisted, an app gets: its own profile via `AUTHENTICATE`, guild/channel
-  retrieval, voice channel selection/state, and `SET_ACTIVITY`.
-
-**So RPC cannot supply the Friends column.** That is a fact about Discord, not
-a design choice.
-
-## 2.2 The split
-
-| Capability | Source | Note |
-| --- | --- | --- |
-| Friends list, presence, avatars | **discord.py-self** | only route that works |
-| DMs → the message box | **discord.py-self** | |
-| Friend requests, block list | **discord.py-self** | |
-| Friend notifications | **discord.py-self** | |
-| Your own profile → the "Me" card | RPC `identify` | |
-| **Your** status → "now playing" | RPC `SET_ACTIVITY` | |
-| Voice channel state → chat rooms | RPC | |
-
-**RPC earns its place on two mappings that are genuinely PS3-shaped:**
-`SET_ACTIVITY` reproduces the console publishing what you are playing when the
-XMB launches a game, and **voice channel state maps onto the console's chat
-rooms**, which are a real firmware concept (`seg_avcroom`, `seg_chat`,
-`tex_indi_NewRoom`).
+**The source is Discord.** Its public local interface keeps the friends list for approved
+apps, so a small plugin inside the real Discord app hands it over instead
+(`docs/DISCORD-CLIENT.md`). Until 2026-12 a separate client signed in with the account's own
+token; Discord's firewall came to refuse it, and it was the riskier way.
 
 ## 2.3 The seam
 
@@ -728,83 +692,19 @@ never sees a Discord object. Three reasons this matters more than usual here:
    Discord gives no "last seen" for offline users anyway, so that caption is fed
    by our own record (§2.5). See `sort_for_display` in `src/friends.cpp`.
 
-## 2.3a The Discord client is a separate process
+## 2.3a A separate process
 
-XMB Phoenix is **C++23**; `discord.py-self` is **Python**. Do not embed a Python
-runtime in the shell. Run the Discord client as its **own process** and talk to
-it over a Unix socket with newline-delimited JSON — the same shape as the
-control socket `docs/research/PLAN.md` S5 already specifies for `xmb-phoenix-ctl`.
+The helper is its own process and talks to the shell over a Unix socket, one JSON object per
+line. If it stops, the Friends column is signed out and the shell carries on; and the shell
+never sees a Discord type, because it cannot.
 
-This is not a workaround, it is the right shape for three reasons:
+## 2.4 Rules
 
-1. **The ToS-risky code is one process, not a library inside the shell.** It can
-   be stopped, replaced, or never started, and the XMB still runs.
-2. **A crash or a ban cannot take the shell down.** The Friends column degrades
-   to "signed out" — which is a state we have to build anyway (§2.0) — instead
-   of killing the process Brett lives in.
-3. It keeps the seam in §2.3 honest: the shell speaks the neutral `friend` /
-   `message` / `chat_room` vocabulary and never sees a Discord object, because
-   it literally cannot.
-
-**Build the stub provider first.** A provider that serves fixed fake friends
-across every status makes the presence grouping and sort rule (§1.2) testable
-deterministically, with no network, no account and no risk — and it is what
-proves the UI is right before any of this touches Discord.
-
-## 2.4 Designing the self-account client to stay unremarkable
-
-**The governing idea: the safest client is a well-behaved one.** Automated abuse
-detection mostly catches *patterns no human produces* — bursts, fixed-interval
-polling, bulk actions, and actions faster than a user interface physically
-allows. Almost everything below is also just correct engineering and lower load
-on Discord, which is why it is worth doing regardless.
-
-**Nothing here makes this safe.** It reduces the chance of tripping automated
-heuristics. The account can still be banned, and `discord.py-self`'s own README
-says *"a proof of concept and I cannot recommend using it. Do so at your own
-risk."* Use the secondary account.
-
-### The rules, in priority order
-
-1. **Gateway-first. Never poll.** The gateway *pushes* presence, message and
-   relationship events. A timer that re-fetches the friends list every N seconds
-   is the single most bot-like signature there is, and it is also pure waste.
-   Hold one gateway connection and update the column from events. Use REST only
-   for the initial fetch and for actions the user just triggered.
-2. **One long-lived session.** Connect once when the shell starts; resume on
-   drop using the library's own resume path. Never reconnect in a tight loop,
-   and honour the gateway's backoff. A shell that runs for days must not
-   reconnect like a script that runs for seconds.
-3. **No write without user intent.** Every outbound action — send, add friend,
-   accept, block, mark read — originates from a button press in the XMB. No
-   background sends, no auto-accept, no speculative reads. This is the rule that
-   most separates a client from a bot.
-4. **Treat a 429 as our bug.** Honour `Retry-After`, never retry immediately,
-   and do not wrap the library's rate-limit handling in a retry loop of your
-   own — that converts one throttle into a burst. Log every 429 as a pacing
-   defect to be fixed, not as normal operation.
-5. **Human-plausible pacing on writes.** Serialise outbound actions through a
-   single queue with a minimum gap and a burst cap. No human sends five messages
-   in a second, and nothing in the XMB's own interaction model would ask them
-   to.
-6. **Do the things a real client does.** Mark a message read when the user
-   actually opens it; send a typing indicator while they are composing on the
-   on-screen keyboard. Omitting these is *more* anomalous than including them —
-   an account that reads messages without ever marking them read looks stranger
-   than one that behaves normally.
-7. **Do not fetch what you do not display.** No enumerating guilds, members or
-   channels the Friends column never shows. Request surface should match visible
-   surface.
-8. **Fail closed on a captcha.** If Discord issues one, stop and surface it in
-   the XMB for Brett to resolve. Retrying through a captcha is the strongest
-   possible bot signal and it will make things worse.
-9. **Stable identity.** Keep the same device/session identity across runs rather
-   than randomising it. Randomised fingerprints look like evasion; a consistent
-   one looks like a device.
-10. **Token hygiene.** The token lives in a file with `0600` permissions outside
-    the repo, is never logged, and never enters git — **this fork is GPLv3 with
-    a remote** (`CLAUDE.md`). Add it to `.gitignore` before the first line of
-    client code is written.
+1. **Never poll.** The app is told about every change already; the plugin passes it on.
+2. **No write without a button press**: a status, a comment, a message, marking one as read.
+3. **Never retry a send.** That is how a message is sent twice.
+4. **Do not fetch what is not shown.** The one bulk read is the latest messages of a few
+   conversations, once a session, a second apart.
 
 ### The UI is on our side here
 
@@ -871,5 +771,3 @@ compute or display anything finer, because we do not have data that fine.
 2. **Which numeric PS3 status maps to which `tex_indi_*`** is unconfirmed
    (§1.3).
 3. **Notification toast geometry and timing** are unmeasured (§1.8).
-4. **Rate limits and re-auth behaviour** of `discord.py-self` under a shell that
-   may run for days are unknown, and matter more here than in a script.

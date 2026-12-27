@@ -441,15 +441,13 @@ decrypted plugin by `tools/ps3-assets/extract-osk-layouts.py`.
 
 ## 4. The Friends sidecar
 
-The Discord client is a separate process (`docs/DISCORD-CLIENT.md`), and it has
-a `--fake` mode that serves the same eleven-Friend cast over the *real* socket
-and the *real* protocol with no library, no account and no network. Every test
-below is safe to run at any time.
+The helper is a separate process (`docs/DISCORD-CLIENT.md`), and it has a `--fake` mode
+that serves the same eleven-Friend cast over the *real* socket and protocol with no
+account and no network. Every test below is safe to run at any time.
 
 ```sh
-# the sidecar's own tests: mapping against the real library, then a protocol
-# round-trip against a live --fake sidecar
-tools/discord-friends/.venv/bin/python tools/discord-friends/selftest.py
+# the helper's own tests, with a pretend Discord app on one side and a pretend shell on the other
+python3 tools/discord-friends/selftest.py
 
 # drive the shell against it, headless
 tools/discord-friends/run.sh --fake --wait --socket /tmp/friends.sock &

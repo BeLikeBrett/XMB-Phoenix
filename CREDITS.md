@@ -27,8 +27,8 @@ Their full history is kept in this repository's git log.
 
 Vulkan-Hpp, Vulkan Memory Allocator and its C++ bindings, SDL2, FreeType,
 HarfBuzz, GLM, FFmpeg, mpv, libcurl, the Chromium Embedded Framework, spdlog, fmt,
-nlohmann/json, argparse, i18n-cpp and gettext. The optional Discord helper uses
-discord.py-self.
+nlohmann/json, argparse, i18n-cpp and gettext. The optional Discord part is a
+plugin for [Vencord](https://github.com/Vendicated/Vencord).
 
 The fallback font is [Play](https://fonts.google.com/specimen/Play) by Jonas
 Hecksher, under the Open Font License (`assets/fonts/OFL.txt`).

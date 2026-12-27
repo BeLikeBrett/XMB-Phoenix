@@ -6,6 +6,20 @@ happened.
 
 ---
 
+## 2026-12-27 — Discord friends, through the app
+
+**The helper no longer signs in.** Discord's firewall refused it (403, code 1020), whatever it
+did. A Vencord plugin inside the real app hands over friends, statuses and messages now
+(`tools/discord-friends/vencord`, `docs/DISCORD-CLIENT.md`). No token, no library.
+
+**More accurate.** Only games, streams and competitions count as In Game; music and films used
+to. A game counts before its launcher. "Last sign-in" is stamped when somebody leaves. Mentions,
+emoji, calls and photos in messages are words instead of codes. Reading a message in the shell
+marks it read in Discord.
+
+**The shell says what is wrong** when Discord runs without the plugin or the helper is missing.
+
+
 ## 2026-12-25 — settings that do something
 
 **New.** Sound output, input and volume; Wi-Fi on and off, joining, forgetting and hidden

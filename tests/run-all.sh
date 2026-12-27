@@ -25,6 +25,7 @@ jobs=(                          # the longest first
     "browser python3 tests/browser-test.py $PHOENIX_BUILD_DIR"
     "transition python3 tests/transition-test.py $PHOENIX_BUILD_DIR"
     "files-shrink bash tests/files-menu-shrink-test.sh"
+    "friends python3 tools/discord-friends/selftest.py"
     "quit-safety bash tests/session-quit-safety-test.sh"
 )
 export -f run; export logs

@@ -30,13 +30,17 @@ module phoenix.app;
 
 import spdlog;
 import dreamrender;
+import i18n;
 import phoenix.config;
 import phoenix.friends;
 import phoenix.utils;
 import :menu_base;
 import :menu_utils;
 import :choice_overlay;
+import :message_overlay;
 import :psn_menu;
+
+using namespace mfk::i18n::literals;
 
 namespace menu {
 
@@ -112,9 +116,12 @@ void psn_menu::rebuild_entries() {
             std::string{"Sign In"},
             config::CONFIG.asset_directory / "icons/icon_psn_signin.png",
             loader,
-            []() {
+            [this]() {
                 if(!::friends::current().sign_in()) {
                     spdlog::warn("PSN: the provider refused to sign in");
+                    xmb->emplace_overlay<app::message_overlay>("Sign In"_(),
+                        "Friends are not set up on this computer, or their helper is not running."_(),
+                        std::vector<std::string>{"OK"_()}, [](unsigned int){});
                     return result::failure;
                 }
                 return result::success;

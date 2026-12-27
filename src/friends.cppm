@@ -174,6 +174,8 @@ class provider {
         /* What the PlayStation™Network column's one row does. A provider that
          * cannot sign in on demand returns false and the row does nothing. */
         virtual bool sign_in() { return false; }
+        /* One word for why signing in is stuck; see socket_provider. */
+        virtual std::string detail() const { return {}; }
         virtual bool sign_out() { return false; }
 
         /*
@@ -306,9 +308,9 @@ class socket_provider : public provider {
          * captcha. The PlayStation™Network column shows the difference. */
         bool connected() const;
         /* The sidecar's own word for what it is doing: "disconnected",
-         * "connecting", "ready", "auth-failed", "captcha", "rate-limited",
-         * "error". Passed through rather than interpreted. */
-        std::string detail() const;
+         * "connecting", "ready", or "no-plugin" when Discord runs without ours.
+         * Passed through rather than interpreted. */
+        std::string detail() const override;
 
     private:
         struct impl;

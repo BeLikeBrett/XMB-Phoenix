@@ -238,7 +238,7 @@ int main(int argc, char *argv[])
     /*
      * Where the Friends column gets its Friends. The stub is the default and
      * needs nothing; the sidecar is opted into, because the process behind it
-     * automates a Discord account (docs/FRIENDS.md §2.0). Selecting it here
+     * is connected to a real Discord account (docs/DISCORD-CLIENT.md). Selecting it here
      * costs nothing if the sidecar is not running — the provider connects on its
      * own thread, retries with a backoff, and reports a signed-out column until
      * it succeeds.

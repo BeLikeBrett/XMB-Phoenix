@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the Discord helper in the background from every login on. Read
-# docs/DISCORD-CLIENT.md first: this signs in as you, against Discord's rules.
+# Runs the Discord helper in the background from every login on. It waits for the
+# Discord app and never starts it by itself (docs/DISCORD-CLIENT.md).
 #   install-service.sh            at the next login
 #   install-service.sh --remove   stop it and take it away
 set -eu
@@ -20,10 +20,6 @@ cat > "$UNIT_DIR/$UNIT" <<EOF
 [Unit]
 Description=XMB Phoenix friends (Discord helper)
 Documentation=file:$HERE/../../docs/DISCORD-CLIENT.md
-After=network-online.target
-Wants=network-online.target
-# A shell that runs for days must not reconnect like a script that runs for
-# seconds, so restarts are slow and few.
 StartLimitIntervalSec=600
 StartLimitBurst=5
 

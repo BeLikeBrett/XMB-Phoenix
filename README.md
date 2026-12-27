@@ -122,10 +122,11 @@ too. To change the columns, copy [`assets/layout.json`](assets/layout.json) to
 
 ### Discord
 
-The Friends column can show your real Discord friends through an optional helper.
-**It signs in as you, which is against Discord's rules and could get your account
-banned.** It is off unless you set it up yourself. If you do, use an account you
-can afford to lose: [`docs/DISCORD-CLIENT.md`](docs/DISCORD-CLIENT.md).
+The Friends column can show your real Discord friends: who is online, what they are
+playing, and your messages. They come from the Discord app itself through a small
+[Vencord](https://github.com/Vendicated/Vencord) plugin, so your password and login
+are never touched. **Changing the Discord app is still against Discord's rules**, so it
+is off unless you set it up yourself: [`docs/DISCORD-CLIENT.md`](docs/DISCORD-CLIENT.md).
 
 ## Credit where it's due
 

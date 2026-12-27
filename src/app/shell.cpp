@@ -2067,6 +2067,14 @@ namespace app
         if(const auto rev = friends_provider.revision(); rev != friends_revision_seen) {
             friends_revision_seen = rev;
 
+            /* Otherwise signing in just never finishes, and nothing says why. */
+            if(auto detail = friends_provider.detail(); detail != friends_detail_seen) {
+                friends_detail_seen = std::move(detail);
+                if(friends_detail_seen == "no-plugin") {
+                    notify(kind::caution, "Discord needs the XMB plugin."_());
+                }
+            }
+
             std::map<std::string, bool, std::less<>> now;
             for(const auto& f : friends_provider.list()) {
                 /*
