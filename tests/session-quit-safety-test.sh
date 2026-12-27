@@ -137,6 +137,8 @@ TERMINAL_PID=$(cat "$SANDBOX/terminal.pid" 2>/dev/null)
 # takes its place at the top of the column.
 #
 echo '{"columns":[{"id":"game","type":"games"}]}' > "$SANDBOX/layout.json"
+mkdir -p "$SANDBOX/.config/xmb-phoenix"
+echo '{"shell": {"game-discs": false}}' > "$SANDBOX/.config/xmb-phoenix/config.json"
 key() {  # key <scancode> <keysym>
     echo "keyboard down $1 $2 0"
     echo "keyboard up $1 $2 0"

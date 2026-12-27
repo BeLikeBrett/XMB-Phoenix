@@ -645,6 +645,28 @@ float crossbar_offset(float u) {
 }
 
 /*
+ * A disc being read: it comes in, turns up to speed, and gives way to the game's
+ * own tile. The disc is the firmware's Blu-ray one (`item_tex_disc_bd`); that it
+ * turns is ours.
+ */
+void draw_disc(dreamrender::gui_renderer& renderer, const dreamrender::texture& disc,
+    const menu::menu_entry& entry, float cx, float cy, float size, float aspect)
+{
+    const float p = entry.get_disc_progress();
+    const auto ease = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x*x*(3.0f - 2.0f*x); };
+    const float in = ease(p/0.18f), out = ease((p - 0.82f)/0.18f);
+    if(out > 0.0f) {
+        renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, out));
+        draw_icon(renderer, entry.get_icon(), cx, cy, size, aspect);
+        renderer.pop_color();
+    }
+    const float d = size*glm::mix(0.7f, 1.0f, in);
+    const float turned = 14.0f*p*p;      // radians: from standing to a little over two turns a second
+    renderer.draw_image_turned(disc.imageView.get(), cx/static_cast<float>(renderer.aspect_ratio), cy,
+        d, d, turned, glm::vec4(1.0f, 1.0f, 1.0f, in*(1.0f - out)));
+}
+
+/*
  * One row of a column: its icon, and unless the caller has taken the text away,
  * its label, its subtitle and — if it is a setting — its current value.
  *
@@ -757,6 +779,8 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
             draw_icon(renderer, *art, icon_cx, y + frame_h*folder_art_dy,
                 inner, ps3_game_icon_aspect);
         }
+    } else if(const auto* disc = entry.get_disc(); disc != nullptr) {
+        draw_disc(renderer, *disc, entry, icon_cx, y, art_size, icon_aspect);
     } else {
         draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
     }

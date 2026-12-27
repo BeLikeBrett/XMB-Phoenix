@@ -19,6 +19,7 @@ ICONS = {
     # Crossbar columns. These are the in-game XMB's own category icons.
     "icon_category_users": "tex_user",
     "icon_game_default": "game_tex_default_ps3",
+    "icon_game_disc": "item_tex_disc_bd",
     "icon_category_settings": "tex_sysconf",
     "icon_category_photo": "tex_photo",
     "icon_category_music": "tex_music",

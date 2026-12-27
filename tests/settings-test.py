@@ -21,7 +21,7 @@ PICTURES, BUILD = options.pictures, pathlib.Path(options.build).resolve()
 KEYS = {"left": "80 1073741904", "right": "79 1073741903", "down": "81 1073741905", "up": "82 1073741906",
         "ok": "40 13", "back": "41 27", "done": "61 1073741885"}
 # Rows of the Settings column, and of each menu in it
-SOUND, CLOCK, NETWORK, ACCESSORY = ["down"]*5, ["down"]*6, ["down"]*7, ["down"]*3
+SOUND, CLOCK, NETWORK, ACCESSORY = ["down"]*6, ["down"]*7, ["down"]*8, ["down"]*4
 
 TOOLS = {
 "pactl": '''

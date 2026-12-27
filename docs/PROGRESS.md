@@ -6,6 +6,17 @@ happened.
 
 ---
 
+## 2026-12-27 — game discs
+
+Choosing a game no longer starts it: its disc goes in, the way webMAN does it on a modified
+console. The disc turns at the top of the column for 1.6 s, becomes the game with its backdrop,
+and ✕ there starts it. △ is "Remove Disc". It stays in until another one goes in, restarts
+included. Settings > Game Settings > Game Discs switches it off.
+
+The disc is the firmware's own Blu-ray one (`item_tex_disc_bd`), "Remove Disc" its words, and the
+line under the name follows its "PlayStation®2 Format Disc". That it turns, and for how long,
+is ours. Test: `tests/disc-test.py`.
+
 ## 2026-12-27 — photos, music and videos
 
 **Pictures of what is in it** (`src/media_art.cpp`, `docs/MEDIA.md`). A video shows a frame of

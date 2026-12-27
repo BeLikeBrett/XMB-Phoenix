@@ -107,6 +107,14 @@ class menu_entry {
         virtual const dreamrender::texture* get_folder_art() const {
             return nullptr;
         }
+        /* A disc that is being read: its picture, and how far along it is, 0 to 1.
+         * Null once it has been, and for everything that is no disc. */
+        virtual const dreamrender::texture* get_disc() const {
+            return nullptr;
+        }
+        virtual float get_disc_progress() const {
+            return 1.0f;
+        }
         virtual result activate(action action) {
             return result::unsupported;
         }

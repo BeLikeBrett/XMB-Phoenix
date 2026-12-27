@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -39,6 +40,8 @@ def run(box, starts):
     stub = home / "bin/steam"
     stub.write_text("#!/bin/sh\n" + (f'cd "{game}" && setsid ./fakegame {GAME_SECONDS} &\n' if starts else "exit 0\n"))
     stub.chmod(0o755)
+    (home / "cfg/xmb-phoenix").mkdir()
+    (home / "cfg/xmb-phoenix/config.json").write_text('{"shell": {"game-discs": false}}')
     (home / "layout.json").write_text('{"columns":[{"id":"game","type":"games"}]}')
 
     env = {k: v for k, v in os.environ.items() if k != "NIRI_SOCKET"}
@@ -52,7 +55,7 @@ def run(box, starts):
     with open(home / "log", "wb") as log:
         p = subprocess.Popen(["./xmb-phoenix.bin", "--width", "640", "--height", "360"], cwd=BUILD, env=env,
                              stdin=subprocess.PIPE, stdout=log, stderr=log)
-        time.sleep(7)       # past the boot splash
+        time.sleep(9)       # past the boot splash, on a busy computer too
         pressed = time.time()
         for word in ("down", "up"):
             p.stdin.write(f"keyboard {word} 40 13 0\n".encode())
@@ -82,7 +85,9 @@ def main():
 
     box = pathlib.Path(tempfile.mkdtemp(prefix="xmb-phoenix-game-boot.", dir=os.environ.get("TMPDIR")))
     try:
-        code, shots, log = run(box, True)
+        with ThreadPoolExecutor(2) as pool:
+            starts, never = pool.submit(run, box, True), pool.submit(run, box, False)
+        code, shots, log = starts.result()
         check(code == 0, f"the shell ran and quit cleanly (exit {code})")
         before, _ = level(shots, -0.3)
         check(before > 8, f"the shell is on screen before the press ({before:.1f})")
@@ -98,7 +103,7 @@ def main():
         check(back > before*0.8, f"the shell is back after the game ends ({back:.1f})")
         check("is running as pid" in log, "the game was seen to start")
 
-        code, shots, log = run(box, False)
+        code, shots, log = never.result()
         check(code == 0, f"a game that never starts: clean exit (exit {code})")
         check(level(shots, 1.2)[0] < 0.5, "  black at first, all the same")
         # Nothing to follow, but Steam may only be slow: it stays black until told.

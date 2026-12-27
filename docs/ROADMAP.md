@@ -11,6 +11,7 @@ Linux only, the way SteamOS is.
   and the light of the hour ([how close it is](WAVE.md))
 - Game column for Steam, Lutris and Heroic, with albums, artwork and backdrops
 - Starting a game through black, and the XMB as an overlay over it
+- Game discs: choosing a game puts its disc in, and the disc starts it
 - Photo viewer, music and film playback, internet browser
 - Settings for sound, Wi-Fi, Bluetooth and the clock, and a connection test that measures
 - On-screen keyboard, friends, messages, profiles and notifications
@@ -29,8 +30,9 @@ project this one grew out of. Each part is ported by hand, with credit.
    artwork and boot logos.
 2. **Trophies**, from RPCS3 and RetroAchievements.
 3. **Music visualisers.**
-4. **System Update** that does something.
-5. **A session of its own.** Boot straight into XMB Phoenix without a desktop
+4. **Disc images.** An ISO goes in like any other game's disc.
+5. **System Update** that does something.
+6. **A session of its own.** Boot straight into XMB Phoenix without a desktop
    behind it.
 
 ## Decided
@@ -40,4 +42,4 @@ project this one grew out of. Each part is ported by hand, with credit.
 | Platforms | Linux. No portability layers |
 | Overlay | A `wlr-layer-shell` surface, so it needs a compositor that has it (niri, Sway, Hyprland, KDE Plasma). Not GNOME |
 | Game while the overlay is up | Keeps running. It is never paused, so online games survive |
-| Discs | Not planned |
+| Real discs | Not planned |

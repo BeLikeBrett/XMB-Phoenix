@@ -76,6 +76,20 @@ void games_menu::show_running() {
     selected_submenu = 0;
 }
 
+void games_menu::insert_disc(std::string id) {
+    spdlog::info("Games: {}", id.empty() ? "disc removed" : "disc in: " + id);
+    config::CONFIG.disc = std::move(id);
+    config::CONFIG.save_config();
+    disc_since = std::chrono::steady_clock::now();
+    disc_changed = true;
+}
+
+bool games_menu::on_disc() const {
+    const auto* row = selected_submenu < entries.size()
+        ? dynamic_cast<const game_row*>(entries[selected_submenu].get()) : nullptr;
+    return row != nullptr && row->disc;
+}
+
 void games_menu::start_scan() {
     if(scanning.exchange(true)) {
         return;
@@ -120,6 +134,18 @@ void games_menu::tick() {
     std::erase_if(retired, [](const retired_rows& r) {
         return std::chrono::steady_clock::now() - r.since > std::chrono::seconds(1);
     });
+
+    if(std::exchange(disc_changed, false)) {
+        xmb->leave_submenus();
+        rebuild_entries();
+        const auto disc = std::ranges::find_if(entries, [](const auto& e) {
+            const auto* row = dynamic_cast<const game_row*>(e.get());
+            return row != nullptr && row->disc;
+        });
+        if(disc != entries.end()) {
+            selected_submenu = static_cast<unsigned int>(disc - entries.begin());
+        }
+    }
 
     /* Not out from under an open folder: what it shows would be gone. */
     rebuild_wanted = rebuild_wanted || running_changed;
@@ -298,28 +324,51 @@ std::shared_ptr<dreamrender::texture> games_menu::tile(const library::game& game
     return slot;
 }
 
-std::unique_ptr<menu_entry> games_menu::make_entry(const library::game& game) {
+namespace {
+
+/* `source_name` is a lowercase key ("steam"); this is the proper name. */
+std::string launcher_name(library::source src) {
+    std::string name(library::source_name(src));
+    if(!name.empty()) {
+        name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+    }
+    return name;
+}
+
+}
+
+std::unique_ptr<menu_entry> games_menu::make_entry(const library::game& game, bool disc) {
 
     auto entry = std::make_unique<game_row>(game.title, tile(game),
         app::ps3_game_icon_aspect,
         std::function<result()>{},
-        [this, game](action a) {
-            if(a == action::ok) {
+        [this, game, disc](action a) {
+            if(a != action::ok) {
+                return result::unsupported;
+            }
+            if(disc || !config::CONFIG.gameDiscs) {
                 return launch(game);
             }
-            return result::unsupported;
+            insert_disc(game.id);
+            return result::success | result::ok_sound;
         },
-        installed_when(game));
+        /* Worded like the firmware's own "PlayStation\u00ae2 Format Disc". */
+        disc ? std::format("{} Format Disc", launcher_name(game.src)) : installed_when(game));
     entry->id = game.id;
-    /* Capitalised for the plate: `source_name` is a lowercase key ("steam"),
-     * and the console's badge is a proper name. */
-    {
-        std::string badge(library::source_name(game.src));
-        if(!badge.empty()) {
-            badge[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(badge[0])));
+    if(disc) {
+        if(!disc_art) {
+            disc_art = std::make_shared<dreamrender::texture>(loader.getDevice(), loader.getAllocator());
+            loader.loadTexture(disc_art.get(), config::CONFIG.asset_directory / "icons/icon_game_disc.png", 0, true);
         }
-        entry->set_format_badge(std::move(badge));
+        entry->disc = true;
+        entry->disc_art = disc_art;
+        entry->disc_since = disc_since;
+        if(!game.hero.empty()) {
+            entry->set_backdrop(game.hero, game.hero_light);
+        }
+        return entry;
     }
+    entry->set_format_badge(launcher_name(game.src));
 
     /* The full-screen picture behind the shell while this title is selected,
      * the console's PIC1. A title with none lets the wave show through. */
@@ -466,7 +515,7 @@ void games_menu::rebuild_entries() {
     std::unique_ptr<menu_entry> kept;
     if(selected_submenu < entries.size()) {
         if(const auto* row = dynamic_cast<const game_row*>(entries[selected_submenu].get())) {
-            was = "game " + row->id;
+            was = (row->disc ? "disc " : "game ") + row->id;
         } else if(const auto* folder = dynamic_cast<const game_folder*>(entries[selected_submenu].get())) {
             was = "folder " + folder->key;
         }
@@ -496,7 +545,7 @@ void games_menu::rebuild_entries() {
             retired.push_back({std::chrono::steady_clock::now(), std::move(gone), {}});
             entries[i] = std::move(kept);
         }
-        if((row && was == "game " + row->id)
+        if((row && was == (row->disc ? "disc " : "game ") + row->id)
            || (folder && was == "folder " + static_cast<game_folder&>(*entries[i]).key)) {
             selected_submenu = static_cast<unsigned int>(i);
         }
@@ -531,6 +580,13 @@ void games_menu::fill_entries() {
      * so quitting it is always one press away. */
     if(auto status = session::current(); status.state != session::state::idle) {
         entries.push_back(make_quit_entry(status));
+    }
+
+    /* The disc comes next, above the list, as in the console's column. */
+    if(config::CONFIG.gameDiscs && !config::CONFIG.disc.empty()) {
+        if(const auto it = std::ranges::find(games, config::CONFIG.disc, &library::game::id); it != games.end()) {
+            entries.push_back(make_entry(*it, true));
+        }
     }
 
     /*
@@ -710,6 +766,18 @@ result games_menu::activate(action a) {
     }
     if(a != action::options) {
         return simple_menu::activate(a);
+    }
+    if(on_disc()) {
+        /* The firmware's words. */
+        xmb->emplace_overlay<app::choice_overlay>(std::vector<std::string>{"Remove Disc"_(), "Information"_()}, 0u,
+            [this](unsigned int pick) {
+                if(pick == 0) {
+                    insert_disc({});
+                } else {
+                    show_information();
+                }
+            });
+        return result::success;
     }
 
     /*

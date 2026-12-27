@@ -127,6 +127,9 @@ export namespace config
              * anything soft is soft in the file; sharpening here costs no
              * encode generation and can be retuned live. */
             float                   backgroundVideoSharpness = 0.0f;
+            /* Choosing a game puts its disc in, and the disc starts it. */
+            bool                    gameDiscs = true;
+            std::string             disc;       // the id of the game whose disc is in
             std::map<std::string, std::string> mediaSort;   // "photo" -> "newest"; see files_menu
             std::string             dateTimeFormat = constants::fallback_datetime_format;
             double                  dateTimeOffset = 0.0;

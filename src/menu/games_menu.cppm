@@ -18,11 +18,14 @@
 
 module;
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <filesystem>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -69,6 +72,36 @@ class game_row : public wide_action_menu_entry {
     public:
         using wide_action_menu_entry::wide_action_menu_entry;
         std::string id;
+
+        /*
+         * The disc in the drive. It turns for a moment while it is read, and only
+         * then has a name, a picture and a backdrop.
+         */
+        bool disc = false;
+        std::shared_ptr<dreamrender::texture> disc_art;
+        std::chrono::steady_clock::time_point disc_since{};
+        static constexpr float disc_reads_for = 1.6f;    // seconds; ours, a drive takes longer
+
+        [[nodiscard]] bool reading() const { return disc && get_disc_progress() < 1.0f; }
+        float get_disc_progress() const override {
+            return std::min(1.0f, std::chrono::duration<float>(
+                std::chrono::steady_clock::now() - disc_since).count()/disc_reads_for);
+        }
+        const dreamrender::texture* get_disc() const override {
+            return reading() && disc_art && disc_art->loaded ? disc_art.get() : nullptr;
+        }
+        std::string_view get_name() const override {
+            return reading() ? std::string_view{} : wide_action_menu_entry::get_name();
+        }
+        std::string_view get_description() const override {
+            return reading() ? std::string_view{} : wide_action_menu_entry::get_description();
+        }
+        std::string_view get_format_badge() const override {
+            return reading() ? std::string_view{} : wide_action_menu_entry::get_format_badge();
+        }
+        const std::filesystem::path& get_backdrop() const override {
+            return reading() ? menu_entry::get_backdrop() : wide_action_menu_entry::get_backdrop();
+        }
 };
 
 class game_folder : public simple_menu {
@@ -165,7 +198,14 @@ class games_menu : public simple_menu {
         [[nodiscard]] const library::game* selected_game() const;
         void sort_games();
         result launch(const library::game& game);
-        std::unique_ptr<menu_entry> make_entry(const library::game& game);
+        std::unique_ptr<menu_entry> make_entry(const library::game& game, bool disc = false);
+        /* Puts a game's disc in, or takes out the one that is. The column follows
+         * on the next tick, not under the row that asked. */
+        void insert_disc(std::string id);
+        [[nodiscard]] bool on_disc() const;
+        std::shared_ptr<dreamrender::texture> disc_art;
+        std::chrono::steady_clock::time_point disc_since{};
+        bool disc_changed = false;
         /* The tile a title's row draws, shared by every row that shows it: the
          * list is rebuilt whenever a game starts or stops, and loading sixty
          * pictures again each time left the column blank for a moment. */

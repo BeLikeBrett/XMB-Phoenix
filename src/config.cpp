@@ -393,6 +393,12 @@ void config::load_from_json() {
             if (shell.contains("background-video-sharpness")) {
                 setBackgroundVideoSharpness(shell["background-video-sharpness"].get<float>());
             }
+            if (shell.contains("game-discs")) {
+                gameDiscs = shell["game-discs"].get<bool>();
+            }
+            if (shell.contains("disc")) {
+                disc = shell["disc"].get<std::string>();
+            }
             if (shell.contains("media-sort") && shell["media-sort"].is_object()) {
                 mediaSort = shell["media-sort"].get<std::map<std::string, std::string>>();
             }
@@ -637,6 +643,8 @@ void config::save_to_json() {
         config["shell"]["background-image"] = backgroundImage.string();
         config["shell"]["background-video"] = backgroundVideo.string();
         config["shell"]["background-video-sharpness"] = backgroundVideoSharpness;
+        config["shell"]["game-discs"] = gameDiscs;
+        config["shell"]["disc"] = disc;
         config["shell"]["media-sort"] = mediaSort;
         config["shell"]["background-video-rect"] = {backgroundVideoRect.x, backgroundVideoRect.y,
                                                     backgroundVideoRect.z, backgroundVideoRect.w};

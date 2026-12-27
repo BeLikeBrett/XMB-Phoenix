@@ -35,6 +35,7 @@ def run(box, albums, *steps):
         info(i).write_text(json.dumps({"album": name}))
     conf = json.loads((ROOT / "docs/config.example.json").read_text())
     conf["friends"] = {"provider": "stub", "auto-signin": False, "socket": ""}
+    conf["shell"]["game-discs"] = False
     (home / "cfg/xmb-phoenix/config.json").write_text(json.dumps(conf))
     (home / "layout.json").write_text('{"columns":[{"id":"game","type":"games"}]}')
     # A Steam that does nothing: a stray press on a title must not start the real one.

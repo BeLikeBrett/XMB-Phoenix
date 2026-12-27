@@ -16,6 +16,7 @@ jobs=(                          # the longest first
     "settings python3 tests/settings-test.py $PHOENIX_BUILD_DIR"
     "osk-layout python3 tests/osk-layout-test.py"
     "album python3 tests/album-test.py"
+    "disc python3 tests/disc-test.py"
     "game-boot python3 tests/game-boot-test.py"
     "media-columns python3 tests/media-columns-test.py"
     "overlay python3 tests/overlay-test.py"

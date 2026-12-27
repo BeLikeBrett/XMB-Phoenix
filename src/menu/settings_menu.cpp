@@ -84,6 +84,7 @@ namespace menu {
             if(key == "background-music")        return config::CONFIG.backgroundMusic;
             if(key == "background-blur")         return config::CONFIG.backgroundBlur;
             if(key == "ingame-mode")             return config::CONFIG.ingameMode;
+            if(key == "game-discs")              return config::CONFIG.gameDiscs;
             if(key == "notify-friend-online")    return config::CONFIG.notifyFriendOnline;
             if(key == "notify-friend-offline")   return config::CONFIG.notifyFriendOffline;
             if(key == "notify-message")          return config::CONFIG.notifyMessage;
@@ -141,6 +142,9 @@ namespace menu {
             } else if(key == "ingame-mode") {
                 changed = (config::CONFIG.ingameMode != on);
                 config::CONFIG.setIngameMode(on);
+            } else if(key == "game-discs") {
+                changed = (config::CONFIG.gameDiscs != on);
+                config::CONFIG.gameDiscs = on;
             } else if(key == "notify-friend-online") {
                 changed = (config::CONFIG.notifyFriendOnline != on);
                 config::CONFIG.setNotifyFriendOnline(on);
@@ -558,6 +562,12 @@ namespace menu {
 
         entries.push_back(make_simple<simple_menu>("System Settings"_(),
             asset_dir/"icons/icon_settings_system.png", loader, std::move(system_rows)));
+
+        entries.push_back(make_simple<simple_menu>("Game Settings"_(), asset_dir/"icons/icon_settings_game.png", loader,
+            std::array{
+                entry_bool(loader, xmb, "Game Discs"_(), "Choosing a game puts its disc in. Start the game from the disc."_(), "game-discs"),
+            }
+        ));
 
         entries.push_back(make_simple<theme_settings_menu>("Theme Settings"_(), asset_dir/"icons/icon_settings_personalization.png", loader,
             std::array{
