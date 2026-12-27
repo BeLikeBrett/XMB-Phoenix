@@ -34,7 +34,7 @@ def run(tmp, name, layout, script, plain=False):
     config = {"friends": {"provider": "stub", "auto-signin": False, "socket": ""}, "render": {"background-blur": False}}
     config["shell"] = {"background-type": "classic"}
     if plain:
-        config["shell"] = {"background-type": "color", "background-color": "#202840"}
+        config["shell"] = {"background-type": "color", "theme-colour-mode": "custom", "theme-custom-color": "#202840"}
     (out/"cfg/xmb-phoenix/config.json").write_text(json.dumps(config))
     env = dict(os.environ, XDG_CONFIG_HOME=str(out/"cfg"), PHOENIX_LAYOUT=str(out/"layout.json"), PHOENIX_WAVE_TIME="8 15 12 60",
         PHOENIX_ASSET_DIR=str(BUILD/"share/xmb-phoenix"), PHOENIX_LOCALE_DIR=str(BUILD/"locales"),

@@ -19,18 +19,27 @@
 module;
 
 #include <algorithm>
+#include <array>
+#include <cerrno>
 #include <cctype>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <map>
 
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 module phoenix.app;
 
+import spdlog;
 import :programs;
 
 namespace programs {
@@ -68,8 +77,71 @@ std::string mime_type_for(const std::filesystem::path& path) {
     return it == mime_types.end() ? "application/octet-stream" : it->second;
 }
 
+bool before(const std::filesystem::path& a, const std::filesystem::path& b) {
+    const std::string x = a.filename().string(), y = b.filename().string();
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    std::size_t i = 0, j = 0;
+    while(i < x.size() && j < y.size()) {
+        if(digit(x[i]) && digit(y[j])) {
+            while(i < x.size() && x[i] == '0') { i++; }
+            while(j < y.size() && y[j] == '0') { j++; }
+            std::size_t n = 0, m = 0;
+            while(i + n < x.size() && digit(x[i + n])) { n++; }
+            while(j + m < y.size() && digit(y[j + m])) { m++; }
+            if(n != m) {
+                return n < m;       // the longer number is the larger one
+            }
+            if(const int c = x.compare(i, n, y, j, m); c != 0) {
+                return c < 0;
+            }
+            i += n;
+            j += m;
+            continue;
+        }
+        const int c = std::tolower(static_cast<unsigned char>(x[i])), d = std::tolower(static_cast<unsigned char>(y[j]));
+        if(c != d) {
+            return c < d;
+        }
+        i++;
+        j++;
+    }
+    return x.size() - i != y.size() - j ? x.size() - i < y.size() - j : x < y;
+}
+
+bool move_to_trash(const std::filesystem::path& path) {
+    std::string file = path.string(), command = "gio", verb = "trash", rest = "--";
+    std::array<char*, 5> argv{command.data(), verb.data(), rest.data(), file.data(), nullptr};
+    pid_t pid{};
+    int status = -1;
+    if(::posix_spawnp(&pid, "gio", nullptr, nullptr, argv.data(), environ) == 0) {
+        while(::waitpid(pid, &status, 0) == -1 && errno == EINTR) {}
+    }
+    if(status != 0) {
+        spdlog::error("Could not move {} to the trash", file);
+    }
+    note_change();
+    return status == 0;
+}
+
+namespace {
+std::vector<std::filesystem::path> shown;
+std::filesystem::path viewed;
+unsigned int changed = 0;
+}
+unsigned int changes() { return changed; }
+void note_change() { changed++; }
+void note_viewed(std::filesystem::path path) { viewed = std::move(path); }
+std::filesystem::path take_viewed() { return std::exchange(viewed, {}); }
+void set_shown(std::vector<std::filesystem::path> files) {
+    shown = std::move(files);
+}
+
 std::vector<std::filesystem::path> siblings_of(const std::filesystem::path& path, std::string_view mime_prefix) {
     std::vector<std::filesystem::path> found;
+    if(std::ranges::find(shown, path) != shown.end()) {
+        std::ranges::copy_if(shown, std::back_inserter(found), [&](const auto& p) { return mime_type_for(p).starts_with(mime_prefix); });
+        return found;
+    }
     std::error_code ec;
     for(std::filesystem::directory_iterator it{path.parent_path(), ec}, end; !ec && it != end; it.increment(ec)) {
         std::error_code entry_ec;
@@ -78,7 +150,7 @@ std::vector<std::filesystem::path> siblings_of(const std::filesystem::path& path
             found.push_back(p);
         }
     }
-    std::ranges::sort(found); // the order the column lists them in
+    std::ranges::sort(found, before);
     if(std::ranges::find(found, path) == found.end()) {
         found = {path};
     }

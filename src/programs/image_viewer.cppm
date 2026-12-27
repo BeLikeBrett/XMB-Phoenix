@@ -22,12 +22,10 @@ module;
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <ctime>
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -35,10 +33,7 @@ module;
 #include <utility>
 #include <vector>
 
-#include <spawn.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 export module phoenix.app:image_viewer;
 
@@ -52,6 +47,8 @@ import phoenix.utils;
 import :component;
 import :programs;
 import :message_overlay;
+import :control_panel;
+import :media_art;
 import phoenix.app;
 
 namespace programs {
@@ -65,9 +62,9 @@ using namespace mfk::i18n::literals;
  *
  * The panel's buttons, their order in three rows, their art, their names and the
  * controller button each one stands for are Sony's (`photoviewer_plugin.rco`,
- * docs/PHOTO-VIEWER.md). Left out are the ones with nothing behind them here:
- * Trimming, Add to Playlist and Print. Where the panel sits on the screen is
- * decided in the firmware's code, not in that file, so it is inferred.
+ * docs/MEDIA.md). Left out are the ones with nothing behind them here:
+ * Trimming, Add to Playlist and Print. The strip of small pictures on (down) and
+ * ✕ for a closer look are ours: the console has neither.
  */
 export class image_viewer : public component, public action_receiver, public event_receiver,
     public joystick_receiver, public mouse_receiver
@@ -76,38 +73,30 @@ export class image_viewer : public component, public action_receiver, public eve
         using texture_ptr = std::shared_ptr<dreamrender::texture>;
         static constexpr float quarter = 1.5707963f;
         static constexpr float largest = 8.0f;          // times the size it is shown at first
-        static constexpr float button_pitch = 76.0f/1080.0f;
-        static constexpr float button_size = 70.0f/1080.0f;
-        static constexpr std::array row_y{0.700f, 0.772f, 0.844f};
-        static constexpr float label_y = 0.905f;
+        static constexpr float closer = 2.5f;           // what ✕ goes to
+        static constexpr auto bar_linger = std::chrono::milliseconds(2500);
 
     public:
         image_viewer(std::filesystem::path path, dreamrender::resource_loader& loader)
-            : loader(&loader), files(siblings_of(path, "image/")) {
+            : loader(&loader), files(siblings_of(path, "image/")),
+              panel(loader, "photo", {"viewmode", "effect_change", "wpaper", "delete", "showinfo", "zoom_in", "zoom_out",
+                  "rotate_left", "rotate_right", "cursor_up", "cursor_down", "cursor_left", "cursor_right",
+                  "prev", "next", "play", "pause", "stop", "repeat", "slide_speed"},
+                  {"key_l1", "key_r1", "key_l2", "key_r2", "key_start", "key_select"}) {
             index = static_cast<std::size_t>(std::ranges::find(files, path) - files.begin());
             if(index >= files.size()) {
                 files = {path};
                 index = 0;
             }
             fetch(index);
-            for(const char* name : {"viewmode", "effect_change", "wpaper", "delete", "showinfo", "zoom_in", "zoom_out",
-                "rotate_left", "rotate_right", "cursor_up", "cursor_down", "cursor_left", "cursor_right",
-                "prev", "next", "play", "pause", "stop", "repeat", "slide_speed"})
-            {
-                auto& a = art[name];
-                for(auto [texture, kind] : {std::pair{&a.icon, ""}, std::pair{&a.focus, "_focus"}, std::pair{&a.shadow, "_shadow"}}) {
-                    *texture = load(config::CONFIG.asset_directory/"icons"/"photo"/(std::string{name} + kind + ".png"));
-                }
-            }
-            for(const char* name : {"l1", "r1", "l2", "r2", "start", "select"}) {
-                art[name].icon = load(config::CONFIG.asset_directory/"icons"/"photo"/("key_" + std::string{name} + ".png"));
-            }
         }
         ~image_viewer() override {
             if(loader) {
                 loader->getDevice().waitIdle();     // a frame in flight may still be drawing them
             }
         }
+        /* Opened as a slideshow. */
+        void start_playing() { show = files.size() > 1 ? slideshow::playing : slideshow::off; }
         image_viewer(const image_viewer&) = delete;
         image_viewer& operator=(const image_viewer&) = delete;
 
@@ -120,25 +109,41 @@ export class image_viewer : public component, public action_receiver, public eve
             if(files.empty()) {
                 return result::close;
             }
-            if(const auto next = near.find(index); (!current.texture || current.file != files[index])
-                && next != near.end() && next->second->loaded)
-            {
+            look_after_small(now);
+            const auto next = near.find(index);
+            const bool whole = next != near.end() && next->second->loaded;
+            if(current.texture && current.file == files[index]) {
+                if(current.rough && whole) {
+                    // Sharp in the place of the small one, without a second fade
+                    retired.emplace_back(std::move(current.texture), now);
+                    current.texture = next->second;
+                    current.rough = false;
+                }
+            } else if(const auto quick = whole ? next->second : small_of(index); quick) {
                 previous = std::move(current);
                 previous_drawn = previous.texture != nullptr;
                 current = {};
-                current.texture = next->second;
+                current.texture = quick;
+                current.rough = !whole;
                 current.file = files[index];
                 current.since = now;
+                note_viewed(files[index]);
                 facts = dreamrender::read_photo_facts(files[index]);
-                // The neighbours, so that turning the page waits for nothing.
-                if(index + 1 < files.size()) { fetch(index + 1); }
-                if(index > 0) { fetch(index - 1); }
-                std::erase_if(near, [&](auto& n) {
-                    const bool far = n.first + 1 < index || n.first > index + 1;
-                    if(far) { retired.emplace_back(std::move(n.second), now); }
-                    return far;
-                });
             }
+            // The neighbours, so that turning the page waits for nothing; but not
+            // every picture on the way while somebody runs through them.
+            if(now - stepped > std::chrono::milliseconds(140)) {
+                fetch(index);
+                if(current.texture && !current.rough && current.file == files[index]) {
+                    if(index + 1 < files.size()) { fetch(index + 1); }
+                    if(index > 0) { fetch(index - 1); }
+                }
+            }
+            std::erase_if(near, [&](auto& n) {
+                const bool far = n.first + 1 < index || n.first > index + 1;
+                if(far) { retired.emplace_back(std::move(n.second), now); }
+                return far;
+            });
             if(!current.texture) {
                 return result::success;
             }
@@ -166,7 +171,10 @@ export class image_viewer : public component, public action_receiver, public eve
             current.goal = glm::clamp(current.goal, -reach, reach);
             chase(current.offset.x, current.goal.x, 0.05f);
             chase(current.offset.y, current.goal.y, 0.05f);
-            chase(panel_shown, panel ? 1.0f : 0.0f, 0.05f);
+            panel.tick(dt);
+            strip.at = index;
+            strip.tick(dt);
+            chase(bar, bar_wanted(now) ? 1.0f : 0.0f, 0.06f);
 
             if(show == slideshow::playing && current.file == files[index]
                 && now - current.since > std::chrono::milliseconds(std::array{3000, 6000, 12000}[speed]))
@@ -196,20 +204,30 @@ export class image_viewer : public component, public action_receiver, public eve
             }
             draw(renderer, current, p);
 
-            if(information) {
+            if(display == showing::details) {
                 render_information(renderer);
             }
-            render_note(renderer);
-            if(panel_shown > 0.004f) {
-                render_panel(renderer);
+            if(bar > 0.004f) {
+                render_bar(renderer);
+            }
+            panel.render_note(renderer);
+            strip.render(renderer, files.size(), [this](std::size_t i) { return picture_strip::cell{small_of(i).get()}; },
+                name_of(current.file), place_text());
+            if(panel.shown() > 0.004f) {
+                panel.render(renderer, buttons());
             }
             // The shell takes the hint away by itself after a moment.
-            if(!panel && panel_shown < 0.1f && show == slideshow::off) {
-                const std::string panel_hint = "Control Panel"_(), back_hint = "Back"_();
-                render_controller_buttons(xmb, renderer, std::array{
-                    std::pair{action::options, std::string_view{panel_hint}},
-                    std::pair{action::cancel, std::string_view{back_hint}},
-                });
+            if(!panel.open && panel.shown() < 0.1f && show == slideshow::off) {
+                const std::string browse = "Browse"_(), look = closer_now() ? "Whole Picture"_() : "Look Closer"_(),
+                    more = "Control Panel"_(), leave = "Back"_(), pick = "Select"_();
+                if(strip.open) {
+                    render_controller_buttons(xmb, renderer, std::array{
+                        std::pair{action::ok, std::string_view{pick}}, std::pair{action::cancel, std::string_view{leave}}});
+                } else {
+                    render_controller_buttons(xmb, renderer, std::array{
+                        std::pair{action::ok, std::string_view{look}}, std::pair{action::down, std::string_view{browse}},
+                        std::pair{action::options, std::string_view{more}}, std::pair{action::cancel, std::string_view{leave}}});
+                }
             }
         }
 
@@ -219,45 +237,72 @@ export class image_viewer : public component, public action_receiver, public eve
             }
             switch(action) {
                 case action::cancel:
-                    if(panel) {
-                        panel = false;
+                    if(panel.open || strip.open) {
+                        panel.open = strip.open = false;
                         return result::success;
                     }
                     if(show != slideshow::off) {
                         stop();
                         return result::success;
                     }
+                    if(closer_now()) {
+                        whole();
+                        return result::success;
+                    }
                     return result::close;
                 case action::options:
-                    panel = !panel;
-                    if(panel) {
+                    panel.open = !panel.open;
+                    strip.open = false;
+                    if(panel.open) {
                         choose_page();
                     }
                     return result::success | result::ok_sound;
-                case action::page_left: return step(-1);
-                case action::page_right: return step(1);
+                case action::page_left: return step(strip.open ? -10 : -1);
+                case action::page_right: return step(strip.open ? 10 : 1);
                 case action::l2: return turn(-1);
                 case action::r2: return turn(1);
-                case action::select_button:
-                    information = !information;
+                case action::select_button:     // as on the console: bar, details, nothing
+                    display = display == showing::nothing ? showing::bar : display == showing::bar ? showing::details : showing::nothing;
                     return result::success;
                 case action::start_button:
                     return play();
                 case action::extra:
-                    current.zoom_goal = 1.0f;
-                    current.goal = {0.0f, 0.0f};
+                    whole();
                     return result::success;
                 default: break;
             }
-            if(panel) {
-                return on_panel_action(action);
+            if(panel.open) {
+                return panel.on_action(action, buttons());
+            }
+            if(show != slideshow::off && action == action::ok) {
+                return play();
+            }
+            if(strip.open && (action == action::ok || action == action::up)) {
+                strip.open = false;
+                return result::success | result::ok_sound;
+            }
+            /* Closer than the whole picture, the four directions look around in it. */
+            if(closer_now() && !strip.open) {
+                switch(action) {
+                    case action::ok: whole(); return result::success;
+                    case action::left: return scroll(1.0f, 0.0f);
+                    case action::right: return scroll(-1.0f, 0.0f);
+                    case action::up: return scroll(0.0f, 1.0f);
+                    case action::down: return scroll(0.0f, -1.0f);
+                    default: return result::unsupported;
+                }
             }
             switch(action) {
-                case action::ok: return show == slideshow::off ? result::unsupported : play();
+                case action::ok: zoom_by(closer); return result::success;
                 case action::left: return step(-1);
                 case action::right: return step(1);
-                case action::up: zoom_by(1.25f); return result::success;
-                case action::down: zoom_by(1.0f/1.25f); return result::success;
+                case action::up: stepped = clock::now(); return result::success;    // the bar once more
+                case action::down:
+                    if(files.size() < 2 || show != slideshow::off) {
+                        return result::unsupported | result::error_rumble;
+                    }
+                    strip.open = true;
+                    return result::success | result::ok_sound;
                 default: return result::unsupported;
             }
         }
@@ -290,6 +335,7 @@ export class image_viewer : public component, public action_receiver, public eve
     private:
         struct picture {
             texture_ptr texture;
+            bool rough = false;                 // the small one, until the whole one is there
             std::filesystem::path file;
             clock::time_point since;
             int turns = 0;                      // quarters, clockwise
@@ -297,14 +343,8 @@ export class image_viewer : public component, public action_receiver, public eve
             float zoom = 1.0f, zoom_goal = 1.0f;
             glm::vec2 offset{0.0f}, goal{0.0f}; // of its middle from the screen's, in screen heights
         };
-        struct button_art { texture_ptr icon, focus, shadow; };
-        struct button {
-            const char* art;
-            std::string label;
-            std::function<result()> run;
-            bool enabled = true;
-            const char* key = nullptr;          // the controller button that does the same
-        };
+        using button = control_panel::button;
+        enum class showing { nothing, bar, details };       // what SELECT goes through
         enum class slideshow { off, playing, paused };
 
         texture_ptr load(const std::filesystem::path& path) {
@@ -316,6 +356,45 @@ export class image_viewer : public component, public action_receiver, public eve
             if(i < files.size() && !near.contains(i)) {
                 near[i] = load(files[i]);
             }
+        }
+
+        /* The small ones of the strip, which also stand in for a whole one that is
+         * still being read. */
+        struct small_picture { std::shared_ptr<media_art::item> wanted; texture_ptr texture; };
+        void look_after_small(clock::time_point now) {
+            const std::size_t reach = strip.open ? picture_strip::reach + 6 : 3;
+            for(std::size_t away = reach + 1; away-- > 0;) {        // the nearest is asked for last, and made first
+                for(const std::size_t i : {index - away, index + away}) {
+                    if(i >= files.size()) {
+                        continue;       // below 0 it wraps to far above
+                    }
+                    auto& s = small[i];
+                    if(!s.wanted) {
+                        s.wanted = media_art::request(files[i], media_art::kind::photo, false);
+                    } else if(!s.texture && s.wanted->done && !s.wanted->picture.empty()) {
+                        s.texture = load(s.wanted->picture);
+                    }
+                }
+            }
+            std::erase_if(small, [&](auto& s) {
+                const bool far = s.first + reach + 8 < index || s.first > index + reach + 8;
+                if(far && s.second.texture) { retired.emplace_back(std::move(s.second.texture), now); }
+                return far;
+            });
+        }
+        texture_ptr small_of(std::size_t i) const {
+            const auto it = small.find(i);
+            return it != small.end() && it->second.texture && it->second.texture->loaded ? it->second.texture : nullptr;
+        }
+
+        [[nodiscard]] bool closer_now() const { return current.zoom_goal > 1.001f; }
+        void whole() {
+            current.zoom_goal = 1.0f;
+            current.goal = {0.0f, 0.0f};
+        }
+        [[nodiscard]] bool bar_wanted(clock::time_point now) const {
+            return !strip.open && !panel.open && display != showing::details
+                && (display == showing::bar || (show == slideshow::off && now - stepped < bar_linger));
         }
 
         /* How far in the picture on screen is, 0 to 1. */
@@ -354,12 +433,21 @@ export class image_viewer : public component, public action_receiver, public eve
             current.goal *= current.zoom_goal/before;       // about the middle of the screen
         }
         result step(int by) {
-            if(by < 0 ? index == 0 : index + 1 >= files.size()) {
-                note({}, "There is no image available."_());
+            const auto last = static_cast<std::ptrdiff_t>(files.size()) - 1, from = static_cast<std::ptrdiff_t>(index);
+            const auto to = std::clamp<std::ptrdiff_t>(from + by, 0, last);
+            const auto now = clock::now();
+            if(to == from) {
+                panel.note({}, "There is no image available."_());
                 return result::unsupported | result::error_rumble;
             }
-            index += static_cast<std::size_t>(by);
-            fetch(index);
+            /* One press shows the next picture at once. Held, the pictures run by
+             * small, and the one it stops at is read whole. */
+            const bool running = now - stepped < std::chrono::milliseconds(140);
+            index = static_cast<std::size_t>(to);
+            stepped = now;
+            if(!running) {
+                fetch(index);
+            }
             return result::success;
         }
         result turn(int by) {
@@ -373,7 +461,7 @@ export class image_viewer : public component, public action_receiver, public eve
 
         result play() {
             if(files.size() < 2) {
-                note({}, "The slideshow cannot be started."_());
+                panel.note({}, "The slideshow cannot be started."_());
                 return result::unsupported | result::error_rumble;
             }
             show = show == slideshow::playing ? slideshow::paused : slideshow::playing;
@@ -381,22 +469,22 @@ export class image_viewer : public component, public action_receiver, public eve
             if(show == slideshow::playing) {
                 current.zoom_goal = 1.0f;
             }
-            note(show == slideshow::playing ? "play" : "pause", show == slideshow::playing ? "Play"_() : "Pause"_());
-            if(panel) {
+            panel.note(show == slideshow::playing ? "play" : "pause", show == slideshow::playing ? "Play"_() : "Pause"_());
+            if(panel.open) {
                 choose_page();
             }
             return result::success;
         }
         void stop() {
             show = slideshow::off;
-            note("stop", "Stop"_());
-            if(panel) {
+            panel.note("stop", "Stop"_());
+            if(panel.open) {
                 choose_page();
             }
         }
 
         void set_wallpaper() {
-            panel = false;
+            panel.open = false;
             shell_ref->emplace_overlay<message_overlay>("Set as Wallpaper"_(),
                 "Do you want to overwrite the wallpaper?\nIf you do, the current wallpaper will be replaced."_(),
                 std::vector<std::string>{"Yes"_(), "No"_()},
@@ -408,13 +496,13 @@ export class image_viewer : public component, public action_receiver, public eve
                     config::CONFIG.setBackgroundType(config::config::background_type::image);
                     config::CONFIG.save_config();
                     if(!alive.expired()) {
-                        note("wpaper", "Set as Wallpaper"_());
+                        panel.note("wpaper", "Set as Wallpaper"_());
                     }
                 });
         }
         /* To the desktop's trash, from where it can be brought back. */
         void ask_delete() {
-            panel = false;
+            panel.open = false;
             shell_ref->emplace_overlay<message_overlay>("Delete"_(),
                 "The image will be moved to the trash.\nAre you sure you want to continue?"_(),
                 std::vector<std::string>{"Yes"_(), "No"_()},
@@ -422,17 +510,8 @@ export class image_viewer : public component, public action_receiver, public eve
                     if(choice != 0 || alive.expired()) {
                         return;
                     }
-                    std::string path = files[index].string();
-                    std::string command = "gio", verb = "trash", rest = "--";
-                    std::array<char*, 5> argv{command.data(), verb.data(), rest.data(), path.data(), nullptr};
-                    pid_t pid{};
-                    int status = -1;
-                    if(::posix_spawnp(&pid, "gio", nullptr, nullptr, argv.data(), environ) == 0) {
-                        while(::waitpid(pid, &status, 0) == -1 && errno == EINTR) {}
-                    }
-                    if(status != 0) {
-                        spdlog::error("Could not move {} to the trash", path);
-                        note("delete", "An error occurred during the delete operation."_());
+                    if(!move_to_trash(files[index])) {
+                        panel.note("delete", "An error occurred during the delete operation."_());
                         return;
                     }
                     files.erase(files.begin() + static_cast<std::ptrdiff_t>(index));
@@ -441,11 +520,15 @@ export class image_viewer : public component, public action_receiver, public eve
                         retired.emplace_back(std::move(n.second), clock::now());
                     }
                     near.clear();
+                    for(auto& s : small) {
+                        if(s.second.texture) { retired.emplace_back(std::move(s.second.texture), clock::now()); }
+                    }
+                    small.clear();
                     if(!files.empty()) {
                         index = std::min(index, files.size() - 1);
                         fetch(index);
                     }
-                    note("delete", "Delete completed."_());
+                    panel.note("delete", "Delete completed."_());
                 }, true, [] {}, 1);   // starts on No
         }
 
@@ -455,27 +538,27 @@ export class image_viewer : public component, public action_receiver, public eve
             if(sliding != on_slideshow_page || !chosen_once) {
                 on_slideshow_page = sliding;
                 chosen_once = true;
-                at = sliding ? std::pair<std::size_t, std::size_t>{1, 2} : std::pair<std::size_t, std::size_t>{2, 2};
+                panel.at = sliding ? std::pair<std::size_t, std::size_t>{1, 2} : std::pair<std::size_t, std::size_t>{2, 2};
             }
         }
-        std::vector<std::vector<button>> buttons() {
+        control_panel::rows buttons() {
             const auto done = [](auto&& what) { return [what] { what(); return result::success | result::ok_sound; }; };
             const bool first = index == 0, last = index + 1 >= files.size();
-            const button before{"prev", "Previous"_(), [this] { return step(-1); }, !first, "l1"};
-            const button after{"next", "Next"_(), [this] { return step(1); }, !last, "r1"};
+            const button before{"prev", "Previous"_(), [this] { return step(-1); }, !first, "key_l1"};
+            const button after{"next", "Next"_(), [this] { return step(1); }, !last, "key_r1"};
             if(on_slideshow_page) {
                 return {
                     {{"slide_speed", std::string{"Slideshow Speed"_()}, done([this] {
                         speed = (speed + 1)%3;
-                        note("slide_speed", std::array{"Fast"_(), "Normal"_(), "Slow"_()}[speed]);
+                        panel.note("slide_speed", std::array{"Fast"_(), "Normal"_(), "Slow"_()}[speed]);
                     })}},
                     {before, after,
-                        {"play", "Play"_(), [this] { return play(); }, show != slideshow::playing, "start"},
-                        {"pause", "Pause"_(), [this] { return play(); }, show == slideshow::playing, "start"},
+                        {"play", "Play"_(), [this] { return play(); }, show != slideshow::playing, "key_start"},
+                        {"pause", "Pause"_(), [this] { return play(); }, show == slideshow::playing, "key_start"},
                         {"stop", "Stop"_(), done([this] { stop(); }), show != slideshow::off}},
                     {{"repeat", "Repeat"_(), done([this] {
                         repeat = !repeat;
-                        note("repeat", std::string{"Repeat"_()} + ": " + std::string{repeat ? "On"_() : "Off"_()});
+                        panel.note("repeat", std::string{"Repeat"_()} + ": " + std::string{repeat ? "On"_() : "Off"_()});
                     })}},
                 };
             }
@@ -484,124 +567,41 @@ export class image_viewer : public component, public action_receiver, public eve
             return {
                 {{"viewmode", "Display Mode"_(), done([this] {
                     fill = !fill;
-                    note("viewmode", fill ? "Zoom"_() : "Normal"_());
+                    panel.note("viewmode", fill ? "Zoom"_() : "Normal"_());
                  })},
                  {"effect_change", "Change Effect"_(), done([this] {
                     fade = !fade;
-                    note("effect_change", fade ? "Fade"_() : "Normal"_());
+                    panel.note("effect_change", fade ? "Fade"_() : "Normal"_());
                  })},
                  {"wpaper", "Set as Wallpaper"_(), done([this] { set_wallpaper(); })},
                  {"delete", "Delete"_(), done([this] { ask_delete(); })},
-                 {"showinfo", "Display"_(), done([this] { information = !information; }), true, "select"}},
+                 {"showinfo", "Display"_(), done([this] { display = display == showing::details ? showing::nothing : showing::details; }), true, "key_select"}},
                 {{"zoom_in", "Zoom In"_(), [this] { zoom_by(1.25f); return result::success; }, current.zoom_goal < largest},
                  {"zoom_out", "Zoom Out"_(), [this] { zoom_by(0.8f); return result::success; }, current.zoom_goal > 1.0f},
-                 {"rotate_left", "Rotate Left"_(), [this] { return turn(-1); }, true, "l2"},
-                 {"rotate_right", "Rotate Right"_(), [this] { return turn(1); }, true, "r2"},
+                 {"rotate_left", "Rotate Left"_(), [this] { return turn(-1); }, true, "key_l2"},
+                 {"rotate_right", "Rotate Right"_(), [this] { return turn(1); }, true, "key_r2"},
                  {"cursor_up", "Up"_(), [this] { return scroll(0.0f, 1.0f); }, larger},
                  {"cursor_down", "Down"_(), [this] { return scroll(0.0f, -1.0f); }, larger},
                  {"cursor_left", "Left"_(), [this] { return scroll(1.0f, 0.0f); }, larger},
                  {"cursor_right", "Right"_(), [this] { return scroll(-1.0f, 0.0f); }, larger}},
-                {before, after, {"play", "Slideshow"_(), [this] { return play(); }, files.size() > 1, "start"}},
+                {before, after, {"play", "Slideshow"_(), [this] { return play(); }, files.size() > 1, "key_start"}},
             };
         }
-        static float column(std::size_t i, std::size_t count) {
-            return static_cast<float>(i) - 0.5f*static_cast<float>(count - 1);
-        }
-        result on_panel_action(action a) {
-            const auto rows = buttons();
-            at.first = std::min(at.first, rows.size() - 1);
-            at.second = std::min(at.second, rows[at.first].size() - 1);
-            if(a == action::ok) {
-                const auto& b = rows[at.first][at.second];
-                return b.enabled ? b.run() : result::unsupported | result::error_rumble;
-            }
-            if(a == action::left || a == action::right) {
-                const std::size_t count = rows[at.first].size();
-                if(a == action::left ? at.second == 0 : at.second + 1 >= count) {
-                    return result::unsupported;
-                }
-                at.second += a == action::left ? static_cast<std::size_t>(-1) : 1;
-                return result::success;
-            }
-            if(a == action::up || a == action::down) {
-                if(a == action::up ? at.first == 0 : at.first + 1 >= rows.size()) {
-                    return result::unsupported;
-                }
-                // To whichever button is nearest straight above or below.
-                const float x = column(at.second, rows[at.first].size());
-                at.first += a == action::up ? static_cast<std::size_t>(-1) : 1;
-                const auto& row = rows[at.first];
-                at.second = 0;
-                for(std::size_t i = 1; i < row.size(); i++) {
-                    if(std::abs(column(i, row.size()) - x) < std::abs(column(at.second, row.size()) - x) - 0.01f) {
-                        at.second = i;
-                    }
-                }
-                return result::success;
-            }
-            return result::unsupported;
-        }
-
-        void draw_art(dreamrender::gui_renderer& renderer, const texture_ptr& t, float cx, float cy, float alpha, float scale = 1.0f) {
-            if(t && t->loaded) {
-                const float h = scale*static_cast<float>(t->height)/1080.0f, w = scale*static_cast<float>(t->width)/1080.0f;
-                renderer.draw_image(*t, cx - w*0.5f/aspect, cy - h*0.5f, w, h, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
-            }
-        }
-        void render_panel(dreamrender::gui_renderer& renderer) {
-            const auto rows = buttons();
-            const float k = panel_shown;
-            for(std::size_t r = 0; r < rows.size(); r++) {
-                for(std::size_t i = 0; i < rows[r].size(); i++) {
-                    const auto& b = rows[r][i];
-                    const float x = 0.5f + column(i, rows[r].size())*button_pitch/aspect, y = row_y[r];
-                    const bool here = r == at.first && i == at.second;
-                    const auto& a = art[b.art];
-                    const float strength = k*(b.enabled ? 1.0f : 0.35f);
-                    draw_art(renderer, a.shadow, x + 2.0f/1080.0f/aspect, y + 2.0f/1080.0f, strength);
-                    draw_art(renderer, a.icon, x, y, strength*(here ? 1.0f : 0.8f));
-                    if(here) {
-                        draw_art(renderer, a.focus, x, y, strength);
-                    }
-                }
-            }
-            const auto& chosen = rows[std::min(at.first, rows.size() - 1)];
-            const auto& b = chosen[std::min(at.second, chosen.size() - 1)];
-            constexpr float scale = 0.0444f;
-            const float w = renderer.measure_text(b.label, scale).x;
-            const texture_ptr key = b.key ? art[b.key].icon : nullptr;
-            const float key_w = key && key->loaded ? (static_cast<float>(key->width) + 10.0f)/1080.0f/aspect : 0.0f;
-            const float x = 0.5f - 0.5f*(w + key_w);
-            draw_text_shadow(renderer, b.label, x, label_y, scale, k);
-            renderer.draw_text(b.label, x, label_y, scale, glm::vec4(1.0f, 1.0f, 1.0f, k));
-            if(key_w > 0.0f) {
-                draw_art(renderer, key, x + w + key_w*0.5f + 5.0f/1080.0f/aspect, label_y + 0.5f*cap_height*scale*0.5f + 0.006f, 0.8f*k);
-            }
-        }
-
-        /* A word on what just changed: Sony's little icon plate with its text beside it. */
-        void note(std::string_view icon, std::string text) {
-            note_icon = icon;
-            note_text = std::move(text);
-            noted = clock::now();
-        }
-        void render_note(dreamrender::gui_renderer& renderer) {
-            const float t = std::chrono::duration<float>(clock::now() - noted).count();
-            const float k = std::clamp((2.2f - t)/0.3f, 0.0f, 1.0f);
-            if(note_text.empty() || k <= 0.0f) {
-                return;
-            }
-            constexpr float side = 58.0f/1080.0f, y = 0.075f, scale = 0.040f;
-            const glm::vec4 plate(0.0f, 0.0f, 0.0f, 0.65f*k);
-            float x = 0.05f;
-            if(!note_icon.empty()) {
-                renderer.draw_rect({x, y}, {side/aspect, side}, plate);
-                draw_art(renderer, art[note_icon].icon, x + side*0.5f/aspect, y + side*0.5f, k, 0.72f);
-                x += (side + 6.0f/1080.0f)/aspect;
-            }
-            const float pad = 18.0f/1080.0f/aspect;
-            renderer.draw_rect({x, y}, {renderer.measure_text(note_text, scale).x + 2.0f*pad, side}, plate);
-            renderer.draw_text(note_text, x + pad, y + side*0.5f - 0.5f*cap_height*scale*0.72f, scale, glm::vec4(1.0f, 1.0f, 1.0f, k));
+        static std::string name_of(const std::filesystem::path& file) { return file.stem().string(); }
+        [[nodiscard]] std::string place_text() const { return std::to_string(index + 1) + " / " + std::to_string(files.size()); }
+        /* The console's information bar: name, which of how many, and when. */
+        void render_bar(dreamrender::gui_renderer& renderer) {
+            constexpr float height = 0.062f, scale = 0.038f, y = 0.075f - 0.0165f;
+            renderer.draw_rect({0.0f, y}, {1.0f, height}, glm::vec4(0.0f, 0.0f, 0.0f, 0.55f*bar));
+            const glm::vec4 light(1.0f, 1.0f, 1.0f, bar), soft(1.0f, 1.0f, 1.0f, 0.75f*bar);
+            const float ty = y + 0.014f;
+            const std::string when = facts.taken.empty() ? file_date(current.file) : exif_date(facts.taken);
+            const float when_x = 0.95f - renderer.measure_text(when, scale).x;
+            const std::string place = place_text();
+            const float place_x = when_x - 0.03f - renderer.measure_text(place, scale).x;
+            renderer.draw_text(control_panel::shortened(renderer, name_of(current.file), scale, place_x - 0.08f), 0.05f, ty, scale, light);
+            renderer.draw_text(place, place_x, ty, scale, soft);
+            renderer.draw_text(when, when_x, ty, scale, soft);
         }
         void render_information(dreamrender::gui_renderer& renderer) {
             std::vector<std::pair<std::string, std::string>> lines;
@@ -661,23 +661,23 @@ export class image_viewer : public component, public action_receiver, public eve
         picture current, previous;
         bool previous_drawn = false;
         dreamrender::photo_facts facts;
-        clock::time_point ticked = clock::now(), noted{};
+        clock::time_point ticked = clock::now(), stepped = ticked;
         float aspect = 16.0f/9.0f;
         glm::vec2 left{0.0f}, right{0.0f};
 
         bool fill = false;                              // Display Mode: Zoom covers the screen
         float filled = 0.0f;
         bool fade = true;
-        bool information = false;
+        showing display = showing::nothing;
+        float bar = 0.0f;
         bool repeat = false;
         std::size_t speed = 1;
         slideshow show = slideshow::off;
 
-        std::map<std::string, button_art, std::less<>> art;
-        bool panel = false, on_slideshow_page = false, chosen_once = false;
-        float panel_shown = 0.0f;
-        std::pair<std::size_t, std::size_t> at{2, 2};   // row and place in it
-        std::string note_icon, note_text;
+        std::map<std::size_t, small_picture> small;     // by place in `files`, like `near`
+        control_panel panel;
+        picture_strip strip;
+        bool on_slideshow_page = false, chosen_once = false;
         std::shared_ptr<bool> exists = std::make_shared<bool>(true);
 };
 

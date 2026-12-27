@@ -27,13 +27,17 @@ module;
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <chrono>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <atomic>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 export module phoenix.app:files_menu;
@@ -44,6 +48,8 @@ import phoenix.config;
 import phoenix.utils;
 import :menu_base;
 import :menu_utils;
+import :media_art;
+import :programs;
 
 namespace app {
     class shell;
@@ -78,10 +84,14 @@ class files_menu : public simple_menu {
             if(selected_submenu < extra_data_entries.size()) {
                 old_selected_item = extra_data_entries[selected_submenu].path;
             }
-            entries.clear();
-            extra_data_entries.clear();
+            drop_entries();
             forget_scan();
         }
+        void tick() override;
+        /* A folder's face and what is in it, once they are known. */
+        const dreamrender::texture& get_icon() const override { return face.shown(icon); }
+        dreamrender::texture& get_icon() { return icon; }
+        std::string_view get_description() const override { return face.note(description); }
 
         unsigned int get_submenus_count() const override;
         menu_entry& get_submenu(unsigned int index) const override;
@@ -89,32 +99,23 @@ class files_menu : public simple_menu {
 
         void get_button_actions(std::vector<std::pair<action, std::string>>& v) override;
 
-        static constexpr auto filter_all = [](const file_info&) { return true; };
-        static constexpr auto filter_visible = [](const file_info& info) {
-            return !info.is_hidden;
-        };
+        /* Folders come first in all of them, by name. */
+        enum class order { name, newest, oldest, largest };
+        static constexpr std::array orders{"name", "newest", "oldest", "largest"};     // as config.json has them
 
-        static constexpr auto sort_by_name = [](const file_info& a, const file_info& b) {
-            return a.display_name.compare(b.display_name) < 0;
-        };
-        static constexpr auto sort_by_size = [](const file_info& a, const file_info& b) {
-            return a.size < b.size;
-        };
-        static constexpr auto sort_by_type = [](const file_info& a, const file_info& b) {
-            return a.content_type.compare(b.content_type) < 0;
-        };
+        /* A row's own picture, made and loaded only while the row is near the cursor:
+         * a folder of three thousand photos is three gigabytes of them. */
+        struct art {
+            std::shared_ptr<media_art::item> wanted;
+            std::shared_ptr<dreamrender::texture> texture;
+            std::shared_ptr<dreamrender::texture> motif;    // the console's, until then
 
-        using filter_entry_type = std::pair<std::string_view, std::add_pointer_t<bool(const file_info&)>>;
-        static constexpr std::array filters{
-            filter_entry_type{"Normal", filter_visible},
-            filter_entry_type{"All files", filter_all},
-        };
-
-        using sort_entry_type = std::pair<std::string_view, std::add_pointer_t<bool(const file_info& a, const file_info& b)>>;
-        static constexpr std::array sorts{
-            sort_entry_type{"Name", sort_by_name},
-            sort_entry_type{"Size", sort_by_size},
-            sort_entry_type{"Type", sort_by_type},
+            [[nodiscard]] const dreamrender::texture& shown(const dreamrender::texture& otherwise) const {
+                return texture && texture->loaded ? *texture : motif ? *motif : otherwise;
+            }
+            [[nodiscard]] std::string_view note(std::string_view otherwise) const {
+                return wanted && wanted->done && !wanted->note.empty() ? std::string_view{wanted->note} : otherwise;
+            }
         };
     private:
         void start_scan_async();
@@ -125,10 +126,15 @@ class files_menu : public simple_menu {
         void reload();
         void resort();
         void rebuild_entries_from_cache();
-        void show_sort_filter_options();
+        void show_sort_options();
+        void show_information(const file_info& info, const std::filesystem::path& file_path);
+        void ask_delete(const std::filesystem::path& file_path);
+        result start_slideshow(const file_info& info);
+        void drop_entries();
+        art& art_of(std::size_t row);
+        void look_after(std::size_t row);
         result activate_file(const file_info& info, action action);
         result open_file(const file_info& info);
-        void show_file_information(const file_info& info, const std::filesystem::path& file_path);
 
         app::shell* xmb;
         std::filesystem::path path;
@@ -141,14 +147,20 @@ class files_menu : public simple_menu {
         };
         std::vector<extra_data> extra_data_entries;
 
-        std::function<bool(const file_info&)> filter = filter_visible;
-        std::function<bool(const file_info& a, const file_info& b)> sort = sort_by_name;
+        [[nodiscard]] std::string column_name() const;
+        [[nodiscard]] order sorted_by() const;
+        bool show_hidden = false;
 
-        int selected_filter = 0;
-        int selected_sort = 0;
-        bool sort_descending = false;
+        art face;
+        /* Pictures no row uses any more, until no frame can be drawing them. */
+        std::vector<std::pair<std::chrono::steady_clock::time_point, std::shared_ptr<void>>> retired;
+        std::shared_ptr<std::map<std::string, std::shared_ptr<dreamrender::texture>>> motifs
+            = std::make_shared<std::map<std::string, std::shared_ptr<dreamrender::texture>>>();
+        std::shared_ptr<dreamrender::texture> motif(const std::filesystem::path& icon);
 
         std::filesystem::path old_selected_item;
+        unsigned int old_row = 0;
+        unsigned int seen_changes = programs::changes();
         // This is extremely hacky, but it works for now.
         std::shared_ptr<bool> exists_flag = std::make_shared<bool>(true);
 

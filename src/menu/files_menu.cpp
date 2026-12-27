@@ -24,14 +24,20 @@ module;
 #include <cctype>
 #include <ctime>
 #include <filesystem>
+#include <format>
 #include <functional>
+#include <future>
 #include <iomanip>
+#include <iterator>
+#include <memory>
 #include <thread>
 #include <mutex>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -46,6 +52,9 @@ import :menu_utils;
 import :message_overlay;
 import :choice_overlay;
 import :programs;
+import :image_viewer;
+import :list_page;
+import :media_art;
 
 import phoenix.config;
 import phoenix.utils;
@@ -58,9 +67,6 @@ namespace menu {
     using namespace mfk::i18n::literals;
 
     namespace {
-
-    /* Longest side of a picture in the list; its row is far smaller, even at 4K. */
-    constexpr unsigned int thumbnail_extent = 512;
 
     std::string format_size(std::uint64_t size)
     {
@@ -81,18 +87,24 @@ namespace menu {
         return ss.str();
     }
 
-    std::string format_file_time(std::filesystem::file_time_type time)
+    std::string date_text(std::time_t raw)
     {
-        auto system_time = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-            time - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now()
-        );
-        std::time_t raw_time = std::chrono::system_clock::to_time_t(system_time);
-        std::tm local_time{};
-        localtime_r(&raw_time, &local_time);
-
+        std::tm local{};
+        localtime_r(&raw, &local);
         std::ostringstream ss;
-        ss << std::put_time(&local_time, "%Y-%m-%d %H:%M:%S");
+        ss << std::put_time(&local, "%x %H:%M");
         return ss.str();
+    }
+    std::string date_text(std::filesystem::file_time_type time)
+    {
+        return date_text(std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            std::chrono::file_clock::to_sys(time))));
+    }
+    std::string exif_date(const std::string& taken)     // 2026:12:24 20:15:00
+    {
+        std::tm t{};
+        t.tm_isdst = -1;
+        return strptime(taken.c_str(), "%Y:%m:%d %H:%M:%S", &t) ? date_text(std::mktime(&t)) : taken;
     }
 
     std::filesystem::path fallback_icon_for(const file_info& info)
@@ -102,18 +114,15 @@ namespace menu {
 
     /* The console draws a folder with the motif of the column it is in, and a
      * file it has no picture for with the motif of what it holds. */
-    std::filesystem::path icon_for_file(const std::filesystem::path& file_path, const file_info& info,
-        const std::filesystem::path& root)
+    std::filesystem::path icon_for_file(const file_info& info, const std::filesystem::path& root)
     {
-        if(info.content_type.starts_with("image/")) {
-            return file_path;
-        }
-
         std::string_view motif;
         if(info.is_directory) {
             const auto column = root.filename();
             motif = column == "Pictures" ? "photo_folder" : column == "Music" ? "music_folder"
                   : column == "Videos" ? "video_folder" : "";
+        } else if(info.content_type.starts_with("image/")) {
+            motif = "photo";
         } else if(info.content_type.starts_with("audio/")) {
             motif = "music";
         } else if(info.content_type.starts_with("video/")) {
@@ -128,6 +137,68 @@ namespace menu {
         }
         return fallback_icon_for(info);
     }
+
+    std::optional<media_art::kind> kind_of(const file_info& info, const std::filesystem::path& root)
+    {
+        using enum media_art::kind;
+        if(info.is_directory) {
+            const auto column = root.filename();
+            return column == "Pictures" ? std::optional{photo} : column == "Music" ? std::optional{music}
+                : column == "Videos" ? std::optional{video} : std::nullopt;
+        }
+        const std::string_view type = info.content_type;
+        return type.starts_with("image/") ? std::optional{photo} : type.starts_with("audio/") ? std::optional{music}
+            : type.starts_with("video/") ? std::optional{video} : std::nullopt;
+    }
+
+    /* The console's Information: what it is on the left, the value beside it. */
+    class information_page : public app::list_page
+    {
+        public:
+            information_page(const file_info& info, const std::filesystem::path& path) : list_page("Information"_())
+            {
+                columns = {{0.27f}, {0.44f}};
+                first_row = 0.300f;
+                back = "Back"_();
+                const std::string_view type = info.content_type;
+                const bool image = type.starts_with("image/");
+                add(image ? "Image Name"_() : info.is_directory ? "Folder"_() : "Title"_(), info.is_directory ? info.display_name : path.stem().string());
+                if(image) {
+                    const auto facts = dreamrender::read_photo_facts(path);
+                    if(!facts.taken.empty()) { add("Created"_(), exif_date(facts.taken)); }
+                    if(facts.width && facts.height) { add("Image Size"_(), std::format("{} x {}", facts.width, facts.height)); }
+                    if(!facts.model.empty()) {
+                        add("Camera"_(), facts.maker.empty() || facts.model.starts_with(facts.maker) ? facts.model : facts.maker + " " + facts.model);
+                    }
+                } else if(type.starts_with("video/") || type.starts_with("audio/")) {
+                    // Opening one can take a moment; the page is there already.
+                    reading = std::async(std::launch::async, [path] { return media_art::read_facts(path); });
+                }
+                add("Updated"_(), date_text(info.modification_time));
+                if(!info.is_directory) { add("Size"_(), format_size(info.size)); }
+                add("Saved In"_(), path.parent_path().string());
+            }
+            void render(dreamrender::gui_renderer& renderer, app::shell* xmb) override
+            {
+                if(reading.valid() && reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                    const auto f = reading.get();
+                    if(!f.artist.empty()) { add_above("Artist"_(), f.artist); }
+                    if(!f.album.empty()) { add_above("Album"_(), f.album); }
+                    if(f.seconds > 0.0) { add_above("Length"_(), media_art::time_text(f.seconds)); }
+                    if(f.width > 0) {
+                        add_above("Resolution"_(), std::format("{} x {}", f.width, f.height) + (f.fps > 0.0 ? std::format(", {:.4g} fps", f.fps) : ""));
+                    }
+                    if(!f.video.empty()) { add_above("Video"_(), f.video); }
+                    if(!f.audio.empty()) { add_above("Audio"_(), f.audio); }
+                }
+                list_page::render(renderer, xmb);
+            }
+        private:
+            void add(std::string name, std::string value) { rows.push_back({std::move(name), std::move(value)}); }
+            /* What is read later goes above the three rows about the file itself. */
+            void add_above(std::string name, std::string value) { rows.insert(rows.end() - 3, {std::move(name), std::move(value)}); }
+            std::future<media_art::facts> reading;
+    };
 
     bool target_inside_source(const std::filesystem::path& src, const std::filesystem::path& dst)
     {
@@ -303,8 +374,7 @@ namespace menu {
         // it pointing past the single placeholder makes the crossbar renderer
         // ask for a submenu that no longer exists. See
         // tests/files-menu-shrink-test.sh.
-        entries.clear();
-        extra_data_entries.clear();
+        drop_entries();
         selected_submenu = 0;
         {
             dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
@@ -367,6 +437,107 @@ namespace menu {
             ? dynamic_cast<files_menu*>(entries[selected_submenu].get()) : nullptr;
     }
 
+    std::string files_menu::column_name() const {
+        const auto top = column.filename();
+        return top == "Pictures" ? "photo" : top == "Music" ? "music" : top == "Videos" ? "video" : top.string();
+    }
+
+    files_menu::order files_menu::sorted_by() const {
+        const auto& chosen = config::CONFIG.mediaSort;
+        if(const auto it = chosen.find(column_name()); it != chosen.end()) {
+            if(const auto at = std::ranges::find(orders, std::string_view{it->second}); at != orders.end()) {
+                return static_cast<order>(at - orders.begin());
+            }
+        }
+        // What was just taken or recorded is what one comes to look at.
+        return column_name() == "photo" || column_name() == "video" ? order::newest : order::name;
+    }
+
+    std::shared_ptr<dreamrender::texture> files_menu::motif(const std::filesystem::path& icon) {
+        auto& t = (*motifs)[icon.string()];
+        if(!t) {
+            t = std::make_shared<dreamrender::texture>(loader.getDevice(), loader.getAllocator());
+            loader.loadTexture(t.get(), icon);
+        }
+        return t;
+    }
+
+    namespace {
+    class file_row : public action_menu_entry {
+        public:
+            using action_menu_entry::action_menu_entry;
+            files_menu::art art;
+            const dreamrender::texture& get_icon() const override { return art.shown(icon); }
+            std::string_view get_description() const override { return art.note(description); }
+    };
+    }
+
+    files_menu::art& files_menu::art_of(std::size_t row) {
+        if(auto* folder = dynamic_cast<files_menu*>(entries[row].get())) {
+            return folder->face;
+        }
+        return dynamic_cast<file_row&>(*entries[row]).art;
+    }
+
+    void files_menu::drop_entries() {
+        if(!entries.empty()) {
+            retired.emplace_back(std::chrono::steady_clock::now(),
+                std::make_shared<std::vector<std::unique_ptr<menu_entry>>>(std::move(entries)));
+        }
+        entries.clear();
+        extra_data_entries.clear();
+    }
+
+    void files_menu::look_after(std::size_t row) {
+        const auto& data = extra_data_entries[row];
+        const auto what = kind_of(data.info, column);
+        if(!what) {
+            return;
+        }
+        auto& a = art_of(row);
+        if(!a.wanted) {
+            a.wanted = media_art::request(data.path, *what, data.info.is_directory);
+        } else if(a.wanted->done && !a.texture && !a.wanted->picture.empty()) {
+            a.texture = std::make_shared<dreamrender::texture>(loader.getDevice(), loader.getAllocator());
+            loader.loadTexture(a.texture.get(), a.wanted->picture, 0, true);
+        }
+    }
+
+    void files_menu::tick() {
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(retired, [&](const auto& r) { return now - r.first > std::chrono::seconds(1); });
+        if(auto* folder = selected_folder(); folder && folder->is_open) {
+            folder->tick();
+            return;
+        }
+        if(seen_changes != programs::changes()) {
+            seen_changes = programs::changes();
+            forget_scan();
+            reload();
+        }
+        ensure_built();
+        if(const auto last = programs::take_viewed(); !last.empty()) {
+            if(const auto it = std::ranges::find(extra_data_entries, last, &extra_data::path); it != extra_data_entries.end()) {
+                selected_submenu = static_cast<unsigned int>(it - extra_data_entries.begin());
+            }
+        }
+        const std::size_t count = extra_data_entries.size(), at = selected_submenu;
+        /* The farthest first: the last one asked for is made first. */
+        constexpr std::size_t reach = 14, keep = 40;
+        for(std::size_t away = reach + 1; away-- > 0;) {
+            if(at >= away && at - away < count) { look_after(at - away); }
+            if(away > 0 && at + away < count) { look_after(at + away); }
+        }
+        for(std::size_t i = 0; i < count; i++) {
+            if(i + keep < at || i > at + keep) {
+                auto& a = art_of(i);
+                if(a.texture) { retired.emplace_back(now, std::move(a.texture)); }
+                a.texture = {};
+                a.wanted = {};
+            }
+        }
+    }
+
     void files_menu::rebuild_entries_from_cache() {
         std::filesystem::path selected_path;
         if(selected_submenu < extra_data_entries.size()) {
@@ -382,75 +553,50 @@ namespace menu {
         }
 
         std::vector<file_info> view;
-        view.reserve(infos.size());
-        for (const auto& info : infos) {
-            if (filter(info)) {
-                view.push_back(info);
+        std::ranges::copy_if(infos, std::back_inserter(view), [this](const file_info& i) { return show_hidden || !i.is_hidden; });
+        std::ranges::stable_sort(view, [by = sorted_by()](const file_info& a, const file_info& b) {
+            if(a.is_directory != b.is_directory) {
+                return a.is_directory;
             }
-        }
-
-        std::ranges::sort(view, [this](const file_info& a, const file_info& b) {
-            bool a_before_b = sort(a, b);
-            bool b_before_a = sort(b, a);
-            if(a_before_b != b_before_a) {
-                return sort_descending ? b_before_a : a_before_b;
+            if(!a.is_directory) {
+                if(by == order::largest && a.size != b.size) { return a.size > b.size; }
+                if(by == order::newest && a.modification_time != b.modification_time) { return a.modification_time > b.modification_time; }
+                if(by == order::oldest && a.modification_time != b.modification_time) { return a.modification_time < b.modification_time; }
             }
-            return a.display_name < b.display_name;
+            return programs::before(a.name, b.name);
         });
 
-        entries.clear();
-        extra_data_entries.clear();
+        drop_entries();
 
-        for (const auto& info : view) {
+        for(const auto& info : view) {
             auto file_path = path / info.name;
             extra_data_entries.push_back({file_path, info});
 
-            auto icon_path = icon_for_file(file_path, info, column);
-            dreamrender::texture icon_texture(loader.getDevice(), loader.getAllocator());
-            std::unique_ptr<menu_entry> entry;
-            dreamrender::texture* icon = nullptr;
+            dreamrender::texture unused(loader.getDevice(), loader.getAllocator());
+            const auto icon = motif(icon_for_file(info, column));
             if(info.is_directory) {
                 /* A folder is a level of its own, so it opens and closes the way
                  * everything else in the shell does. */
-                auto folder = std::make_unique<files_menu>(info.display_name, std::move(icon_texture), xmb, file_path, loader);
+                auto folder = std::make_unique<files_menu>(info.display_name, std::move(unused), xmb, file_path, loader);
                 folder->column = column;
-                folder->filter = filter;
-                folder->sort = sort;
-                folder->selected_filter = selected_filter;
-                folder->selected_sort = selected_sort;
-                folder->sort_descending = sort_descending;
-                icon = &folder->get_icon();
-                entry = std::move(folder);
+                folder->show_hidden = show_hidden;
+                folder->motifs = motifs;
+                folder->face.motif = icon;
+                entries.push_back(std::move(folder));
             } else {
-                auto file = std::make_unique<action_menu_entry>(
-                    info.display_name,
-                    std::move(icon_texture),
+                auto file = std::make_unique<file_row>(
+                    // The ending says nothing a picture does not; other files keep it.
+                    kind_of(info, column) ? file_path.stem().string() : info.display_name,
+                    std::move(unused),
                     std::function<result()>{},
                     [this, info](action a) {
                         return activate_file(info, a);
-                    }
+                    },
+                    kind_of(info, column) == media_art::kind::photo ? date_text(info.modification_time) : std::string{}
                 );
-                icon = &file->get_icon();
-                entry = std::move(file);
+                file->art.motif = icon;
+                entries.push_back(std::move(file));
             }
-
-            if(!icon_path.empty()) {
-                try {
-                    loader.loadTexture(icon, icon_path, thumbnail_extent);
-                } catch (const std::exception& e) {
-                    spdlog::debug("Failed to load icon for {}: {}", info.name, e.what());
-                    auto fallback = fallback_icon_for(info);
-                    if(fallback != icon_path) {
-                        try {
-                            loader.loadTexture(icon, fallback);
-                        } catch (const std::exception& fallback_error) {
-                            spdlog::debug("Failed to load fallback icon for {}: {}", info.name, fallback_error.what());
-                        }
-                    }
-                }
-            }
-
-            entries.push_back(std::move(entry));
         }
 
         if(entries.empty()) {
@@ -466,6 +612,9 @@ namespace menu {
                 return data.path == selected_path;
             }); it != extra_data_entries.end()) {
                 selected_submenu = static_cast<unsigned int>(std::distance(extra_data_entries.begin(), it));
+            } else if(!extra_data_entries.empty()) {
+                // It is gone; the row that moved up into its place
+                selected_submenu = std::min(old_row, static_cast<unsigned int>(extra_data_entries.size() - 1));
             }
         }
     }
@@ -473,10 +622,10 @@ namespace menu {
     void files_menu::reload() {
         if(selected_submenu < extra_data_entries.size()) {
             old_selected_item = extra_data_entries[selected_submenu].path;
+            old_row = selected_submenu;
         }
 
-        entries.clear();
-        extra_data_entries.clear();
+        drop_entries();
 
         try {
             std::error_code ec;
@@ -530,7 +679,20 @@ namespace menu {
         auto open_infos = programs::get_open_infos(file_path, programs::file_info(file_path));
         if (!open_infos.empty()) {
             auto& open_info = open_infos[0];
-            auto component = open_info.create(file_path, loader);
+            std::vector<std::filesystem::path> files;
+            for(const auto& e : extra_data_entries) {
+                if(!e.info.is_directory) { files.push_back(e.path); }
+            }
+            programs::set_shown(std::move(files));
+            std::unique_ptr<app::component> component;
+            try {
+                component = open_info.create(file_path, loader);
+            } catch(const std::exception& e) {      // not ours to read, gone, on a drive just pulled out
+                spdlog::error("Could not open {}: {}", file_path.string(), e.what());
+                xmb->emplace_overlay<app::message_overlay>("Cannot Open File"_(), info.display_name,
+                    std::vector<std::string>{"OK"_()});
+                return result::success;
+            }
             if (component) {
                 xmb->push_overlay(std::move(component));
                 return result::success;
@@ -545,21 +707,51 @@ namespace menu {
         return result::success;
     }
 
-    void files_menu::show_file_information(const file_info& info, const std::filesystem::path& file_path) {
-        std::string message;
-        message += "Name: " + info.display_name + "\n";
-        message += "Path: " + file_path.string() + "\n";
-        message += "Type: " + info.content_type + "\n";
-        message += "Size: " + (info.is_directory ? std::string{"Folder"} : format_size(info.size)) + "\n";
-        message += "Modified: " + format_file_time(info.modification_time) + "\n";
-        message += "Directory: " + std::string(info.is_directory ? "Yes" : "No") + "\n";
-        message += "Hidden: " + std::string(info.is_hidden ? "Yes" : "No") + "\n";
-        message += "Symbolic link: " + std::string(info.is_symlink ? "Yes" : "No");
+    void files_menu::show_information(const file_info& info, const std::filesystem::path& file_path) {
+        xmb->emplace_overlay<information_page>(info, file_path);
+    }
 
-        xmb->emplace_overlay<app::message_overlay>(
-            "File Information"_(),
-            message
-        );
+    void files_menu::ask_delete(const std::filesystem::path& file_path) {
+        xmb->emplace_overlay<app::message_overlay>("Delete"_(),
+            file_path.filename().string() + "\n" + "This will be moved to the trash.\nAre you sure you want to continue?"_(),
+            std::vector<std::string>{"Yes"_(), "No"_()},
+            [this, file_path, alive = std::weak_ptr{exists_flag}](unsigned int choice) {
+                if(choice != 0 || alive.expired()) {
+                    return;
+                }
+                if(!programs::move_to_trash(file_path)) {
+                    xmb->emplace_overlay<app::message_overlay>("Delete"_(), "An error occurred during the delete operation."_(),
+                        std::vector<std::string>{"OK"_()});
+                    return;
+                }
+            }, true, [] {}, 1);     // starts on No
+    }
+
+    /* START: on a photo from there on, on a folder from its first one. */
+    result files_menu::start_slideshow(const file_info& info) {
+        std::filesystem::path first = path / info.name;
+        std::vector<std::filesystem::path> files;
+        if(info.is_directory) {
+            std::error_code ec;
+            for(std::filesystem::directory_iterator it{first, ec}, end; !ec && it != end; it.increment(ec)) {
+                if(it->path().filename().native()[0] != '.') { files.push_back(it->path()); }
+            }
+            std::ranges::sort(files, programs::before);
+        } else {
+            for(const auto& e : extra_data_entries) { files.push_back(e.path); }
+        }
+        std::erase_if(files, [](const auto& f) { return !programs::mime_type_for(f).starts_with("image/"); });
+        if(info.is_directory && !files.empty()) {
+            first = files.front();
+        }
+        if(files.empty() || !programs::mime_type_for(first).starts_with("image/")) {
+            return result::unsupported;
+        }
+        programs::set_shown(std::move(files));
+        auto viewer = std::make_unique<programs::image_viewer>(first, loader);
+        viewer->start_playing();
+        xmb->push_overlay(std::move(viewer));
+        return result::success;
     }
 
     result files_menu::activate_file(const file_info& info, action action) {
@@ -573,24 +765,33 @@ namespace menu {
             std::vector<std::string> options;
             std::vector<std::function<void()>> actions;
 
-            options.push_back(info.is_directory ? "Open Folder"_() : "Open"_());
+            const std::string_view type = info.content_type;
+            const bool image = type.starts_with("image/"), plays = type.starts_with("video/") || type.starts_with("audio/");
+            options.push_back(info.is_directory ? "Open Folder"_() : plays ? "Play"_() : image ? "Display"_() : "Open"_());
             actions.push_back([this, info]() {
                 open_file(info);
             });
 
-            options.push_back("Open using external program"_());
-            actions.push_back([this, file_path]() {
-                if(!open_path_external(file_path)) {
-                    xmb->emplace_overlay<app::message_overlay>(
-                        "Cannot Open File"_(),
-                        "No external opener is available on this system."_()
-                    );
-                }
+            if(image || (info.is_directory && column_name() == "photo")) {
+                options.push_back("Slideshow"_());
+                actions.push_back([this, info]() {
+                    start_slideshow(info);
+                });
+            }
+
+            options.push_back("Information"_());
+            actions.push_back([this, info, file_path]() {
+                show_information(info, file_path);
             });
 
-            options.push_back("View information"_());
-            actions.push_back([this, info, file_path]() {
-                show_file_information(info, file_path);
+            options.push_back("Sort By"_());
+            actions.push_back([this]() {
+                show_sort_options();
+            });
+
+            options.push_back("Delete"_());
+            actions.push_back([this, file_path]() {
+                ask_delete(file_path);
             });
 
             options.push_back("Copy"_());
@@ -600,7 +801,7 @@ namespace menu {
                 });
             });
 
-            options.push_back("Cut"_());
+            options.push_back("Move"_());
             actions.push_back([this, file_path]() {
                 std::weak_ptr<bool> exists = exists_flag;
                 auto* shell = xmb;
@@ -615,10 +816,14 @@ namespace menu {
                 });
             });
 
-            options.push_back("Refresh"_());
-            actions.push_back([this]() {
-                forget_scan();
-                reload();
+            options.push_back("Open in Another Program"_());
+            actions.push_back([this, file_path]() {
+                if(!open_path_external(file_path)) {
+                    xmb->emplace_overlay<app::message_overlay>(
+                        "Cannot Open File"_(),
+                        "No external opener is available on this system."_()
+                    );
+                }
             });
 
             if(const auto& cb = xmb->get_clipboard()) {
@@ -662,38 +867,26 @@ namespace menu {
         return result::unsupported;
     }
 
-    void files_menu::show_sort_filter_options() {
-        std::vector<std::string> options{
-            std::string{"Filter: "} + std::string(filters[selected_filter].first),
-            std::string{"Sort: "} + std::string(sorts[selected_sort].first),
-            std::string{"Order: "} + (sort_descending ? "Descending"_() : "Ascending"_()),
-            "Refresh"_()
-        };
-
-        xmb->emplace_overlay<app::choice_overlay>(options, 0, [this](unsigned int index) {
-            switch(index) {
-                case 0:
-                    selected_filter = (selected_filter + 1) % filters.size();
-                    filter = filters[selected_filter].second;
+    void files_menu::show_sort_options() {
+        std::vector<std::string> options{"Name"_(), "Newest First"_(), "Oldest First"_(), "Largest First"_(),
+            show_hidden ? "Hide Hidden Files"_() : "Show Hidden Files"_(), "Refresh"_()};
+        xmb->emplace_overlay<app::choice_overlay>(options, static_cast<unsigned int>(sorted_by()),
+            [this, alive = std::weak_ptr{exists_flag}](unsigned int index) {
+                if(alive.expired()) {
+                    return;
+                }
+                if(index < orders.size()) {
+                    config::CONFIG.mediaSort[column_name()] = orders[index];
+                    config::CONFIG.save_config();
                     resort();
-                    break;
-                case 1:
-                    selected_sort = (selected_sort + 1) % sorts.size();
-                    sort = sorts[selected_sort].second;
+                } else if(index == orders.size()) {
+                    show_hidden = !show_hidden;
                     resort();
-                    break;
-                case 2:
-                    sort_descending = !sort_descending;
-                    resort();
-                    break;
-                case 3:
+                } else {
                     forget_scan();
                     reload();
-                    break;
-                default:
-                    break;
-            }
-        });
+                }
+            });
     }
 
     result files_menu::activate(action action) {
@@ -708,8 +901,12 @@ namespace menu {
                 return activate_file(extra_data_entries[selected_submenu].info, action);
             }
         }
+        if(action == action::start_button) {
+            return selected_submenu < extra_data_entries.size()
+                ? start_slideshow(extra_data_entries[selected_submenu].info) : result::unsupported;
+        }
         if(action == action::extra) {
-            show_sort_filter_options();
+            show_sort_options();
             return result::success;
         }
 
@@ -719,7 +916,7 @@ namespace menu {
         }
 
         if(action == action::options) {
-            show_sort_filter_options();
+            show_sort_options();
             return result::success;
         }
 
@@ -731,7 +928,7 @@ namespace menu {
             return;
         }
         v.emplace_back(action::options, "Options"_());
-        v.emplace_back(action::extra, "Sort and Filter"_());
+        v.emplace_back(action::extra, "Sort By"_());
     }
 
     void files_menu::on_open() {

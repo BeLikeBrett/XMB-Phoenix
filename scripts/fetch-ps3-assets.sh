@@ -31,7 +31,7 @@ RCOS="system_plugin.rco xmb_ingame.rco xmb_plugin_normal.rco
       osk_plugin.rco oskpanel_plugin.rco oskfullkeypanel_plugin.rco"
 # Two of the console's programs. Kept apart from the above, whose textures are
 # all decoded into one folder by name: these have names in common with them.
-PROGRAM_RCOS="photoviewer_plugin.rco webbrowser_plugin.rco"
+PROGRAM_RCOS="photoviewer_plugin.rco videoplayer_plugin.rco webbrowser_plugin.rco"
 # Rodin regular is the XMB's UI face.
 FONTS="SCE-PS3-RD-R-LATIN2.TTF SCE-PS3-RD-B-LATIN2.TTF SCE-PS3-RD-L-LATIN2.TTF"
 # The stock user avatars are loose PNGs rather than RCO resources. 000 is the

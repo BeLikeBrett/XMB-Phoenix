@@ -6,6 +6,28 @@ happened.
 
 ---
 
+## 2026-12-27 — photos, music and videos
+
+**Pictures of what is in it** (`src/media_art.cpp`, `docs/MEDIA.md`). A video shows a frame of
+itself, a song its cover, and a folder the console's own folder with one of its pictures laid
+in the window. Under the name: how many are inside, how long it is, when it was taken. They are
+made on their own threads, kept, and loaded only near the cursor; before, a folder of three
+thousand photos loaded all of them.
+
+**Lists.** "2" comes before "10", folders come first, and □ is a plain list of orders. Photos and
+videos start with the newest. L1 and R1 go eight rows at a time, START plays a slideshow, △ has
+Information (a page, like the console's) and Delete (to the trash). Coming back from a viewer,
+the list is on what was shown last.
+
+**Photo viewer.** ↓ opens a strip of small pictures to leaf through; ✕ looks closer, and then the
+four directions move around. The console's information bar shows for a moment on each photo.
+
+**Video player.** The console's: control panel, fast forward and reverse at its four speeds,
+Scene Search, Instant Replay and Advance, nine volume levels, screen modes, Change Icon. It goes
+on where a video was left, and L1 and R1 go to the next one.
+
+**Fixed.** An empty or unreadable text file took the whole shell down.
+
 ## 2026-12-27 — Discord friends, through the app
 
 **The helper no longer signs in.** Discord's firewall refused it (403, code 1020), whatever it
@@ -126,7 +148,7 @@ game starts through black (`game_boot`). `docs/DIGITAL-GAMES.md` §20.
 
 **Photos.** New viewer with Sony's control panel: fades, zoom, rotate, slideshow,
 information, wallpaper, delete to the trash. Phone photos stand upright, here and as
-thumbnails. `docs/PHOTO-VIEWER.md`.
+thumbnails. `docs/MEDIA.md`.
 
 **Internet Browser.** Chromium in a process of its own under the console's bar,
 menu and pointer. `docs/BROWSER.md`.

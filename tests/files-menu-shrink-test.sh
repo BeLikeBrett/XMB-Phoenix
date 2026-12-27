@@ -25,10 +25,10 @@ cleanup() { rm -rf "$RUN_DIR"; }
 trap cleanup EXIT INT TERM
 
 # A directory whose 5th entry (index 4) is a subdirectory to descend into.
-# Entries sort alphabetically, so the names fix the ordering.
+# Folders come first and by name, so the names fix the ordering.
 BROWSE="$RUN_DIR/browse"
 mkdir -p "$BROWSE"
-for n in 1 2 3 4; do : > "$BROWSE/file$n.txt"; done
+for n in 1 2 3 4; do mkdir -p "$BROWSE/folder$n"; done
 mkdir -p "$BROWSE/subdir"
 # Give the subdirectory few enough entries that the stale selection is well
 # past its end once the rescan collapses the list.

@@ -1195,6 +1195,24 @@ result main_menu::on_action(action action) {
                                    : result::success;
         case action::cancel:
             return back() ? (result::success | result::back_sound) : result::unsupported | result::error_rumble;
+        case action::start_button:
+            return activate_current(action) ? result::success : result::unsupported;
+        /* Ours: L1 and R1 go eight rows at a time, for a folder of three thousand. */
+        case action::page_left:
+        case action::page_right: {
+            if(menus.empty()) {
+                return result::unsupported;
+            }
+            const auto& menu = in_submenu ? *current_submenu : *menus[selected];
+            const int last = static_cast<int>(menu.get_submenus_count()) - 1;
+            const int from = static_cast<int>(menu.get_selected_submenu());
+            const int to = std::clamp(from + (action == action::page_left ? -8 : 8), 0, std::max(0, last));
+            if(to == from) {
+                return result::unsupported | result::error_rumble;
+            }
+            in_submenu ? select_submenu_item(to) : select_menu_item(to);
+            return result::success | result::ok_sound;
+        }
         default:
             return result::unsupported;
     }

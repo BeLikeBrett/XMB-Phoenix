@@ -47,6 +47,19 @@ export struct open_info {
  * columns and the viewers disagreeing is a file that lists but will not open. */
 export std::string mime_type_for(const std::filesystem::path& path);
 export std::string lower_extension(const std::filesystem::path& path);
+/* The order lists are in: capitals do not matter, and "2" comes before "10". */
+export bool before(const std::filesystem::path& a, const std::filesystem::path& b);
+/* To the desktop's trash, from where it can be brought back. */
+export bool move_to_trash(const std::filesystem::path& path);
+/* Goes up when a file was thrown away or got a new icon: lists look again. */
+export unsigned int changes();
+export void note_change();
+/* What a viewer showed last, so that the list is on it when one comes back. */
+export void note_viewed(std::filesystem::path path);
+export std::filesystem::path take_viewed();
+/* A list on screen says what it shows and in which order, and the viewers follow
+ * it. Render thread only. */
+export void set_shown(std::vector<std::filesystem::path> files);
 /* The files beside `path` of the same kind ("image/", "audio/"...), itself included. */
 export std::vector<std::filesystem::path> siblings_of(const std::filesystem::path& path, std::string_view mime_prefix);
 

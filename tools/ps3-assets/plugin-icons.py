@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The art of the console's photo viewer. (The browser's is in build-asset-set.py.)
+"""The art of the console's photo viewer and video player. (The browser's is in build-asset-set.py.)
 
     plugin-icons.py <folder of RCO dumps> <icons folder>
 
@@ -20,6 +20,11 @@ spec.loader.exec_module(gim2png)
 PANEL = """viewmode effect_change wpaper delete showinfo zoom_in zoom_out rotate_left rotate_right cursor_up
     cursor_down cursor_left cursor_right prev next play pause stop repeat slide_speed""".split()
 KEYS = "l1 r1 l2 r2 start select".split()
+VIDEO = """scene_search audio subtitle volume screen_mode change_icon delete display prev next search_b search_f
+    play pause stop flash_b flash_f slow_f step_b step repeat""".split()
+SIGNS = "flash_b flash_f search_b search_f 15 10 30 120".split() + [f"f{n}" for n in range(15, 181, 15)]
+VIDEO_KEYS = {"l1": "l1", "r1": "r1", "l2": "l2_left", "r2": "r2_right", "start": "start", "select": "select"}
+BARS = {"progress_bar": "bar", "progress_bar_in": "bar_in", "i_under_bar": "under", "i_upper_bar": "upper"}
 SHADOW = 1.8
 
 
@@ -30,25 +35,31 @@ def shadow(im):
     return out
 
 
-def main():
-    dump, icons = Path(sys.argv[1]), Path(sys.argv[2])
+def convert(dump, icons, plugin, folder, wanted):
     found = {}
-    for name in ("vsh__resource__photoviewer_plugin", "photoviewer_plugin"):
+    for name in (f"vsh__resource__{plugin}", plugin):
         for f in (dump/name).glob("*.gim"):
             found.setdefault(f.stem, f)
-    wanted = [(f"tex_cp_{n}{k}", f"photo/{n}{k}") for n in PANEL for k in ("", "_focus", "_shadow")]
-    wanted += [(f"tex_dki_{n}", f"photo/key_{n}") for n in KEYS]
-    done, missing = 0, []
+    if not found:
+        return
+    missing = [tex for tex, _ in wanted if tex not in found]
+    (icons/folder).mkdir(parents=True, exist_ok=True)
     for tex, out in wanted:
-        if tex not in found:
-            missing.append(tex)
-            continue
-        im, _, _ = gim2png.decode(found[tex])
-        path = icons/f"{out}.png"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        (shadow(im) if tex.endswith("_shadow") else im).save(path)
-        done += 1
-    print(f"    icons/photo ({done} textures)" + (f", not found: {' '.join(missing)}" if missing else ""))
+        if tex in found:
+            im, _, _ = gim2png.decode(found[tex])
+            (shadow(im) if tex.endswith("_shadow") else im).save(icons/folder/f"{out}.png")
+    print(f"    icons/{folder} ({len(wanted) - len(missing)} textures)"
+          + (f", not found: {' '.join(missing)}" if missing else ""))
+
+
+def main():
+    dump, icons = Path(sys.argv[1]), Path(sys.argv[2])
+    def panel(names):
+        return [(f"tex_cp_{n}{k}", f"{n}{k}") for n in names for k in ("", "_focus", "_shadow")]
+    convert(dump, icons, "photoviewer_plugin", "photo", panel(PANEL) + [(f"tex_dki_{n}", f"key_{n}") for n in KEYS])
+    convert(dump, icons, "videoplayer_plugin", "video", panel(VIDEO) + [(f"tex_i_{n}", f"i_{n}") for n in SIGNS]
+            + [(f"tex_cp_help_{tex}", f"key_{out}") for out, tex in VIDEO_KEYS.items()]
+            + [(f"tex_{tex}", out) for tex, out in BARS.items()])
 
 
 if __name__ == "__main__":

@@ -127,6 +127,7 @@ export namespace config
              * anything soft is soft in the file; sharpening here costs no
              * encode generation and can be retuned live. */
             float                   backgroundVideoSharpness = 0.0f;
+            std::map<std::string, std::string> mediaSort;   // "photo" -> "newest"; see files_menu
             std::string             dateTimeFormat = constants::fallback_datetime_format;
             double                  dateTimeOffset = 0.0;
             std::string             language;

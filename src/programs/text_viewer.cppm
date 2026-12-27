@@ -66,6 +66,9 @@ class mapped_memory {
                 close(m_fd);
                 throw std::runtime_error("Failed to get file size");
             }
+            if(m_size == 0) {
+                return;     // an empty file cannot be mapped, and is still a file
+            }
             m_data = mmap(nullptr, m_size, PROT_READ, MAP_PRIVATE, m_fd, 0);
             if(m_data == MAP_FAILED) {
                 spdlog::error("Failed to map file {}: {}", path.string(), strerror(errno));
