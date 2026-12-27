@@ -37,14 +37,20 @@ inside the shell's screen only):
   with Shift L2 and R2, F8 and F9 for SELECT and START.
 - **Any other window** gets a mouse: left stick, ✕ or R2 to click, □ or L2 for the right button,
   right stick to scroll, △ for Enter, ○ for Escape. For a game's own launcher: PS button, △ on the
-  "Quit" row, Use Controller as Mouse.
+  Quit Game row, Use Controller as Mouse.
 
 ## The store
 
 Game > Steam Store, or PlayStation Network > Steam Store. The screen goes black, Big Picture opens
-in it and is sent to the shop front. The PS button brings the XMB up over it, and "Quit Steam
-Store" there closes it, as with a game. Steam then opens its ordinary window, which is closed
+in it and is sent to the shop front. The PS button brings the XMB up over it, and Quit Game
+there closes it, as with a game. Steam then opens its ordinary window, which is closed
 unseen.
+
+## A Proton that is gone
+
+A game set to a Proton that has since been deleted is started by Steam with none at all: the bare
+.exe, which ends after a few seconds, and nobody says why. The shell looks first
+(`steam::missing_proton`) and says which one is missing instead.
 
 ## The XMB over a game
 

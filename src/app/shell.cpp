@@ -959,7 +959,7 @@ namespace app
                 color = vk::ClearColorValue(std::array<float, 4>{ c.r, c.g, c.b, 1.0f });
             }
             if(ingame_mode) {
-                color = vk::ClearColorValue(std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.5f * ingame_fade()});
+                color = vk::ClearColorValue(std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.82f * ingame_fade()});
             }
             commandBuffer.beginRenderPass(vk::RenderPassBeginInfo(backgroundRenderPass.get(), backgroundFramebuffers[frame].get(),
                 vk::Rect2D({0, 0}, win->swapchainExtent), color), vk::SubpassContents::eInline);

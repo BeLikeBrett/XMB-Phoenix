@@ -603,6 +603,10 @@ namespace app
                     ingame_fade_start, ingame_fade_length));
                 return ingame_fade_from + (ingame_fade_to - ingame_fade_from) * p;
             }
+            /* The screen under the one on top hides everything already. */
+            [[nodiscard]] bool black_below() const {
+                return overlays.size() > 1 && overlays[overlays.size() - 2]->covers_background();
+            }
             void show_running_game() { menu.show_running_game(); }
             /* Back out to the column, for a menu whose open level is going away. */
             void leave_submenus() { while(menu.back()) {} }

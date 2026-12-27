@@ -36,6 +36,7 @@
 
 import sdl2;
 import spdlog;
+import vulkan_hpp;
 import dreamrender;
 import argparse;
 import phoenix.app;
@@ -489,7 +490,12 @@ int main(int argc, char *argv[])
     window.set_phase(shell, shell, shell);
 
     spdlog::debug("Entering XMB Phoenix main loop");
-    window.loop();
+    try {
+        window.loop();
+    } catch(const vk::SurfaceLostKHRError&) {
+        /* Whatever showed the window has gone: closed from outside. */
+        spdlog::info("The window was closed from outside");
+    }
     spdlog::debug("XMB Phoenix main loop exited");
 
     return 0;

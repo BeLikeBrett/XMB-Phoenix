@@ -113,7 +113,8 @@ bool busy();
  *
  * Returns false if nothing is running or nothing could be signalled.
  */
-bool quit_current();
+/* `force` is for one that was asked and stayed: SIGKILL, to the same processes. */
+bool quit_current(bool force = false);
 
 /* Drops supervision without touching the game. Used when we give up waiting. */
 void clear();

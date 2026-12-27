@@ -44,7 +44,7 @@ while True:
 '''
 
 STEAM = '''#!/usr/bin/python3
-import ctypes, os, subprocess, sys, time
+import ctypes, os, shlex, subprocess, sys, time
 from pathlib import Path
 home, asks = Path(os.environ["HOME"]), sys.argv[1:]
 with open(home / "asked", "a") as f: f.write(" ".join(asks) + "\\n")
@@ -58,7 +58,10 @@ pid.write_text(str(os.getpid()))
 open_ = {}
 def window(name, app, title, colour, cwd=None):
     with open(home / "opened", "a") as f: print(title, file=f)
-    open_[name] = subprocess.Popen([sys.executable, str(home / "window.py"), app, title, colour, str(home / "keys")], cwd=cwd)
+    args = [sys.executable, str(home / "window.py"), app, title, colour, str(home / "keys")]
+    if name == "game" and (home / "flags").exists():       # its Launch Options, which Steam gives to a shell
+        args = ["sh", "-c", (home / "flags").read_text().replace("%command%", shlex.join(args))]
+    open_[name] = subprocess.Popen(args, cwd=cwd)
 def shut(name):
     p = open_.pop(name, None)
     if p: p.terminate(); p.wait()
@@ -73,9 +76,11 @@ def do(asks):
         pid.unlink(); sys.exit()
     if "-applaunch" in asks:
         window("launching", "steam", "Launching...", "ffff00")
+        other = "888888" in asks
         def game():
             shut("launching")
-            window("game", "steam_app_999999", "Fake Game", "108030", home / ".steam/steam/steamapps/common/FakeGame")
+            if other: window("other", "steam_app_888888", "Other Game", "803010", home / ".steam/steam/steamapps/common/OtherGame")
+            else: window("game", "steam_app_999999", "Fake Game", "108030", home / ".steam/steam/steamapps/common/FakeGame")
         later.append((time.time() + (9 if (home / "kind").read_text() == "question" else 2), game))
 do(asks)
 while True:
@@ -87,6 +92,12 @@ while True:
     time.sleep(0.05)
 '''
 
+# Launch options people have for a desktop, where a game brings a gamescope of its own.
+FLAGS = {
+    "gamescope": 'LD_PRELOAD="" gamescope -W 1280 -H 720 -r 60 -f --rt --immediate-flips --force-grab-cursor -- env KEPT=yes %command%',
+    "scopebuddy": 'KEPT=yes scb -W 1280 -H 720 -r 60 -f --force-grab-cursor -- %command%',
+}
+
 makes_pads = threading.Lock()
 
 
@@ -97,12 +108,15 @@ class Rig:
         self.home = home = box / kind
         self.run = Path(tempfile.mkdtemp(prefix="xf-", dir=os.environ.get("XDG_RUNTIME_DIR", "/tmp")))
         apps = home / ".steam/steam/steamapps"
-        for d in (apps / "common/FakeGame", home / "cfg/xmb-phoenix", home / "bin", home / "requests"):
+        for d in (apps / "common/FakeGame", apps / "common/OtherGame", home / "cfg/xmb-phoenix", home / "bin", home / "requests"):
             d.mkdir(parents=True)
         (apps / "libraryfolders.vdf").write_text(
-            f'"libraryfolders"\n{{\n"0"\n{{\n"path" "{apps.parent}"\n"apps"\n{{\n"999999" "1000"\n}}\n}}\n}}\n')
+            f'"libraryfolders"\n{{\n"0"\n{{\n"path" "{apps.parent}"\n"apps"\n{{\n"999999" "1000"\n"888888" "1000"\n}}\n}}\n}}\n')
         (apps / "appmanifest_999999.acf").write_text(
             '"AppState"\n{\n"appid" "999999"\n"name" "Fake Game"\n"installdir" "FakeGame"\n"StateFlags" "4"\n}\n')
+        if kind == "another":
+            (apps / "appmanifest_888888.acf").write_text(
+                '"AppState"\n{\n"appid" "888888"\n"name" "Other Game"\n"installdir" "OtherGame"\n"StateFlags" "4"\n}\n')
         (home / "cfg/xmb-phoenix/config.json").write_text(json.dumps({
             "friends": {"provider": "sidecar", "auto-signin": False, "socket": str(self.run / "friends")}, "sound": {"background-music": False},
             "shell": {"background-type": "classic", "game-discs": False}}))
@@ -112,6 +126,8 @@ class Rig:
             (home / "media").mkdir()
             files(home / "media")
         (home / "kind").write_text(kind)
+        if kind in FLAGS:
+            (home / "flags").write_text(FLAGS[kind])
         (home / "window.py").write_text(WINDOW)
         (home / "bin/steam").write_text(STEAM)
         (home / "bin/steam").chmod(0o755)
@@ -161,7 +177,7 @@ class Rig:
                 if (p / "comm").read_text().strip() != "xmb-phoenix.bin":
                     continue
                 env = dict(l.split("=", 1) for l in (p / "environ").read_text().split("\0") if "=" in l)
-                if env.get("HOME") == str(self.home) and self.kind == "refused":
+                if env.get("HOME") == str(self.home) and self.kind == "refused" and b"--screen" not in (p / "cmdline").read_bytes():
                     self.pid = int(p.name)
                     return True
                 if env.get("HOME") == str(self.home) and env.get("PHOENIX_STAGE"):
@@ -233,6 +249,11 @@ class Rig:
             self.pad.syn()
             time.sleep(0.07)
 
+    def down(self):
+        for v in (1, 0):
+            self.stick(e.ABS_HAT0Y, v)
+            time.sleep(0.07)
+
     def stick(self, code, value):
         self.pad.write(e.EV_ABS, code, value)
         self.pad.syn()
@@ -263,7 +284,10 @@ class Rig:
         self.check("and leaves Steam alone", self.kind == "outside" or not self.asked(), self.asked())
 
     def close(self):
-        os.kill(self.pid, 15)
+        try:
+            os.kill(self.pid, 15)
+        except ProcessLookupError:
+            self.check("it was still there", self.kind == "shut")
         try:
             self.shell.wait(15)
         except subprocess.TimeoutExpired:
@@ -273,8 +297,10 @@ class Rig:
         self.check("Steam is closed properly, not cut off", not any(self.asked()) or "-shutdown" in self.asked()
                    and wait(lambda: not (self.home / ".steam/steam.pid").exists(), 5), self.asked()[-2:])
         self.check("the desktop only ever saw one window", self.most == 1, self.most)
-        if (client := self.home / ".steam/steam.pid").exists():
-            os.kill(int(client.read_text()), 15)
+        try:
+            os.kill(int((self.home / ".steam/steam.pid").read_text()), 15)
+        except (OSError, ValueError):
+            pass
         self.keyboard.terminate()
         self.keyboard.wait(5)
         self.sway.terminate()
@@ -285,7 +311,7 @@ class Rig:
         shutil.rmtree(self.run, ignore_errors=True)
 
 
-BPM, SHELL, GAME = "Steam Big Picture Mode", "XMB Phoenix", "Fake Game"
+BPM, SHELL, GAME, OTHER = "Steam Big Picture Mode", "XMB Phoenix", "Fake Game", "Other Game"
 
 
 def store(r):
@@ -323,7 +349,7 @@ def store(r):
     dim = r.colour()
     r.check("which is still there under it", r.front() == BPM and 8 < dim[2] < 120 and dim[2] > 1.5*dim[0], dim)
     before = len(r.typed())
-    r.tap(e.BTN_DPAD_DOWN)
+    r.down()
     r.check("and hears nothing meanwhile", len(r.typed()) == before, r.typed()[before:])
     r.tap(e.BTN_MODE)
     r.check("the PS button goes back to it", wait(lambda: r.overlay() == "closed", 4) and r.front() == BPM)
@@ -342,8 +368,7 @@ def store(r):
     r.shot("over-its-game")
     r.tap(e.BTN_SOUTH)
     r.check("quit, it leaves the store", wait(lambda: not r.has(GAME) and r.front() == BPM, 6), r.windows())
-    r.tap(e.BTN_MODE)
-    wait(lambda: r.overlay() == "closed", 4)
+    r.check("and the XMB goes by itself", wait(lambda: r.overlay() == "closed", 6))
     time.sleep(1)
     r.tap(e.BTN_MODE)
     wait(lambda: r.overlay() == "open", 4)
@@ -353,8 +378,7 @@ def store(r):
     r.check("which is quit the same way", wait(lambda: not r.has(BPM), 6), r.asked()[-2:])
     r.check("Steam's ordinary window is never seen", wait(lambda: "Steam" in (r.home / "opened").read_text().splitlines(), 4)
             and r.front() == SHELL and wait(lambda: not r.has("Steam"), 4), r.windows())
-    if r.overlay() == "open":
-        r.tap(e.BTN_MODE)
+    r.check("nor the XMB that was over it", wait(lambda: r.overlay() == "closed", 6))
     time.sleep(2)
     r.shot("after")
     r.check("and the shell is back out of black", r.front() == SHELL and max(r.colour()) > 25, r.colour())
@@ -389,7 +413,7 @@ def game(r):
             and not any(what != "move" for t, what, c in r.typed()), r.typed())
     r.tap(e.BTN_MODE)
     r.check("the PS button brings the XMB up over it", wait(lambda: r.overlay() == "open", 4))
-    time.sleep(1.2)
+    time.sleep(2)
     r.shot("over-game")
     r.tap(e.BTN_NORTH)      # triangle, then the only thing in its list
     time.sleep(0.8)
@@ -407,10 +431,89 @@ def game(r):
     wait(lambda: r.overlay() == "open", 4)
     time.sleep(1.5)
     r.tap(e.BTN_SOUTH)
+    time.sleep(0.7)
+    r.check("quitting goes to black", max(r.colour()) < 12, r.colour())
     r.check("on the row that quits it", wait(lambda: not r.has(GAME), 6), r.log()[-900:])
-    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "closed", 6)
     time.sleep(1.5)
+    r.shot("quit")
     r.check("and the shell is there again", r.overlay() == "closed" and r.front() == SHELL and max(r.colour()) > 25, r.windows())
+
+
+def another(r):
+    """One game at a time: choosing a second asks, quits the first and starts it."""
+    r.up()
+    r.key("Return")
+    wait(lambda: r.front() == GAME, 9)
+    time.sleep(1)
+    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "open", 4)
+    time.sleep(1)
+    r.down()
+    time.sleep(0.4)
+    r.tap(e.BTN_SOUTH)
+    r.check("the running game's own row goes back to it", wait(lambda: r.overlay() == "closed", 4) and r.has(GAME), r.windows())
+    time.sleep(0.6)
+    r.tap(e.BTN_MODE)
+    wait(lambda: r.overlay() == "open", 4)
+    time.sleep(1)
+    for _ in range(2):
+        r.down()
+        time.sleep(0.4)
+    r.shot("row")
+    r.tap(e.BTN_SOUTH)
+    time.sleep(1)
+    r.shot("asks")
+    r.check("another one asks first", r.has(GAME) and not r.has(OTHER), r.windows())
+    r.tap(e.BTN_SOUTH)
+    r.check("then the first is quit", wait(lambda: not r.has(GAME), 6), r.windows())
+    r.check("and the second comes up", wait(lambda: r.front() == OTHER and r.overlay() == "closed", 12), r.windows())
+    time.sleep(1)
+    r.check("on the whole screen", r.colour() == [128, 48, 16], r.colour())
+
+
+def no_proton(r):
+    """Set to a Proton that has been deleted, a game is not started without one."""
+    r.up()
+    config = r.home / ".steam/steam/config"
+    config.mkdir()
+    tool = r.home / ".steam/steam/compatibilitytools.d/There"
+    tool.mkdir(parents=True)
+    (tool / "compatibilitytool.vdf").write_text('"compatibilitytools"\n{\n"compat_tools"\n{\n"Proton-There"\n{\n}\n}\n}\n')
+    mapping = '"a"\n{\n"CompatToolMapping"\n{\n"0"\n{\n"name" "Proton-There"\n}\n"999999"\n{\n"name" "%s"\n"config" ""\n}\n}\n}\n'
+    (config / "config.vdf").write_text(mapping % "Proton-Gone")
+    r.key("Return")
+    time.sleep(1)
+    r.shot("says")
+    r.check("it says which one is missing", not r.asked() and "set to Proton-Gone, which is not installed" in r.log(), r.asked())
+    r.key("Return")
+    time.sleep(0.5)
+    (config / "config.vdf").write_text(mapping % "Proton-There")
+    r.key("Return")
+    r.check("and with one that is there it starts", wait(lambda: r.front() == GAME, 9), r.asked())
+
+
+def shut(r):
+    """The window is closed from outside, as a desktop's own shortcut does."""
+    r.up()
+    r.windows()
+    subprocess.run(["swaymsg", "[title=.*]", "kill"], env=r.env, capture_output=True, timeout=5)
+    r.check("that ends it", wait(lambda: r.shell.poll() is not None, 8))
+    r.check("without falling over", "terminat" not in r.log() and "Fatal" not in r.log(), r.log()[-500:])
+
+
+def flags(r):
+    """Its own gamescope is left out, the rest of its launch options stays."""
+    r.up()
+    r.key("Return")
+    r.check("the game comes up", wait(lambda: r.front() == GAME, 9), r.windows())
+    time.sleep(1)
+    r.shot("up")
+    r.check("on the whole screen", r.colour() == [16, 128, 48], r.colour())
+    pid = next((p for p in Path("/proc").glob("[0-9]*") if (p / "cmdline").exists()
+                and f"{r.home}/window.py\0steam_app".encode() in (p / "cmdline").read_bytes()
+                and b"python" in (p / "cmdline").read_bytes().split(b"\0")[0]), None)
+    r.check("with the rest of its launch options", pid and b"KEPT=yes" in (pid / "environ").read_bytes().split(b"\0"))
 
 
 def question(r):
@@ -454,8 +557,8 @@ def main(parts):
     box = Path(tempfile.mkdtemp(prefix="xf-stage-", dir=os.environ.get("TMPDIR")))
     failed = 0
 
-    def one(what, column, files=None):
-        r = Rig(box, what.__name__, column, files)
+    def one(what, column, files=None, kind=None):
+        r = Rig(box, kind or what.__name__, column, files)
         try:
             what(r)
             bad = [l for l in r.log().splitlines() if "[error]" in l or "[critical]" in l]
@@ -467,7 +570,7 @@ def main(parts):
             r.check("no crash", "critical" not in r.log(), r.log()[-600:])
         return r
     try:
-        with ThreadPoolExecutor(5) as pool:
+        with ThreadPoolExecutor(6) as pool:
             for job in [pool.submit(one, *p) for p in parts]:
                 r = job.result()
                 print("\n".join(r.said), flush=True)
@@ -481,4 +584,6 @@ def main(parts):
 
 
 if __name__ == "__main__":
-    sys.exit(main([(store, "games"), (game, "games"), (question, "games"), (outside, "games"), (refused, "games")]))
+    sys.exit(main([(store, "games"), (game, "games"), (question, "games"), (outside, "games"), (refused, "games"),
+                   (another, "games"), (shut, "games"), (no_proton, "games"),
+                   *([(flags, "games", None, "gamescope")] + [(flags, "games", None, "scopebuddy")] * bool(shutil.which("scb")))]))

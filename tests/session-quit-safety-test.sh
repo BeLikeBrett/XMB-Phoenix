@@ -133,8 +133,8 @@ TERMINAL_PID=$(cat "$SANDBOX/terminal.pid" 2>/dev/null)
 # --- Drive the shell --------------------------------------------------------
 #
 # The layout holds the Game column and nothing else, so no keypress is spent
-# finding it: RETURN launches, RETURN again hits the "Quit <title>" row that
-# takes its place at the top of the column.
+# finding it: RETURN launches, and UP from there is the Quit Game row that has
+# come in above it.
 #
 echo '{"columns":[{"id":"game","type":"games"}]}' > "$SANDBOX/layout.json"
 mkdir -p "$SANDBOX/.config/xmb-phoenix"
@@ -146,6 +146,7 @@ key() {  # key <scancode> <keysym>
 
 RETURN="40 13"
 ESCAPE="41 27"
+UP="82 1073741906"
 
 LOG="$SANDBOX/xms.log"
 
@@ -153,7 +154,8 @@ LOG="$SANDBOX/xms.log"
     sleep 6                       # library scan + first frames
     key $RETURN; sleep 4          # launch -> /proc scan finds the game
     key $ESCAPE; sleep 2          # the screen is black while a game starts; bring the shell back
-    key $RETURN; sleep 3          # quit
+    key $UP; sleep 0.5
+    key $RETURN; sleep 4          # quit
     echo quit
 } | env \
         HOME="$SANDBOX" \

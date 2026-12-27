@@ -1,0 +1,25 @@
+#!/bin/sh
+# What `gamescope` is inside the shell, first in the PATH of everything started there.
+#
+# Launch options written for a desktop give a game a gamescope of its own. The
+# shell is in one already, and a second one inside it breaks: "CreateSwapchainKHR:
+# Creating swapchain for non-Gamescope swapchain". So gamescope's own options are
+# dropped, as SteamOS has people do by hand, and the rest runs as it was written.
+if [ -n "${PHOENIX_STAGE:-}" ]; then
+    whole=$*
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --) shift; break ;;
+            --mangoapp) export MANGOHUD=1 ;;
+        esac
+        shift
+    done
+    if [ $# -gt 0 ]; then
+        echo "xmb-phoenix: already in a gamescope, leaving out: gamescope ${whole%% -- *}" >&2
+        exec "$@"
+    fi
+    echo "xmb-phoenix: no command after -- in: gamescope $whole" >&2
+    exit 1
+fi
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH=$(printf %s "$PATH" | tr : '\n' | grep -Fxv -- "$here" | paste -sd:) exec gamescope "$@"

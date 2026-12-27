@@ -123,6 +123,67 @@ std::vector<std::string> launch_args(std::string_view app_id) {
     return args;
 }
 
+std::string missing_proton(std::string_view app_id) {
+    /* config.vdf: "CompatToolMapping" { "<id>" { "name" "<tool>" ... } ... } */
+    const auto root = home() / ".steam/steam";
+    const auto text = read(root / "config/config.vdf");
+    const auto between = [&text](std::size_t from) {     // the next thing in quotes
+        const auto a = text.find('"', from), b = a == text.npos ? a : text.find('"', a + 1);
+        return b == text.npos ? std::pair{std::string{}, text.npos} : std::pair{text.substr(a + 1, b - a - 1), b + 1};
+    };
+    auto at = text.find("\"CompatToolMapping\"");
+    if(at == text.npos) {
+        return {};
+    }
+    int depth = 0;
+    std::string tool;
+    for(at = text.find('{', at); at < text.size(); at++) {
+        if(text[at] == '{') {
+            depth++;
+        } else if(text[at] == '}' && --depth <= 0) {
+            break;
+        } else if(text[at] == '"') {
+            const auto [word, end] = between(at);
+            if(end == text.npos) {
+                break;
+            }
+            at = end - 1;
+            if(depth == 1 && word == app_id) {
+                const auto close = text.find('}', end), name = text.find("\"name\"", end);
+                if(name < close) {
+                    tool = between(name + 6).first;
+                }
+                break;
+            }
+        }
+    }
+    /* Valve's own are fetched by Steam when they are not there. */
+    if(tool.empty() || tool.starts_with("proton_") || tool.starts_with("steamlinuxruntime")) {
+        return {};
+    }
+    std::vector<std::filesystem::path> places{root / "compatibilitytools.d", home() / ".steam/root/compatibilitytools.d",
+        "/usr/share/steam/compatibilitytools.d", "/usr/local/share/steam/compatibilitytools.d"};
+    if(const char* more = std::getenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS")) {
+        std::istringstream dirs(more);
+        for(std::string dir; std::getline(dirs, dir, ':');) {
+            places.emplace_back(dir);
+        }
+    }
+    bool any = false;
+    for(const auto& place : places) {
+        std::error_code ec;
+        for(const auto& entry : std::filesystem::directory_iterator(place, ec)) {
+            const auto said = read(entry.path() / "compatibilitytool.vdf");
+            any = any || !said.empty();
+            if(entry.path().filename() == tool || said.find('"' + tool + '"') != said.npos) {
+                return {};
+            }
+        }
+    }
+    /* None found at all means they are kept somewhere we do not know. */
+    return any ? tool : std::string{};
+}
+
 bool is_window(const stage::window& w) { return w.kind == stage::kind::steam || is_big_picture(w); }
 bool is_big_picture(const stage::window& w) { return w.kind == stage::kind::big_picture; }
 

@@ -205,7 +205,9 @@ struct display {
 };
 
 display& screen() {
-    static display d;
+    /* Never taken down: when the display goes, Xlib calls exit() with the overlay's
+     * thread still in here. */
+    static auto& d = *new display;
     return d;
 }
 

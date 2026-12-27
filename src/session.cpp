@@ -470,7 +470,7 @@ bool busy() {
  * the game by construction — no compositor has its exe under steamapps. The
  * ancestor check below is belt-and-braces for the same invariant.
  */
-bool quit_current() {
+bool quit_current(bool force) {
     std::lock_guard lock(mutex);
 
     if(current_status.state != state::running || current_status.pid <= 0) {
@@ -497,12 +497,12 @@ bool quit_current() {
             spdlog::warn("Session: refusing to signal pid {} — it is us or one of our ancestors", pid);
             continue;
         }
-        if(::kill(pid, SIGTERM) == 0) {
+        if(::kill(pid, force ? SIGKILL : SIGTERM) == 0) {
             ++signalled;
         }
     }
 
-    spdlog::info("Session: sent SIGTERM to {} process(es) of {}", signalled, current_status.title);
+    spdlog::info("Session: sent {} to {} process(es) of {}", force ? "SIGKILL" : "SIGTERM", signalled, current_status.title);
     return signalled > 0;
 }
 

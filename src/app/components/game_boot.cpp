@@ -73,6 +73,9 @@ result game_boot::tick(app::shell* xmb) {
     if(!shell) {
         shell = xmb;
         xmb->set_media_playing(true);   // the shell's own music goes with the picture
+        if(xmb->black_below()) {
+            since -= std::chrono::seconds(1);   // one game was quit for this one
+        }
     }
     if(lifting_since) {
         xmb->get_window()->set_idle(false);
@@ -159,6 +162,96 @@ result game_boot::on_action(action a) {
     return result::success;
 }
 
+game_quit::~game_quit() {
+    if(shell) {
+        shell->set_media_playing(false);
+    }
+}
+
+float game_quit::black() const {
+    const auto now = clock::now();
+    const auto part = [now](clock::time_point t) {
+        return smoothstep01(std::clamp(std::chrono::duration<float>(now - t).count()/fade_seconds, 0.0f, 1.0f));
+    };
+    return lifting_since ? 1.0f - part(*lifting_since) : part(since);
+}
+
+result game_quit::tick(app::shell* xmb) {
+    const auto now = clock::now();
+    if(!shell) {
+        shell = xmb;
+        xmb->set_media_playing(true);
+    }
+    if(lifting_since) {
+        return black() <= 0.0f ? result::close : result::success;
+    }
+    if(!asked) {
+        if(black() >= 1.0f) {
+            asked = now;
+            session::quit_current();
+        }
+        return result::success;
+    }
+    if(session::current().state == session::state::idle) {
+        if(!gone) {
+            gone = now;
+            if(then) {
+                /* It puts a screen of its own over this one, and this one goes
+                 * once that is black. */
+                then();
+                return result::success;
+            }
+            if(xmb->get_ingame_mode() && xmb->on_back_out) {
+                xmb->on_back_out();     // the shell itself is below, coming out of black
+                return result::success;
+            }
+        }
+        const float waited = std::chrono::duration<float>(now - *gone).count();
+        if(then) {
+            return waited > 1.0f ? result::close : result::success;
+        }
+        if(xmb->get_ingame_mode() && xmb->on_back_out) {
+            return xmb->ingame_open() || xmb->ingame_fade() <= 0.1f ? result::close : result::success;
+        }
+        lifting_since = now;
+    } else if(std::chrono::duration<float>(now - *asked).count() > patience_seconds) {
+        lifting_since = now;
+        xmb->emplace_overlay<message_overlay>("Quit Game"_(),
+            "The game is not responding.\nDo you want to force it to quit?\nAnything it has not saved is lost."_(),
+            std::vector<std::string>{"Yes"_(), "No"_()},
+            [xmb](unsigned int choice) {
+                if(choice == 0) {
+                    session::quit_current(true);
+                    xmb->emplace_overlay<game_quit>();
+                }
+            }, true, []{}, 1u);
+    }
+    return result::success;
+}
+
+void game_quit::render(dreamrender::gui_renderer& renderer, app::shell* xmb) {
+    const float alpha = black();
+    renderer.draw_rect(glm::vec2{0.0f, 0.0f}, glm::vec2{1.0f, 1.0f}, glm::vec4(0.0f, 0.0f, 0.0f, alpha));
+    const float waited = asked ? std::chrono::duration<float>(clock::now() - *asked).count() - busy_after_seconds : 0.0f;
+    if(waited > 0.0f && !gone && !lifting_since) {
+        xmb->render_clock_glyph(renderer, std::min(1.0f, waited/0.4f), true);
+    }
+}
+
+void with_nothing_running(app::shell* xmb, std::function<void()> then) {
+    if(session::current().state == session::state::idle) {
+        then();
+        return;
+    }
+    /* `msg_need_quit_game_to_operate_ask`. */
+    xmb->emplace_overlay<message_overlay>("Quit Game"_(),
+        "To perform this operation, you must quit the game.\nDo you want to quit the game now?"_(),
+        std::vector<std::string>{"Yes"_(), "No"_()},
+        [xmb, then = std::move(then)](unsigned int choice) {
+            if(choice == 0) { xmb->emplace_overlay<game_quit>(then); }
+        }, true);
+}
+
 void with_steam(app::shell* xmb, std::function<void()> then) {
     if(!steam::elsewhere()) {
         then();
@@ -175,15 +268,14 @@ result open_store(app::shell* xmb) {
     if(now.game_id == session::store_id && session::show_game()) {
         return result::success | result::ok_sound;
     }
-    if(now.state != session::state::idle) {
-        xmb->emplace_overlay<message_overlay>("Steam Store"_(),
-            "Quit the game that is running first."_(), std::vector<std::string>{"OK"_()}, [](unsigned int) {});
-        return result::failure;
-    }
-    with_steam(xmb, [xmb] {
-        session::open_store();
-        overlay::link::tell(std::string{"launched "} + session::store_id);
-        xmb->emplace_overlay<game_boot>("Steam Store"_(), session::store_id);
+    with_nothing_running(xmb, [xmb] {
+        with_steam(xmb, [xmb] {
+            session::open_store();
+            if(!xmb->get_ingame_mode()) {
+                overlay::link::tell(std::string{"launched "} + session::store_id);
+            }
+            xmb->emplace_overlay<game_boot>("Steam Store"_(), session::store_id);
+        });
     });
     return result::success | result::ok_sound;
 }

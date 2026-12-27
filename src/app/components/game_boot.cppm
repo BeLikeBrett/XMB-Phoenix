@@ -81,6 +81,42 @@ export class game_boot : public component, public action_receiver {
         static constexpr float untracked_seconds = 8.0f;
 };
 
+/*
+ * And the way back, for the Quit Game row: black, the game closed behind it, and
+ * the column again. `then` is for what had to wait for that.
+ */
+export class game_quit : public component, public action_receiver {
+    public:
+        explicit game_quit(std::function<void()> then = {}) : then(std::move(then)) {}
+        ~game_quit() override;
+
+        result tick(app::shell*) override;
+        void render(dreamrender::gui_renderer& renderer, app::shell*) override;
+        /* Nothing to press: it is on its way. */
+        result on_action(action) override { return result::success; }
+
+        [[nodiscard]] bool is_opaque() const override { return true; }
+        [[nodiscard]] float shell_visibility() const override { return black() >= 1.0f ? -1.0f : 1.0f; }
+        [[nodiscard]] bool covers_background() const override { return black() >= 1.0f; }
+    private:
+        using clock = std::chrono::steady_clock;
+
+        [[nodiscard]] float black() const;
+
+        std::function<void()> then;
+        clock::time_point since = clock::now();
+        std::optional<clock::time_point> asked, gone, lifting_since;
+        app::shell* shell = nullptr;
+
+        static constexpr float fade_seconds = 0.45f;
+        static constexpr float busy_after_seconds = 1.5f;
+        /* Then it is asked about. Wine takes a few seconds over a big game. */
+        static constexpr float patience_seconds = 12.0f;
+};
+
+/* Runs `then`, asking first, in the console's words, where a game has to go for it. */
+export void with_nothing_running(app::shell* xmb, std::function<void()> then);
+
 /* Steam's store, on this screen like a game. */
 export result open_store(app::shell* xmb);
 /* Runs `then`, asking first where that takes Steam off the desktop. */

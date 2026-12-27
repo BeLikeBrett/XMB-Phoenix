@@ -6,6 +6,26 @@ happened.
 
 ---
 
+## 2026-12-27 — games that start, and Quit Game as on the console
+
+- **Fixed: games with gamescope or ScopeBuddy in their launch options failed** with "Creating
+  swapchain for non-Gamescope swapchain". Their gamescope is left out in here, the other options
+  stay (`scripts/inside/gamescope`, `docs/STAGE.md`).
+- **A game set to a Proton that is not installed any more says so.** Steam started it without one.
+- **The disc turns into the game's tile** along with the backdrop, after two seconds. It has no
+  "Format Disc" line, and its game is not in the list a second time.
+- **"Starting …" is gone** from the column. **Quit Game** has Sony's icon, the title under it, and
+  the console's place: after the store, before the disc. Quitting goes to black and comes back to
+  the column by itself; before, the XMB stayed open over nothing.
+- The game behind the XMB is much darker, and it says how to go back. Choosing another game asks to
+  quit the first; choosing the one that runs goes back to it.
+- **Folders under the cursor are smaller**: 0.117 of the screen, off films of real consoles, not
+  0.166. The rows of Photo, Music and Video keep their names and second lines.
+- Closing the shell's window from outside ended in a crash report. It just ends now.
+
+Tests: `tests/steam-test.py` has parts for the launch options, a missing Proton, a second game and a
+window closed from outside; all with a pretend Steam. `tests/disc-test.py` for the disc.
+
 ## 2026-12-27 — it opens again, and leaves Steam alone
 
 - **Fixed: from the app menu nothing opened.** The launcher asks the shell for the size of the

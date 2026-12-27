@@ -654,9 +654,9 @@ void draw_disc(dreamrender::gui_renderer& renderer, const dreamrender::texture& 
     const menu::menu_entry& entry, float cx, float cy, float size)
 {
     const float p = entry.get_disc_progress(), in = p*p*(3.0f - 2.0f*p);
-    const float d = size*disc_scale*glm::mix(0.85f, 1.0f, in);
+    const float d = size*disc_scale*glm::mix(0.85f, 1.0f, in), shown = in*(1.0f - entry.get_disc_read());
     renderer.draw_image_turned(disc.imageView.get(), cx/static_cast<float>(renderer.aspect_ratio), cy,
-        d, d, 0.0f, glm::vec4(1.0f, 1.0f, 1.0f, in));
+        d, d, 0.0f, glm::vec4(1.0f, 1.0f, 1.0f, shown));
 }
 
 /*
@@ -780,6 +780,11 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
                 inner, ps3_game_icon_aspect);
         }
     } else if(const auto* disc = entry.get_disc(); disc != nullptr) {
+        if(const float read = entry.get_disc_read(); read > 0.0f) {
+            renderer.push_color(glm::vec4(1.0f, 1.0f, 1.0f, read));
+            draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
+            renderer.pop_color();
+        }
         draw_disc(renderer, *disc, entry, icon_cx, y, art_size);
     } else {
         draw_icon(renderer, entry.get_icon(), icon_cx, y, art_size, icon_aspect);
@@ -877,10 +882,12 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
         const float width = picture ? art_size*std::min(art_shape, icon_aspect) : 0.0f;
         label_x = std::max(label_x, (icon_cx + std::max(thumbnail->name_at, width/2.0f + game_label_gap))
             / static_cast<float>(renderer.aspect_ratio));
-    } else if(game_row && entry.get_disc() == nullptr) {
+    } else if(game_row) {
         const float width = art_size*(icon_aspect != ps3_game_icon_aspect ? folder_frame_aspect : icon_aspect);
-        label_x = std::max(label_x, (icon_cx + width/2.0f + game_label_gap)
+        const float past = std::max(label_x, (icon_cx + width/2.0f + game_label_gap)
             / static_cast<float>(renderer.aspect_ratio));
+        /* A disc is narrower than a tile, and the title makes room as it becomes one. */
+        label_x = entry.get_disc() == nullptr ? past : glm::mix(label_x, past, entry.get_disc_read());
     }
 
     /*
@@ -896,7 +903,9 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
      * and a deliberate one. `row_idle` is 1 throughout for a Friend, so every
      * idle-driven fade below reads it as "active".
      */
-    const float row_idle = friend_entry != nullptr ? 1.0f : idle;
+    /* And so do the rows of Photo, Music and Video, on the console itself: every one
+     * keeps its name and its second line (docs/MEDIA.md). */
+    const float row_idle = friend_entry != nullptr || thumbnail ? 1.0f : idle;
     if(t <= 0.0f && row_idle <= 0.0f) {
         return;
     }
@@ -956,7 +965,7 @@ void draw_row(dreamrender::gui_renderer& renderer, const menu::menu_entry& entry
          * explains. Same line, same measured gap and size; only the condition
          * for drawing it differs.
          */
-        const float subtitle_alpha = friend_entry != nullptr ? label_alpha : t*label_alpha;
+        const float subtitle_alpha = friend_entry != nullptr || thumbnail ? label_alpha : t*label_alpha;
         if(subtitle_alpha > 0.0f && !entry.get_description().empty()) {
             const float subtitle_y = label_y + row_subtitle_gap;
             draw_text_shadow(renderer, entry.get_description(), label_x, subtitle_y,
@@ -1496,6 +1505,13 @@ void main_menu::render(dreamrender::gui_renderer& renderer) {
     }
     if(current_submenu) {
         current_submenu->get_button_actions(buttons);
+    }
+    /* Over a game the console says how to get back to it. */
+    if(xmb->get_ingame_mode() && xmb->on_back_out && !in_submenu) {
+        buttons.clear();
+        if(!xmb->has_inline_overlay()) {
+            buttons.emplace_back(action::cancel, "Back to Game Screen"_());
+        }
     }
     /*
      * Left edge and row y, docs/research/BRIEF-prompt-row.md / docs/research/PS3-XMB-REFERENCE.md

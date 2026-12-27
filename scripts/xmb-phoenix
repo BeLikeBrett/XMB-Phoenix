@@ -37,12 +37,14 @@ if [ -z "${PHOENIX_ROOT:-}" ] && [ -x "$BIN/xmb-phoenix.bin" ]; then
     BUILD_DIR=$BIN
     SHARE_DIR=$BIN/../share
     LOCALE_DIR=$SHARE_DIR/locale
+    INSIDE_DIR=$SHARE_DIR/xmb-phoenix/inside
 else
     for candidate in "$ROOT_DIR/build/default" "$ROOT_DIR/build/dev"; do
         if [ -x "$candidate/xmb-phoenix.bin" ]; then
             BUILD_DIR=$candidate
             SHARE_DIR=$BUILD_DIR/share
             LOCALE_DIR=$BUILD_DIR/locales
+            INSIDE_DIR=$ROOT_DIR/scripts/inside
             break
         fi
     done
@@ -71,6 +73,8 @@ esac
 if [ "${1:-}" = "--inside" ]; then
     shift
     [ -z "${PHOENIX_STARTED:-}" ] || rm -f "$PHOENIX_STARTED"
+    # For launch options that bring a gamescope of their own: see the file.
+    export PATH="$INSIDE_DIR:$PATH"
     status=0
     "$BUILD_DIR/xmb-phoenix.bin" "$@" || status=$?
     # Steam lives in here with us. Give it the chance to close properly.

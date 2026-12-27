@@ -112,6 +112,8 @@ this column and what does not:
 | Installed Software | "PlayStation®3 or PlayStation®2 format software installed in the system storage." |
 | Downloaded Data | "This icon is displayed for game or expansion data downloaded to the system storage." |
 
+The order of the column here is the table's: the store, Quit Game, the disc, the list.
+
 Note that **"Quit Game" only exists while a game is running** — which XMB Phoenix
 already models (`games_menu.cpp` adds and removes the row with the running
 process).
@@ -845,3 +847,23 @@ was silent and the sound choice is reasoned from the asset set, not measured.
 
 **Still different:** the clock bar's rim is fainter over bright art, and the plate
 with the launcher's name is lighter and has no round corners.
+
+## 21. The disc and Quit Game, off real consoles — 2026-12-27
+
+From films of consoles: archive.org `ps-3-user-interface`, `g4tv.com-video26765` and
+`15093-t-ps-3-launch-interface-gt`, Dailymotion `xts84g` (the XMB over a game, firmware 2.41).
+
+* **A disc** is the disc and the title, with no second line for a PS3 game. After 1.9 to 2.0 s
+  under the cursor the backdrop comes and **the disc turns into the game's own tile**, all in about
+  a quarter of a second.
+* **The game whose disc is in is not in the list as well** (ours: a real console has either the
+  disc or the download). Remove Disc brings it back.
+* **The XMB over a game** opens on **Quit Game**: the circle with the two strokes (`tex_quit`), the
+  game's title on the second line. The disc is under it.
+* The game behind is dimmed to about a fifth (110 of 255 becomes 29, over a black of 12). No wave.
+  Bottom right it says how to go back (`msg_help_back_to_game`, "Back to Game Screen").
+* Choosing something else to run asks first, in the words of `msg_need_quit_game_to_operate_ask`.
+* **Not found on film:** what quitting looks like. `explore_category_game` has no question for the
+  row itself, only the PS button's own menu does (`impose_plugin`), so the row does not ask. Black,
+  the game closed behind it, and the column again is **ours**, as is the question after 12 s when a
+  game does not close.

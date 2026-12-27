@@ -139,6 +139,7 @@ endif()
 
 install(TARGETS phoenix RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(PROGRAMS scripts/xmb-phoenix DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(PROGRAMS scripts/inside/gamescope DESTINATION "${CMAKE_INSTALL_DATADIR}/xmb-phoenix/inside")
 
 # ------------------------------------------------------------------ assets --
 

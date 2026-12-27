@@ -40,6 +40,15 @@ its last picture stays on the screen.
 Keys and mouse moves typed for Steam's windows go through XTest to the display in there
 (`src/pad_keys.cpp`), so they cannot reach the desktop.
 
+## Launch options with a gamescope in them
+
+Many people start games with `gamescope -W … -- %command%` or ScopeBuddy. That is a second gamescope
+inside ours, and it breaks: *CreateSwapchainKHR: Creating swapchain for non-Gamescope swapchain*.
+`scripts/inside` is first in the PATH of everything started in here, with a `gamescope` that leaves
+out gamescope's own options and runs what follows the `--`. Everything else in the launch options
+stays: variables, `gamemoderun`, MangoHud. A game that calls `/usr/bin/gamescope` by its full path
+is not caught.
+
 ## Steam
 
 It has to run in there to open its windows there. If it is open on the desktop when a game or the

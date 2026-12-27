@@ -126,6 +126,10 @@ class menu_entry {
         virtual float get_disc_progress() const {
             return 1.0f;
         }
+        /* And how far it has turned into the icon of what is on it. */
+        virtual float get_disc_read() const {
+            return 0.0f;
+        }
         virtual result activate(action action) {
             return result::unsupported;
         }

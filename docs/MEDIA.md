@@ -26,11 +26,18 @@ the motif, so laying a frame over it is **ours**. Which picture it takes is not 
 here a `folder.jpg` or `cover.jpg` (music and videos), else the first file by name, else what is
 in the folders inside.
 
-**Sizes** are read off the pictures of the three columns in Sony's user's guide (`photo001.jpg`,
-`music001.jpg`, `video001.jpg`, `xmb002.jpg`; screens 171 lines high, so to about 1/170). In parts
-of the screen's height: a picture is as tall as a game's, 0.074, and 0.163 under the cursor (the
-guide shows only the first; the second is the game's); a folder 0.066 and 0.166; a disc 0.09 under
-the cursor. The name starts 0.181 from the picture's middle for videos, 0.133 for photos, 0.109
+**Sizes**, in parts of the screen's height: a picture is as tall as a game's, 0.074, and 0.163
+under the cursor; a folder 0.066 and **0.117**; a disc 0.09 under the cursor. The first of each and
+the disc are read off Sony's user's guide (`photo001.jpg`, `music001.jpg`, `video001.jpg`,
+`xmb002.jpg`; screens 171 lines high, so to about 1/170). What is under the cursor is measured
+against the distance between rows on film of real consoles (Dailymotion x2e7ub, x2e53u and x5se7m):
+a folder 1.56 to 1.57 of it in Photo and Music, a picture 2.04 to 2.17. A folder of 0.166, as here
+until 2026-12-27, came from the guide's small pictures and was wrong.
+
+**Every row keeps its name and its second line**, under the cursor or not, for as long as the column
+is up: so on the same films.
+
+The name starts 0.181 from the picture's middle for videos, 0.133 for photos, 0.109
 for music. In an opened folder the same: **inferred**, the guide has no picture of one.
 
 **A video's picture** is the poster inside the file, else a frame a tenth of the way in; if

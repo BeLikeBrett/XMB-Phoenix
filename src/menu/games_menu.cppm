@@ -74,18 +74,19 @@ class game_row : public wide_action_menu_entry {
         std::string id;
 
         /*
-         * The disc in the drive: a disc, never the title's picture. Its backdrop
-         * comes once the cursor has rested on it, as the console has to read the
-         * disc for it.
+         * The disc in the drive. Once the cursor has rested on it, and the console
+         * has read it, it turns into the title's own tile and the backdrop comes.
          */
         bool disc = false;
         std::shared_ptr<dreamrender::texture> disc_art;
         std::chrono::steady_clock::time_point disc_since{};
         bool read = false;
+        float read_part = 0.0f;     // how far the disc has turned into the title's tile
 
         const dreamrender::texture* get_disc() const override {
             return disc_art && disc_art->loaded ? disc_art.get() : nullptr;
         }
+        float get_disc_read() const override { return read_part; }
         /* How far in it is, for a disc that has just gone in. */
         float get_disc_progress() const override {
             return std::min(1.0f, std::chrono::duration<float>(
@@ -199,6 +200,8 @@ class games_menu : public simple_menu {
          * on the next tick, not under the row that asked. */
         void insert_disc(std::string id);
         [[nodiscard]] bool on_disc() const;
+        /* The one whose disc is in is not in the list as well. */
+        [[nodiscard]] bool is_in_drive(const library::game& game) const;
         std::shared_ptr<dreamrender::texture> disc_art;
         std::chrono::steady_clock::time_point disc_since{};
         bool disc_changed = false;

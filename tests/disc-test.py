@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageStat
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILD = pathlib.Path(os.environ.get("PHOENIX_BUILD_DIR", ROOT / "build/dev")).resolve()
 KEYS = {"down": "81 1073741905", "up": "82 1073741906", "ok": "40 13", "back": "41 27", "options": "43 9", "group": "57 1073741881"}
-TITLES = {"101": "A", "102": "B"}
+TITLES = {"101": "A", "102": "B", "103": "C"}
 
 
 def run(box, conf_shell, *steps):
@@ -94,6 +94,7 @@ def main():
         "start": ({}, "down", "ok", 0.5, "ok", 1),
         "from a folder": ({}, "group", 0.3, "ok", 0.8, "down", "ok", 2, "ok", 1),
         "remembered": ({"disc": "steam:102"}, "ok", 1),
+        "no twin": ({"disc": "steam:102"}, "down", "down", "ok", 1),
         "taken out": ({"disc": "steam:102"}, "options", 0.4, "ok", 1),
         "off": ({"game-discs": False, "disc": "steam:102"}, "ok", 1),
     }
@@ -110,13 +111,16 @@ def main():
         early, late, after = got["in"]["shots"]
         # The disc is 33 across around (187, 169); a title's tile would be 105 wide there.
         ground = lambda s: bright(s, 146, 169) - bright(s, 120, 169)
-        for when, s in (("at once", late), ("and for good", after)):
+        for when, s in (("at once", late),):
             check(f"a disc is there, {when}", bright(s, 187, 157) > bright(s, 146, 169) + 15 and bright(s, 187, 181) > bright(s, 146, 169) + 15
                   and abs(ground(s)) < 8, [bright(s, *at) for at in ((187, 157), (187, 181), (146, 169), (120, 169))])
         still = ImageStat.Stat(ImageChops.difference(early, late).crop((176, 158, 198, 180))).mean[0]
         check("lying still", still < 1, still)
         behind = ImageStat.Stat(ImageChops.difference(late, after).crop((420, 60, 600, 300))).mean
         check("rested on, its title's backdrop comes up", max(behind) > 20, behind)
+        check("and the disc becomes its tile", bright(after, 187, 145) < bright(after, 120, 145) - 20 and abs(bright(late, 187, 145) - bright(late, 120, 145)) < 8,
+              [bright(s, x, 145) for s in (late, after) for x in (187, 120)])      # its picture has bars above and below
+        check("the game in the drive is not in the list as well", got["no twin"]["disc"] == "steam:103", got["no twin"]["disc"])
         check("the disc starts the game", got["start"]["started"] == "102", got["start"]["started"])
         check("from inside a folder too", got["from a folder"]["started"] == "102", got["from a folder"]["started"])
         check("the disc is still in next time", got["remembered"]["started"] == "102", got["remembered"]["started"])

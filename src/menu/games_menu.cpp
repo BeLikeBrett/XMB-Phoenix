@@ -75,8 +75,13 @@ games_menu::~games_menu() {
 
 void games_menu::show_running() {
     running_game_id = session::current().game_id;
+    config::CONFIG.reload();    // the shell below may have changed the disc, or anything else
     rebuild_entries();
-    selected_submenu = 0;       // the row that quits it
+    if(const auto it = std::ranges::find_if(entries, [](const auto& e) { return dynamic_cast<const quit_row*>(e.get()); });
+        it != entries.end())
+    {
+        selected_submenu = static_cast<unsigned int>(it - entries.begin());
+    }
 }
 
 void games_menu::insert_disc(std::string id) {
@@ -93,6 +98,10 @@ bool games_menu::on_disc() const {
     return row != nullptr && row->disc;
 }
 
+bool games_menu::is_in_drive(const library::game& game) const {
+    return config::CONFIG.gameDiscs && !game.id.empty() && game.id == config::CONFIG.disc;
+}
+
 unsigned int games_menu::first_title() const {
     const auto it = std::ranges::find_if(entries, [](const auto& e) {
         return !dynamic_cast<const quit_row*>(e.get()) && !dynamic_cast<const store_row*>(e.get());
@@ -102,13 +111,17 @@ unsigned int games_menu::first_title() const {
 
 void games_menu::read_disc() {
     const auto now = std::chrono::steady_clock::now();
-    const bool away = now - std::exchange(ticked, now) > std::chrono::milliseconds(500);    // in another column
+    const auto passed = now - std::exchange(ticked, now);
+    const bool away = passed > std::chrono::milliseconds(500);    // in another column
     if(!on_disc() || away) {
         resting_since = now;
     }
     for(auto& e : entries) {
         if(auto* row = dynamic_cast<game_row*>(e.get()); row && row->disc) {
-            row->read = now - resting_since > std::chrono::milliseconds(1500);
+            /* Two seconds, then a quarter of one for all of it (docs/DIGITAL-GAMES.md). */
+            row->read = now - resting_since > std::chrono::milliseconds(2000);
+            const float step = std::chrono::duration<float>(passed).count()/0.25f;
+            row->read_part = away ? 0.0f : std::clamp(row->read_part + (row->read ? step : -step), 0.0f, 1.0f);
         }
     }
 }
@@ -377,8 +390,8 @@ std::unique_ptr<menu_entry> games_menu::make_entry(const library::game& game, bo
             insert_disc(game.id);
             return result::success | result::ok_sound;
         },
-        /* Worded like the firmware's own "PlayStation\u00ae2 Format Disc". */
-        disc ? std::format("{} Format Disc", launcher_name(game.src)) : installed_when(game));
+        /* A PS3 game's disc has its title and no second line. */
+        disc ? std::string{} : installed_when(game));
     entry->id = game.id;
     if(disc) {
         if(!disc_art) {
@@ -407,11 +420,7 @@ std::unique_ptr<menu_entry> games_menu::make_entry(const library::game& game, bo
 std::unique_ptr<action_menu_entry> games_menu::make_quit_entry(const session::status& status) {
     dreamrender::texture texture(loader.getDevice(), loader.getAllocator());
 
-    auto label = status.state == session::state::running
-        ? "Quit "_() + status.title
-        : "Starting "_() + status.title + "...";
-
-    auto entry = std::make_unique<quit_row>(std::move(label), std::move(texture),
+    auto entry = std::make_unique<quit_row>("Quit Game"_(), std::move(texture),
         std::function<result()>{},
         [this](action a) {
             if(a == action::options && xmb->make_pad_mouse) {
@@ -424,11 +433,12 @@ std::unique_ptr<action_menu_entry> games_menu::make_quit_entry(const session::st
             if(a != action::ok) {
                 return result::unsupported;
             }
-            return session::quit_current() ? result::success : result::unsupported;
-        });
+            xmb->emplace_overlay<app::game_quit>();
+            return result::success | result::ok_sound;
+        }, status.title);
 
     loader.loadTexture(&entry->get_icon(),
-        config::CONFIG.asset_directory / "icons/icon_category_game.png");
+        config::CONFIG.asset_directory / "icons/icon_action_quit.png");
     return entry;
 }
 
@@ -539,7 +549,7 @@ const library::game* games_menu::selected_game() const {
  */
 void games_menu::rebuild_entries() {
     const auto has_quit = [this] {
-        return !entries.empty() && dynamic_cast<const quit_row*>(entries.front().get());
+        return std::ranges::any_of(entries, [](const auto& e) { return dynamic_cast<const quit_row*>(e.get()) != nullptr; });
     };
     const auto is_store = [](const std::unique_ptr<menu_entry>& e) { return dynamic_cast<const store_row*>(e.get()) != nullptr; };
     const bool had_quit = has_quit();
@@ -560,7 +570,7 @@ void games_menu::rebuild_entries() {
         const auto* folder = dynamic_cast<const game_folder*>(it->get());
         if(folder && folder->showing()) {
             const bool stays = group == grouping::by_format && std::ranges::any_of(games,
-                [&](const library::game& g) { return group_key(g) == folder->key; });
+                [&](const library::game& g) { return group_key(g) == folder->key && !is_in_drive(g); });
             if(stays) {
                 kept = std::move(*it);
                 entries.erase(it);
@@ -593,7 +603,8 @@ void games_menu::rebuild_entries() {
             selected_submenu = static_cast<unsigned int>(i);
         }
     }
-    if(!had_quit && has_quit()) {
+    /* Over the game only: in the shell the cursor stays where the game was started. */
+    if(!had_quit && has_quit() && xmb->get_ingame_mode()) {
         selected_submenu = 0;
     }
 }
@@ -619,13 +630,8 @@ void games_menu::fill_entries() {
     }
     entries.reserve(games.size() + 1);
 
-    /* PS3 behaviour: while a game is running it sits at the top of the column
-     * so quitting it is always one press away. */
-    if(auto status = session::current(); status.state != session::state::idle) {
-        entries.push_back(make_quit_entry(status));
-    }
-
-    /* Not over a game: the store is a thing to run, and one runs at a time. */
+    /* The console's order: the store, Quit Game while there is one to quit, the
+     * disc, and the list (Sony's user's guide, "Game"). The store is not over a game: the store is a thing to run, and one runs at a time. */
     if(steam::installed() && !xmb->get_ingame_mode()) {
         auto icon = dreamrender::texture(loader.getDevice(), loader.getAllocator());
         auto row = std::make_unique<store_row>("Steam Store"_(), std::move(icon), [this] { return app::open_store(xmb); });
@@ -633,7 +639,12 @@ void games_menu::fill_entries() {
         entries.push_back(std::move(row));
     }
 
-    /* The disc comes next, above the list, as in the console's column. */
+    if(const auto status = session::current(); status.state == session::state::running
+        || (status.state != session::state::idle && xmb->get_ingame_mode()))
+    {
+        entries.push_back(make_quit_entry(status));
+    }
+
     if(config::CONFIG.gameDiscs && !config::CONFIG.disc.empty()) {
         if(const auto it = std::ranges::find(games, config::CONFIG.disc, &library::game::id); it != games.end()) {
             entries.push_back(make_entry(*it, true));
@@ -663,13 +674,16 @@ void games_menu::fill_entries() {
     if(group == grouping::by_format) {
         std::vector<std::string> seen;
         for(const auto& game : games) {
+            if(is_in_drive(game)) {
+                continue;
+            }
             auto key = group_key(game);
             if(std::ranges::find(seen, key) != seen.end()) {
                 continue;
             }
             seen.push_back(key);
             const auto count = static_cast<unsigned int>(std::ranges::count_if(
-                games, [&](const library::game& g) { return group_key(g) == key; }));
+                games, [&](const library::game& g) { return group_key(g) == key && !is_in_drive(g); }));
 
             /*
              * The face of the folder is the first title in it with a logo of its
@@ -679,13 +693,13 @@ void games_menu::fill_entries() {
             const auto* face = &game;
             bool found = false;
             for(const auto& g : games) {
-                if(group_key(g) == key && !g.logo.empty()) {
+                if(group_key(g) == key && !is_in_drive(g) && !g.logo.empty()) {
                     face = &g; found = true; break;
                 }
             }
             if(!found) {
                 for(const auto& g : games) {
-                    if(group_key(g) == key && !g.cover.empty()) { face = &g; break; }
+                    if(group_key(g) == key && !is_in_drive(g) && !g.cover.empty()) { face = &g; break; }
                 }
             }
             entries.push_back(make_folder_entry(key, *face, count));
@@ -697,7 +711,9 @@ void games_menu::fill_entries() {
     }
 
     for(const auto& game : games) {
-        entries.push_back(make_entry(game));
+        if(!is_in_drive(game)) {
+            entries.push_back(make_entry(game));
+        }
     }
     if(selected_submenu >= entries.size()) {
         selected_submenu = entries.empty() ? 0 : static_cast<unsigned int>(entries.size() - 1);
@@ -722,8 +738,36 @@ result games_menu::launch(const library::game& game) {
         xmb->emplace_overlay<app::game_boot>(game.title, game.id);
         return result::success;
     };
-    if(game.src == library::source::steam && steam::elsewhere()) {
-        app::with_steam(xmb, [go] { go(); });
+    if(session::current().game_id == game.id) {
+        /* Already up: back to it. */
+        if(xmb->get_ingame_mode() && xmb->on_back_out) {
+            xmb->on_back_out();
+            return result::success | result::ok_sound;
+        }
+        if(session::show_game()) {
+            return result::success | result::ok_sound;
+        }
+    }
+    if(game.src == library::source::steam) {
+        if(const auto tool = steam::missing_proton(game.id.substr(game.id.find(':') + 1)); !tool.empty()) {
+            spdlog::warn("Games: {} is set to {}, which is not installed", game.title, tool);
+            xmb->emplace_overlay<app::message_overlay>(game.title,
+                "In Steam this game is set to "_() + tool + ", which is not installed.\n"_()
+                    + "Steam would start it without Proton, and it would not run.\n"_()
+                    + "Choose another one in Steam: Properties > Compatibility."_(),
+                std::vector<std::string>{"OK"_()}, [](unsigned int) {});
+            return result::success;
+        }
+    }
+    const bool ask = game.src == library::source::steam && steam::elsewhere();
+    if(session::current().state != session::state::idle || ask) {
+        app::with_nothing_running(xmb, [xmb = xmb, go, ask] {
+            if(ask) {
+                app::with_steam(xmb, [go] { go(); });
+            } else {
+                go();
+            }
+        });
         return result::success;
     }
     return go();
@@ -829,7 +873,7 @@ result games_menu::activate(action a) {
     if(a != action::options) {
         return simple_menu::activate(a);
     }
-    if(!running_game_id.empty() && selected_submenu == 0 && xmb->make_pad_mouse) {
+    if(selected_submenu < entries.size() && dynamic_cast<const quit_row*>(entries[selected_submenu].get()) && xmb->make_pad_mouse) {
         return simple_menu::activate(a);    // the row that quits the game has a list of its own
     }
     if(on_disc()) {

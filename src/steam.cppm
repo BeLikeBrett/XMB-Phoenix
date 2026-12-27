@@ -50,6 +50,10 @@ bool open(const std::string& address);
 /* What starts a game: through the client that is up, or starting one. */
 std::vector<std::string> launch_args(std::string_view app_id);
 
+/* The Proton a game is set to in Steam, if it is not installed any more; else
+ * empty. Steam says nothing about it and starts the .exe with none at all. */
+std::string missing_proton(std::string_view app_id);
+
 /* Whether a window is one of the client's own, and whether it is Big Picture. */
 bool is_window(const stage::window& w);
 bool is_big_picture(const stage::window& w);
